@@ -9,9 +9,11 @@ import {
   decode_range,
   encode_range,
   json_to_sheet,
+  sheet_add_json,
   sheet_to_json,
   sheet_to_csv,
   aoa_to_sheet,
+  sheet_add_aoa,
   sheet_to_aoa,
   book_new,
   book_append_sheet,
@@ -146,17 +148,20 @@ describe("xlsx-compat utils", () => {
   });
 
   describe("book_append_sheet", () => {
-    it("should append sheet to workbook", () => {
+    it("should append existing worksheet to workbook", () => {
       const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
+      const ws = json_to_sheet([{ name: "Alice", age: 30 }]);
+      book_append_sheet(wb, ws, "Sheet1");
       expect(wb.worksheets).toHaveLength(1);
-      expect(ws.name).toBe("Sheet1");
+      expect(wb.worksheets[0].name).toBe("Sheet1");
+      expect(wb.worksheets[0].getCell("A1").value).toBe("name");
     });
 
     it("should auto-generate name if not provided", () => {
       const wb = book_new();
-      const ws = book_append_sheet(wb);
-      expect(ws.name).toBeTruthy();
+      const ws = json_to_sheet([{ a: 1 }]);
+      book_append_sheet(wb, ws);
+      expect(wb.worksheets[0].name).toBeTruthy();
     });
   });
 
@@ -166,12 +171,11 @@ describe("xlsx-compat utils", () => {
 
   describe("json_to_sheet", () => {
     it("should convert JSON array to worksheet with headers", () => {
-      const wb = book_new();
       const data = [
         { name: "Alice", age: 30 },
         { name: "Bob", age: 25 }
       ];
-      const ws = json_to_sheet(wb, "Sheet1", data);
+      const ws = json_to_sheet(data);
 
       expect(ws.getCell("A1").value).toBe("name");
       expect(ws.getCell("B1").value).toBe("age");
@@ -181,37 +185,59 @@ describe("xlsx-compat utils", () => {
       expect(ws.getCell("B3").value).toBe(25);
     });
 
-    it("should respect header option", () => {
-      const wb = book_new();
+    it("should respect header option for ordering", () => {
       const data = [{ name: "Alice", age: 30, city: "NYC" }];
-      const ws = json_to_sheet(wb, "Sheet1", data, { header: ["age", "name"] });
+      const ws = json_to_sheet(data, { header: ["age", "name"] });
 
+      // header specifies order, but all keys are included
       expect(ws.getCell("A1").value).toBe("age");
       expect(ws.getCell("B1").value).toBe("name");
+      expect(ws.getCell("C1").value).toBe("city");
       expect(ws.getCell("A2").value).toBe(30);
       expect(ws.getCell("B2").value).toBe("Alice");
+      expect(ws.getCell("C2").value).toBe("NYC");
     });
 
     it("should skip header when skipHeader is true", () => {
-      const wb = book_new();
       const data = [{ name: "Alice", age: 30 }];
-      const ws = json_to_sheet(wb, "Sheet1", data, { skipHeader: true });
+      const ws = json_to_sheet(data, { skipHeader: true });
 
       expect(ws.getCell("A1").value).toBe("Alice");
       expect(ws.getCell("B1").value).toBe(30);
     });
   });
 
+  describe("sheet_add_json", () => {
+    it("should add JSON data to existing worksheet", () => {
+      const ws = aoa_to_sheet([["Header1", "Header2"]]);
+      sheet_add_json(ws, [{ a: 1, b: 2 }], { origin: "A2", skipHeader: true });
+
+      expect(ws.getCell("A1").value).toBe("Header1");
+      expect(ws.getCell("A2").value).toBe(1);
+      expect(ws.getCell("B2").value).toBe(2);
+    });
+
+    it("should append to bottom with origin: -1", () => {
+      const ws = aoa_to_sheet([
+        ["a", "b"],
+        [1, 2]
+      ]);
+      sheet_add_json(ws, [{ c: 3, d: 4 }], { origin: -1 });
+
+      expect(ws.getCell("A3").value).toBe("c");
+      expect(ws.getCell("B3").value).toBe("d");
+      expect(ws.getCell("A4").value).toBe(3);
+      expect(ws.getCell("B4").value).toBe(4);
+    });
+  });
+
   describe("sheet_to_json", () => {
-    it("should convert worksheet to JSON array", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "name";
-      ws.getCell("B1").value = "age";
-      ws.getCell("A2").value = "Alice";
-      ws.getCell("B2").value = 30;
-      ws.getCell("A3").value = "Bob";
-      ws.getCell("B3").value = 25;
+    it("should convert worksheet to JSON array (default: first row as header)", () => {
+      const ws = aoa_to_sheet([
+        ["name", "age"],
+        ["Alice", 30],
+        ["Bob", 25]
+      ]);
 
       const result = sheet_to_json(ws);
 
@@ -220,32 +246,95 @@ describe("xlsx-compat utils", () => {
       expect(result[1]).toMatchObject({ name: "Bob", age: 25 });
     });
 
+    it("should return array of arrays with header: 1", () => {
+      const ws = aoa_to_sheet([
+        ["name", "age"],
+        ["Alice", 30],
+        ["Bob", 25]
+      ]);
+
+      const result = sheet_to_json(ws, { header: 1 });
+
+      expect(result).toHaveLength(3);
+      expect(result[0]).toEqual(["name", "age"]);
+      expect(result[1]).toEqual(["Alice", 30]);
+      expect(result[2]).toEqual(["Bob", 25]);
+    });
+
+    it("should use column letters as keys with header: 'A'", () => {
+      const ws = aoa_to_sheet([
+        ["name", "age"],
+        ["Alice", 30]
+      ]);
+
+      const result = sheet_to_json(ws, { header: "A" });
+
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({ A: "name", B: "age" });
+      expect(result[1]).toMatchObject({ A: "Alice", B: 30 });
+    });
+
+    it("should use custom keys with header: string[]", () => {
+      const ws = aoa_to_sheet([
+        ["Alice", 30],
+        ["Bob", 25]
+      ]);
+
+      const result = sheet_to_json(ws, { header: ["person", "years"] });
+
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({ person: "Alice", years: 30 });
+      expect(result[1]).toMatchObject({ person: "Bob", years: 25 });
+    });
+
     it("should handle empty cells with defval", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "col1";
-      ws.getCell("B1").value = "col2";
-      ws.getCell("A2").value = "value";
-      // B2 is empty
+      const ws = aoa_to_sheet([
+        ["col1", "col2"],
+        ["value", null]
+      ]);
 
       const result = sheet_to_json(ws, { defval: "" });
 
       expect(result[0]).toMatchObject({ col1: "value", col2: "" });
     });
 
-    it("should skip blank rows when blankrows=false", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "name";
-      ws.getCell("A2").value = "Alice";
-      // Row 3 is empty
-      ws.getCell("A4").value = "Bob";
+    it("should skip blank rows by default for objects", () => {
+      const ws = aoa_to_sheet([["name"], ["Alice"], [null], ["Bob"]]);
 
-      const result = sheet_to_json(ws, { blankrows: false });
+      const result = sheet_to_json(ws);
 
       expect(result).toHaveLength(2);
       expect(result[0]).toMatchObject({ name: "Alice" });
       expect(result[1]).toMatchObject({ name: "Bob" });
+    });
+
+    it("should include blank rows with blankrows: true for objects", () => {
+      const ws = aoa_to_sheet([["name"], ["Alice"], [null], ["Bob"]]);
+
+      const result = sheet_to_json(ws, { blankrows: true });
+
+      expect(result).toHaveLength(3);
+    });
+
+    it("should include blank rows by default with header: 1", () => {
+      const ws = aoa_to_sheet([["name"], ["Alice"], [null], ["Bob"]]);
+
+      const result = sheet_to_json(ws, { header: 1 });
+
+      expect(result).toHaveLength(4);
+    });
+
+    it("should disambiguate duplicate headers", () => {
+      const ws = aoa_to_sheet([
+        ["name", "name", "name"],
+        ["Alice", "Bob", "Charlie"]
+      ]);
+
+      const result = sheet_to_json(ws);
+
+      expect(result[0]).toHaveProperty("name", "Alice");
+      expect(result[0]).toHaveProperty("name_1", "Bob");
+      expect(result[0]).toHaveProperty("name_2", "Charlie");
     });
   });
 
@@ -255,13 +344,12 @@ describe("xlsx-compat utils", () => {
 
   describe("aoa_to_sheet", () => {
     it("should convert array of arrays to worksheet", () => {
-      const wb = book_new();
       const data = [
         ["Name", "Age"],
         ["Alice", 30],
         ["Bob", 25]
       ];
-      const ws = aoa_to_sheet(wb, "Sheet1", data);
+      const ws = aoa_to_sheet(data);
 
       expect(ws.getCell("A1").value).toBe("Name");
       expect(ws.getCell("B1").value).toBe("Age");
@@ -269,28 +357,49 @@ describe("xlsx-compat utils", () => {
       expect(ws.getCell("B2").value).toBe(30);
     });
 
+    it("should handle origin option", () => {
+      const data = [["a", "b"]];
+      const ws = aoa_to_sheet(data, { origin: "C3" });
+
+      expect(ws.getCell("C3").value).toBe("a");
+      expect(ws.getCell("D3").value).toBe("b");
+    });
+
     it("should handle different data types", () => {
-      const wb = book_new();
       const date = new Date("2024-01-01");
       const data = [["string", 123, true, date, null]];
-      const ws = aoa_to_sheet(wb, "Sheet1", data);
+      const ws = aoa_to_sheet(data);
 
       expect(ws.getCell("A1").value).toBe("string");
       expect(ws.getCell("B1").value).toBe(123);
       expect(ws.getCell("C1").value).toBe(true);
       expect(ws.getCell("D1").value).toEqual(date);
-      expect(ws.getCell("E1").value).toBe(null);
+    });
+  });
+
+  describe("sheet_add_aoa", () => {
+    it("should add array of arrays to existing worksheet", () => {
+      const ws = aoa_to_sheet([["Header"]]);
+      sheet_add_aoa(ws, [["Data"]], { origin: "A2" });
+
+      expect(ws.getCell("A1").value).toBe("Header");
+      expect(ws.getCell("A2").value).toBe("Data");
+    });
+
+    it("should append with origin: -1", () => {
+      const ws = aoa_to_sheet([["Row1"], ["Row2"]]);
+      sheet_add_aoa(ws, [["Row3"]], { origin: -1 });
+
+      expect(ws.getCell("A3").value).toBe("Row3");
     });
   });
 
   describe("sheet_to_aoa", () => {
     it("should convert worksheet to array of arrays", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "Name";
-      ws.getCell("B1").value = "Age";
-      ws.getCell("A2").value = "Alice";
-      ws.getCell("B2").value = 30;
+      const ws = aoa_to_sheet([
+        ["Name", "Age"],
+        ["Alice", 30]
+      ]);
 
       const result = sheet_to_aoa(ws);
 
@@ -305,12 +414,10 @@ describe("xlsx-compat utils", () => {
 
   describe("sheet_to_csv", () => {
     it("should convert worksheet to CSV string", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "name";
-      ws.getCell("B1").value = "age";
-      ws.getCell("A2").value = "Alice";
-      ws.getCell("B2").value = 30;
+      const ws = aoa_to_sheet([
+        ["name", "age"],
+        ["Alice", 30]
+      ]);
 
       const csv = sheet_to_csv(ws);
 
@@ -318,10 +425,7 @@ describe("xlsx-compat utils", () => {
     });
 
     it("should use custom field separator", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "a";
-      ws.getCell("B1").value = "b";
+      const ws = aoa_to_sheet([["a", "b"]]);
 
       const csv = sheet_to_csv(ws, { FS: ";" });
 
@@ -329,10 +433,7 @@ describe("xlsx-compat utils", () => {
     });
 
     it("should use custom record separator", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "a";
-      ws.getCell("A2").value = "b";
+      const ws = aoa_to_sheet([["a"], ["b"]]);
 
       const csv = sheet_to_csv(ws, { RS: "\r\n" });
 
@@ -340,9 +441,7 @@ describe("xlsx-compat utils", () => {
     });
 
     it("should quote values containing separator", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = "hello,world";
+      const ws = aoa_to_sheet([["hello,world"]]);
 
       const csv = sheet_to_csv(ws);
 
@@ -350,9 +449,7 @@ describe("xlsx-compat utils", () => {
     });
 
     it("should escape quotes", () => {
-      const wb = book_new();
-      const ws = book_append_sheet(wb, "Sheet1");
-      ws.getCell("A1").value = 'say "hello"';
+      const ws = aoa_to_sheet([['say "hello"']]);
 
       const csv = sheet_to_csv(ws);
 
@@ -375,9 +472,11 @@ describe("xlsx-compat utils", () => {
       expect(utils.decode_range).toBe(decode_range);
       expect(utils.encode_range).toBe(encode_range);
       expect(utils.json_to_sheet).toBe(json_to_sheet);
+      expect(utils.sheet_add_json).toBe(sheet_add_json);
       expect(utils.sheet_to_json).toBe(sheet_to_json);
       expect(utils.sheet_to_csv).toBe(sheet_to_csv);
       expect(utils.aoa_to_sheet).toBe(aoa_to_sheet);
+      expect(utils.sheet_add_aoa).toBe(sheet_add_aoa);
       expect(utils.sheet_to_aoa).toBe(sheet_to_aoa);
       expect(utils.book_new).toBe(book_new);
       expect(utils.book_append_sheet).toBe(book_append_sheet);

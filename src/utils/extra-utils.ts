@@ -1,7 +1,7 @@
 /**
  * Utility functions for ExcelTS
  * Provides convenient helper functions for common spreadsheet operations
- * similar to xlsx library's utils API but built on excelts native types
+ * compatible with xlsx library's utils API but built on excelts native types
  */
 
 import { Workbook } from "../doc/workbook.js";
@@ -127,36 +127,57 @@ export function encode_range(startOrRange: CellAddress | Range, end?: CellAddres
 // Sheet/JSON Conversion
 // =============================================================================
 
+/** Origin can be cell address string, cell object, row number, or -1 to append */
+export type Origin = string | CellAddress | number;
+
 export interface JSON2SheetOpts {
-  /** Header order (default: keys from first object) */
+  /** Use specified field order (default Object.keys) */
   header?: string[];
-  /** Skip header row */
+  /** Use specified date format in string output */
+  dateNF?: string;
+  /** Store dates as type d (default is n) */
+  cellDates?: boolean;
+  /** If true, do not include header row in output */
   skipHeader?: boolean;
-  /** Starting row (1-indexed, default: 1) */
-  origin?: number;
+  /** If true, emit #NULL! error cells for null values */
+  nullError?: boolean;
+}
+
+export interface SheetAddJSONOpts extends JSON2SheetOpts {
+  /** Use specified cell as starting point */
+  origin?: Origin;
 }
 
 /**
- * Convert JSON array to worksheet
+ * Create a worksheet from an array of objects (xlsx compatible)
  * @example
- * const ws = json_to_sheet(workbook, "Sheet1", [{name: "Alice", age: 30}])
+ * const ws = json_to_sheet([{name: "Alice", age: 30}, {name: "Bob", age: 25}])
  */
-export function json_to_sheet(
-  workbook: Workbook,
-  sheetName: string,
-  data: JSONRow[],
-  opts?: JSON2SheetOpts
-): Worksheet {
+export function json_to_sheet(data: JSONRow[], opts?: JSON2SheetOpts): Worksheet {
   const o = opts || {};
-  const worksheet = workbook.addWorksheet(sheetName);
+  // Create a temporary workbook to get a worksheet
+  const tempWb = new Workbook();
+  const worksheet = tempWb.addWorksheet("Sheet1");
 
   if (data.length === 0) {
     return worksheet;
   }
 
-  // Determine headers
-  const headers = o.header || Object.keys(data[0]);
-  let rowNum = o.origin || 1;
+  // Determine headers - use provided header or Object.keys from first object
+  const allKeys = new Set<string>();
+  data.forEach(row => Object.keys(row).forEach(k => allKeys.add(k)));
+  const headers = o.header ? [...o.header] : [...allKeys];
+
+  // Add any missing keys from data that weren't in header
+  if (o.header) {
+    allKeys.forEach(k => {
+      if (!headers.includes(k)) {
+        headers.push(k);
+      }
+    });
+  }
+
+  let rowNum = 1;
 
   // Write header row
   if (!o.skipHeader) {
@@ -170,7 +191,9 @@ export function json_to_sheet(
   for (const row of data) {
     headers.forEach((key, colIdx) => {
       const val = row[key];
-      if (val !== undefined) {
+      if (val === null && o.nullError) {
+        worksheet.getCell(rowNum, colIdx + 1).value = { error: "#NULL!" };
+      } else if (val !== undefined && val !== null) {
         worksheet.getCell(rowNum, colIdx + 1).value = val;
       }
     });
@@ -180,26 +203,122 @@ export function json_to_sheet(
   return worksheet;
 }
 
+/**
+ * Add data from an array of objects to an existing worksheet (xlsx compatible)
+ */
+export function sheet_add_json(
+  worksheet: Worksheet,
+  data: JSONRow[],
+  opts?: SheetAddJSONOpts
+): Worksheet {
+  const o = opts || {};
+
+  if (data.length === 0) {
+    return worksheet;
+  }
+
+  // Determine starting position
+  let startRow = 1;
+  let startCol = 1;
+
+  if (o.origin !== undefined) {
+    if (typeof o.origin === "string") {
+      const addr = decode_cell(o.origin);
+      startRow = addr.r + 1;
+      startCol = addr.c + 1;
+    } else if (typeof o.origin === "number") {
+      if (o.origin === -1) {
+        // Append to bottom
+        startRow = worksheet.rowCount + 1;
+      } else {
+        startRow = o.origin + 1; // 0-indexed row
+      }
+    } else {
+      startRow = o.origin.r + 1;
+      startCol = o.origin.c + 1;
+    }
+  }
+
+  // Determine headers
+  const allKeys = new Set<string>();
+  data.forEach(row => Object.keys(row).forEach(k => allKeys.add(k)));
+  const headers = o.header ? [...o.header] : [...allKeys];
+
+  if (o.header) {
+    allKeys.forEach(k => {
+      if (!headers.includes(k)) {
+        headers.push(k);
+      }
+    });
+  }
+
+  let rowNum = startRow;
+
+  // Write header row
+  if (!o.skipHeader) {
+    headers.forEach((h, colIdx) => {
+      worksheet.getCell(rowNum, startCol + colIdx).value = h;
+    });
+    rowNum++;
+  }
+
+  // Write data rows
+  for (const row of data) {
+    headers.forEach((key, colIdx) => {
+      const val = row[key];
+      if (val === null && o.nullError) {
+        worksheet.getCell(rowNum, startCol + colIdx).value = { error: "#NULL!" };
+      } else if (val !== undefined && val !== null) {
+        worksheet.getCell(rowNum, startCol + colIdx).value = val;
+      }
+    });
+    rowNum++;
+  }
+
+  return worksheet;
+}
+
 export interface Sheet2JSONOpts {
-  /** Row number of header (1-indexed, default: 1) */
-  header?: number;
-  /** Use specified range (e.g., "A1:C10") */
-  range?: string;
+  /**
+   * Control output format:
+   * - 1: Generate an array of arrays
+   * - "A": Row object keys are literal column labels (A, B, C, ...)
+   * - string[]: Use specified strings as keys in row objects
+   * - undefined: Read and disambiguate first row as keys
+   */
+  header?: 1 | "A" | string[];
+  /**
+   * Override Range:
+   * - number: Use worksheet range but set starting row to the value
+   * - string: Use specified range (A1-Style bounded range string)
+   * - undefined: Use worksheet range
+   */
+  range?: number | string;
+  /** Use raw values (true) or formatted strings (false). Default: true */
+  raw?: boolean;
   /** Default value for empty cells */
   defval?: CellValue;
-  /** Skip blank rows */
+  /** Include blank lines in the output */
   blankrows?: boolean;
 }
 
 /**
- * Convert worksheet to JSON array
+ * Convert worksheet to JSON array (xlsx compatible)
  * @example
+ * // Default: array of objects with first row as headers
  * const data = sheet_to_json(worksheet)
  * // => [{name: "Alice", age: 30}, {name: "Bob", age: 25}]
+ *
+ * // Array of arrays
+ * const aoa = sheet_to_json(worksheet, { header: 1 })
+ * // => [["name", "age"], ["Alice", 30], ["Bob", 25]]
+ *
+ * // Column letters as keys
+ * const cols = sheet_to_json(worksheet, { header: "A" })
+ * // => [{A: "name", B: "age"}, {A: "Alice", B: 30}]
  */
 export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JSONOpts): T[] {
   const o = opts || {};
-  const headerRow = o.header || 1;
 
   // Determine range
   let startRow = 1;
@@ -207,29 +326,144 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
   let startCol = 1;
   let endCol = worksheet.columnCount;
 
-  if (o.range) {
-    const r = decode_range(o.range);
-    startRow = r.s.r + 1;
-    endRow = r.e.r + 1;
-    startCol = r.s.c + 1;
-    endCol = r.e.c + 1;
+  if (o.range !== undefined) {
+    if (typeof o.range === "number") {
+      startRow = o.range + 1; // 0-indexed to 1-indexed
+    } else if (typeof o.range === "string") {
+      const r = decode_range(o.range);
+      startRow = r.s.r + 1;
+      endRow = r.e.r + 1;
+      startCol = r.s.c + 1;
+      endCol = r.e.c + 1;
+    }
   }
 
   if (endRow < startRow || endCol < startCol) {
     return [];
   }
 
-  // Read headers
-  const headers: string[] = [];
-  for (let col = startCol; col <= endCol; col++) {
-    const cell = worksheet.getCell(headerRow, col);
-    const val = cell.value;
-    headers.push(val != null ? String(val) : `__EMPTY_${col - startCol}`);
+  // Handle header option
+  const headerOpt = o.header;
+
+  // header: 1 - return array of arrays
+  if (headerOpt === 1) {
+    const result: CellValue[][] = [];
+    // Default for header:1 is to include blank rows
+    const includeBlank = o.blankrows !== false;
+
+    for (let row = startRow; row <= endRow; row++) {
+      const rowData: CellValue[] = [];
+      let isEmpty = true;
+
+      for (let col = startCol; col <= endCol; col++) {
+        const cell = worksheet.getCell(row, col);
+        const val = cell.value;
+
+        if (val != null) {
+          rowData[col - startCol] = val;
+          isEmpty = false;
+        } else if (o.defval !== undefined) {
+          rowData[col - startCol] = o.defval;
+        } else {
+          rowData[col - startCol] = null;
+        }
+      }
+
+      if (!isEmpty || includeBlank) {
+        result.push(rowData);
+      }
+    }
+
+    return result as T[];
   }
 
-  // Read data rows
-  const result: T[] = [];
-  const dataStartRow = Math.max(startRow, headerRow + 1);
+  // header: "A" - use column letters as keys
+  if (headerOpt === "A") {
+    const result: Record<string, CellValue>[] = [];
+    // Default for header:"A" is to skip blank rows
+    const includeBlank = o.blankrows === true;
+
+    for (let row = startRow; row <= endRow; row++) {
+      const rowData: Record<string, CellValue> = {};
+      let isEmpty = true;
+
+      for (let col = startCol; col <= endCol; col++) {
+        const cell = worksheet.getCell(row, col);
+        const val = cell.value;
+        const key = encode_col(col - 1); // 0-indexed for encode_col
+
+        if (val != null) {
+          rowData[key] = val;
+          isEmpty = false;
+        } else if (o.defval !== undefined) {
+          rowData[key] = o.defval;
+        }
+      }
+
+      if (!isEmpty || includeBlank) {
+        result.push(rowData);
+      }
+    }
+
+    return result as T[];
+  }
+
+  // header: string[] - use provided array as keys
+  if (Array.isArray(headerOpt)) {
+    const result: Record<string, CellValue>[] = [];
+    const includeBlank = o.blankrows === true;
+
+    for (let row = startRow; row <= endRow; row++) {
+      const rowData: Record<string, CellValue> = {};
+      let isEmpty = true;
+
+      for (let col = startCol; col <= endCol; col++) {
+        const colIdx = col - startCol;
+        const key = headerOpt[colIdx] ?? `__EMPTY_${colIdx}`;
+        const cell = worksheet.getCell(row, col);
+        const val = cell.value;
+
+        if (val != null) {
+          rowData[key] = val;
+          isEmpty = false;
+        } else if (o.defval !== undefined) {
+          rowData[key] = o.defval;
+        }
+      }
+
+      if (!isEmpty || includeBlank) {
+        result.push(rowData);
+      }
+    }
+
+    return result as T[];
+  }
+
+  // Default: first row as header, disambiguate duplicates
+  const headers: string[] = [];
+  const headerCounts: Record<string, number> = {};
+
+  for (let col = startCol; col <= endCol; col++) {
+    const cell = worksheet.getCell(startRow, col);
+    const val = cell.value;
+    let header = val != null ? String(val) : `__EMPTY_${col - startCol}`;
+
+    // Disambiguate duplicate headers
+    if (headerCounts[header] !== undefined) {
+      headerCounts[header]++;
+      header = `${header}_${headerCounts[header]}`;
+    } else {
+      headerCounts[header] = 0;
+    }
+
+    headers.push(header);
+  }
+
+  // Read data rows (skip header row)
+  const result: Record<string, CellValue>[] = [];
+  const dataStartRow = startRow + 1;
+  // Default for objects is to skip blank rows
+  const includeBlank = o.blankrows === true;
 
   for (let row = dataStartRow; row <= endRow; row++) {
     const rowData: Record<string, CellValue> = {};
@@ -248,14 +482,12 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
       }
     }
 
-    if (isEmpty && o.blankrows === false) {
-      continue;
+    if (!isEmpty || includeBlank) {
+      result.push(rowData);
     }
-
-    result.push(rowData as T);
   }
 
-  return result;
+  return result as T[];
 }
 
 // =============================================================================
@@ -348,14 +580,35 @@ export function book_new(): Workbook {
 }
 
 /**
- * Append worksheet to workbook (alias for workbook.addWorksheet)
+ * Append worksheet to workbook (xlsx compatible)
+ * @example
+ * const wb = book_new();
+ * const ws = json_to_sheet([{a: 1, b: 2}]);
+ * book_append_sheet(wb, ws, "Sheet1");
  */
-export function book_append_sheet(
-  workbook: Workbook,
-  name?: string,
-  options?: Parameters<Workbook["addWorksheet"]>[1]
-): Worksheet {
-  return workbook.addWorksheet(name, options);
+export function book_append_sheet(workbook: Workbook, worksheet: Worksheet, name?: string): void {
+  // Copy the worksheet data to a new sheet in the workbook
+  const newWs = workbook.addWorksheet(name);
+
+  // Copy all cells from source worksheet
+  worksheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      const newCell = newWs.getCell(rowNumber, colNumber);
+      newCell.value = cell.value;
+      if (cell.style) {
+        newCell.style = cell.style;
+      }
+    });
+  });
+
+  // Copy column properties
+  worksheet.columns?.forEach((col, idx) => {
+    if (col && newWs.columns[idx]) {
+      if (col.width) {
+        newWs.getColumn(idx + 1).width = col.width;
+      }
+    }
+  });
 }
 
 // =============================================================================
@@ -363,32 +616,99 @@ export function book_append_sheet(
 // =============================================================================
 
 export interface AOA2SheetOpts {
-  /** Starting row (1-indexed, default: 1) */
-  origin?: number;
+  /** Use specified cell as starting point */
+  origin?: Origin;
+  /** Use specified date format in string output */
+  dateNF?: string;
+  /** Store dates as type d (default is n) */
+  cellDates?: boolean;
 }
 
 /**
- * Convert array of arrays to worksheet
+ * Create a worksheet from an array of arrays (xlsx compatible)
  * @example
- * const ws = aoa_to_sheet(workbook, "Sheet1", [["Name", "Age"], ["Alice", 30]])
+ * const ws = aoa_to_sheet([["Name", "Age"], ["Alice", 30], ["Bob", 25]])
  */
-export function aoa_to_sheet(
-  workbook: Workbook,
-  sheetName: string,
-  data: CellValue[][],
-  opts?: AOA2SheetOpts
-): Worksheet {
-  const o = opts || {};
-  const worksheet = workbook.addWorksheet(sheetName);
-  const startRow = o.origin || 1;
+export function aoa_to_sheet(data: CellValue[][], opts?: AOA2SheetOpts): Worksheet {
+  const tempWb = new Workbook();
+  const worksheet = tempWb.addWorksheet("Sheet1");
+
+  if (data.length === 0) {
+    return worksheet;
+  }
+
+  // Determine starting position
+  let startRow = 1;
+  let startCol = 1;
+
+  if (opts?.origin !== undefined) {
+    if (typeof opts.origin === "string") {
+      const addr = decode_cell(opts.origin);
+      startRow = addr.r + 1;
+      startCol = addr.c + 1;
+    } else if (typeof opts.origin === "number") {
+      startRow = opts.origin + 1; // 0-indexed row
+    } else {
+      startRow = opts.origin.r + 1;
+      startCol = opts.origin.c + 1;
+    }
+  }
 
   data.forEach((row, rowIdx) => {
     if (!row) {
       return;
     }
     row.forEach((val, colIdx) => {
-      if (val !== undefined) {
-        worksheet.getCell(startRow + rowIdx, colIdx + 1).value = val;
+      if (val !== undefined && val !== null) {
+        worksheet.getCell(startRow + rowIdx, startCol + colIdx).value = val;
+      }
+    });
+  });
+
+  return worksheet;
+}
+
+/**
+ * Add data from an array of arrays to an existing worksheet (xlsx compatible)
+ */
+export function sheet_add_aoa(
+  worksheet: Worksheet,
+  data: CellValue[][],
+  opts?: AOA2SheetOpts
+): Worksheet {
+  if (data.length === 0) {
+    return worksheet;
+  }
+
+  // Determine starting position
+  let startRow = 1;
+  let startCol = 1;
+
+  if (opts?.origin !== undefined) {
+    if (typeof opts.origin === "string") {
+      const addr = decode_cell(opts.origin);
+      startRow = addr.r + 1;
+      startCol = addr.c + 1;
+    } else if (typeof opts.origin === "number") {
+      if (opts.origin === -1) {
+        // Append to bottom
+        startRow = worksheet.rowCount + 1;
+      } else {
+        startRow = opts.origin + 1; // 0-indexed row
+      }
+    } else {
+      startRow = opts.origin.r + 1;
+      startCol = opts.origin.c + 1;
+    }
+  }
+
+  data.forEach((row, rowIdx) => {
+    if (!row) {
+      return;
+    }
+    row.forEach((val, colIdx) => {
+      if (val !== undefined && val !== null) {
+        worksheet.getCell(startRow + rowIdx, startCol + colIdx).value = val;
       }
     });
   });
@@ -430,9 +750,11 @@ export const utils = {
 
   // Sheet/JSON conversion
   json_to_sheet,
+  sheet_add_json,
   sheet_to_json,
   sheet_to_csv,
   aoa_to_sheet,
+  sheet_add_aoa,
   sheet_to_aoa,
 
   // Workbook functions
