@@ -62,7 +62,7 @@ describe("pull-stream", () => {
       input.pipe(pull);
 
       // Wait for data to be available then try to pull more than available
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise(resolve => setTimeout(resolve, 10));
 
       await expect(pull.pull(100)).rejects.toThrow("FILE_ENDED");
     });
@@ -76,8 +76,8 @@ describe("pull-stream", () => {
       const chunks: Buffer[] = [];
       const stream = pull.stream(5);
 
-      await new Promise<void>((resolve) => {
-        stream.on("data", (chunk) => chunks.push(chunk));
+      await new Promise<void>(resolve => {
+        stream.on("data", chunk => chunks.push(chunk));
         stream.on("end", () => resolve());
       });
 
@@ -94,8 +94,8 @@ describe("pull-stream", () => {
       const eof = Buffer.from("|");
       const stream = pull.stream(eof);
 
-      await new Promise<void>((resolve) => {
-        stream.on("data", (chunk) => chunks.push(chunk));
+      await new Promise<void>(resolve => {
+        stream.on("data", chunk => chunks.push(chunk));
         stream.on("end", () => resolve());
       });
 
