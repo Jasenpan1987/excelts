@@ -135,7 +135,7 @@
     "@types/unzipper": "^0.10.11",
     "@typescript-eslint/eslint-plugin": "8.46.2",
     "@typescript-eslint/parser": "8.46.2",
-    "@typescript/native-preview": "^7.0.0-dev.20251029.1",
+    "@typescript/native-preview": "^7.0.0-dev.20251203.1",
     "@vitest/browser": "^4.0.5",
     "@vitest/browser-playwright": "^4.0.5",
     "@vitest/ui": "^4.0.5",
