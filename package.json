@@ -26,6 +26,10 @@
   "bugs": {
     "url": "https://github.com/cjnoname/excelts/issues"
   },
+  "browser": {
+    "./dist/esm/index.js": "./dist/esm/index.browser.js",
+    "./dist/cjs/index.cjs": "./dist/esm/index.browser.js"
+  },
   "type": "module",
   "engines": {
     "node": ">=18.0.0"
