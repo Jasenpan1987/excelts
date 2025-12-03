@@ -8,6 +8,23 @@ function isSafeKey(key: string | number): boolean {
   return key !== "__proto__" && key !== "constructor" && key !== "prototype";
 }
 
+// Safe deep clone that filters out prototype pollution keys
+function safeDeepClone<T>(obj: T): T {
+  if (obj === null || typeof obj !== "object") {
+    return obj;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(item => safeDeepClone(item)) as T;
+  }
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(obj)) {
+    if (isSafeKey(key)) {
+      result[key] = safeDeepClone((obj as Record<string, unknown>)[key]);
+    }
+  }
+  return result as T;
+}
+
 interface CellAddress {
   sheetName?: string;
   address: string;
@@ -172,7 +189,7 @@ class CellMatrix {
     }
     if (create) {
       return (row![col] = this.template
-        ? Object.assign(address, JSON.parse(JSON.stringify(this.template)))
+        ? Object.assign(address, safeDeepClone(this.template))
         : address);
     }
     return undefined;
