@@ -1,5 +1,4 @@
-const textDecoder =
-  typeof TextDecoder === "undefined" ? null : new TextDecoder("utf-8");
+const textDecoder = typeof TextDecoder === "undefined" ? null : new TextDecoder("utf-8");
 
 function bufferToString(chunk: Buffer<ArrayBuffer> | string): string {
   if (typeof chunk === "string") {
