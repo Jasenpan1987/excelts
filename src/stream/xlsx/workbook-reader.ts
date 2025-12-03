@@ -3,7 +3,6 @@ import { EventEmitter } from "events";
 import { PassThrough, Readable } from "stream";
 import os from "os";
 import { join } from "path";
-import { Parse } from "unzipper";
 import { iterateStream } from "../../utils/iterate-stream.js";
 import { parseSax } from "../../utils/parse-sax.js";
 import { StylesXform } from "../../xlsx/xform/style/styles-xform.js";
@@ -104,6 +103,7 @@ class WorkbookReader extends EventEmitter {
       this.options = options;
     }
     const stream = (this.stream = this._getStream(input || this.input));
+    const { Parse } = await import("unzipper");
     const zip = Parse({ forceStream: true });
 
     // Handle pipe errors to prevent unhandled rejection
