@@ -294,7 +294,7 @@ export interface Sheet2JSONOpts {
    * - undefined: Use worksheet range
    */
   range?: number | string;
-  /** Use raw values (true) or formatted strings (false). Default: true */
+  /** Use raw values (true, default) or formatted text strings with trim (false) */
   raw?: boolean;
   /** Default value for empty cells */
   defval?: CellValue;
@@ -357,9 +357,9 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
 
       for (let col = startCol; col <= endCol; col++) {
         const cell = worksheet.getCell(row, col);
-        const val = cell.value;
+        const val = o.raw === false ? cell.text.trim() : cell.value;
 
-        if (val != null) {
+        if (val != null && val !== "") {
           rowData[col - startCol] = val;
           isEmpty = false;
         } else if (o.defval !== undefined) {
@@ -389,10 +389,10 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
 
       for (let col = startCol; col <= endCol; col++) {
         const cell = worksheet.getCell(row, col);
-        const val = cell.value;
+        const val = o.raw === false ? cell.text.trim() : cell.value;
         const key = encode_col(col - 1); // 0-indexed for encode_col
 
-        if (val != null) {
+        if (val != null && val !== "") {
           rowData[key] = val;
           isEmpty = false;
         } else if (o.defval !== undefined) {
@@ -421,9 +421,9 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
         const colIdx = col - startCol;
         const key = headerOpt[colIdx] ?? `__EMPTY_${colIdx}`;
         const cell = worksheet.getCell(row, col);
-        const val = cell.value;
+        const val = o.raw === false ? cell.text.trim() : cell.value;
 
-        if (val != null) {
+        if (val != null && val !== "") {
           rowData[key] = val;
           isEmpty = false;
         } else if (o.defval !== undefined) {
@@ -471,10 +471,10 @@ export function sheet_to_json<T = JSONRow>(worksheet: Worksheet, opts?: Sheet2JS
 
     for (let col = startCol; col <= endCol; col++) {
       const cell = worksheet.getCell(row, col);
-      const val = cell.value;
+      const val = o.raw === false ? cell.text.trim() : cell.value;
       const key = headers[col - startCol];
 
-      if (val != null) {
+      if (val != null && val !== "") {
         rowData[key] = val;
         isEmpty = false;
       } else if (o.defval !== undefined) {

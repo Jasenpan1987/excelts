@@ -55,7 +55,12 @@ class StringBufChunk {
 class BufferChunk {
   declare private _data: Buffer;
 
-  constructor(data: Buffer) {
+  constructor(data: Buffer | Uint8Array) {
+    // Convert Uint8Array to Buffer for browser compatibility
+    if (data instanceof Uint8Array && !(data instanceof Buffer)) {
+      this._data = Buffer.from(data);
+      return;
+    }
     this._data = data;
   }
 
@@ -260,7 +265,7 @@ inherits(StreamBuf, Duplex as any, {
     // Use constructor name check for better ES6 module compatibility
     if (data instanceof StringBuf || (data && (data as any).constructor?.name === "StringBuf")) {
       chunk = new StringBufChunk(data as StringBuf);
-    } else if (data instanceof Buffer) {
+    } else if (data instanceof Buffer || data instanceof Uint8Array) {
       chunk = new BufferChunk(data);
     } else if (typeof data === "string" || data instanceof String || data instanceof ArrayBuffer) {
       chunk = new StringChunk(String(data), encoding as BufferEncoding);

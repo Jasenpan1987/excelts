@@ -336,6 +336,44 @@ describe("xlsx-compat utils", () => {
       expect(result[0]).toHaveProperty("name_1", "Bob");
       expect(result[0]).toHaveProperty("name_2", "Charlie");
     });
+
+    it("should return formatted text with raw: false", () => {
+      const ws = aoa_to_sheet([
+        ["name", "age", "birthday"],
+        ["Alice", 30, new Date(1994, 5, 15)],
+        ["Bob", 25, new Date(1999, 11, 25)]
+      ]);
+
+      const result = sheet_to_json(ws, { raw: false });
+
+      expect(result).toHaveLength(2);
+      // With raw: false, all values should be strings (cell.text trimmed)
+      expect(result[0]).toMatchObject({ name: "Alice", age: "30" });
+      expect(result[1]).toMatchObject({ name: "Bob", age: "25" });
+      // Dates should also be converted to string representation
+      expect(typeof result[0].birthday).toBe("string");
+      expect(typeof result[1].birthday).toBe("string");
+    });
+
+    it("should return raw values by default (raw: true/undefined)", () => {
+      const date1 = new Date(1994, 5, 15);
+      const date2 = new Date(1999, 11, 25);
+      const ws = aoa_to_sheet([
+        ["name", "age", "birthday"],
+        ["Alice", 30, date1],
+        ["Bob", 25, date2]
+      ]);
+
+      const result = sheet_to_json(ws);
+
+      expect(result).toHaveLength(2);
+      // By default (raw: true), values should keep their original types
+      expect(result[0]).toMatchObject({ name: "Alice", age: 30 });
+      expect(result[1]).toMatchObject({ name: "Bob", age: 25 });
+      // Dates should remain as Date objects
+      expect(result[0].birthday).toEqual(date1);
+      expect(result[1].birthday).toEqual(date2);
+    });
   });
 
   // ===========================================================================
