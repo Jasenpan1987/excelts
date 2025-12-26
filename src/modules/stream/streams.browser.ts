@@ -21,6 +21,10 @@ import type {
   DataChunk
 } from "./types.js";
 
+// Cached encoder/decoder instances for performance
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
 // =============================================================================
 // EventEmitter Implementation for Browser
 // =============================================================================
@@ -103,31 +107,53 @@ export class EventEmitter {
 
   off(event: string | symbol, listener: EventListener): this {
     const listeners = this._listeners.get(event);
-    if (listeners) {
-      const index = listeners.findIndex(l => l === listener || (l as any).listener === listener);
-      if (index !== -1) {
-        listeners.splice(index, 1);
-        this.emit("removeListener", event, listener);
-      }
+    if (!listeners) {
+      return this;
+    }
+
+    // Find index more efficiently
+    const idx = listeners.findIndex(l => l === listener || (l as any).listener === listener);
+    if (idx !== -1) {
+      listeners.splice(idx, 1);
+      this.emit("removeListener", event, listener);
     }
     return this;
   }
 
   emit(event: string | symbol, ...args: any[]): boolean {
     const listeners = this._listeners.get(event);
-    if (listeners && listeners.length > 0) {
-      for (const listener of [...listeners]) {
-        try {
-          listener.apply(this, args);
-        } catch (err) {
-          if (event !== "error") {
-            this.emit("error", err);
-          }
+    if (!listeners) {
+      return false;
+    }
+    const len = listeners.length;
+    if (len === 0) {
+      return false;
+    }
+
+    // Fast path for common single listener case
+    if (len === 1) {
+      try {
+        listeners[0].apply(this, args);
+      } catch (err) {
+        if (event !== "error") {
+          this.emit("error", err);
         }
       }
       return true;
     }
-    return false;
+
+    // Copy listeners to avoid issues with removal during iteration
+    const snapshot = listeners.slice();
+    for (let i = 0; i < len; i++) {
+      try {
+        snapshot[i].apply(this, args);
+      } catch (err) {
+        if (event !== "error") {
+          this.emit("error", err);
+        }
+      }
+    }
+    return true;
   }
 
   removeAllListeners(event?: string | symbol): this {
@@ -365,7 +391,11 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
   private _applyEncoding(chunk: T): T {
     if (this._encoding && chunk instanceof Uint8Array) {
-      const decoder = new TextDecoder(this._encoding);
+      // Use cached decoder for utf-8, create new one for other encodings
+      const decoder =
+        this._encoding === "utf-8" || this._encoding === "utf8"
+          ? textDecoder
+          : new TextDecoder(this._encoding);
       return decoder.decode(chunk) as unknown as T;
     }
     return chunk;
@@ -990,13 +1020,8 @@ export class Writable<T = Uint8Array> extends EventEmitter {
   ): boolean {
     if (this._destroyed || this._ended) {
       const err = new Error("Cannot write after stream destroyed/ended");
-      if (callback) {
-        callback(err);
-      } else if (typeof encodingOrCallback === "function") {
-        {
-          encodingOrCallback(err);
-        }
-      }
+      const cb = typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
+      cb?.(err);
       return false;
     }
 
@@ -1039,14 +1064,16 @@ export class Writable<T = Uint8Array> extends EventEmitter {
   }
 
   private _getChunkSize(chunk: T): number {
+    if (this.objectMode) {
+      return 1;
+    }
     if (chunk instanceof Uint8Array) {
       return chunk.byteLength;
     }
     if (typeof chunk === "string") {
       return chunk.length;
     }
-    // For object mode, count as 1
-    return this.objectMode ? 1 : 0;
+    return 0;
   }
 
   /**
@@ -1853,13 +1880,18 @@ export class Collector<T = Uint8Array> extends Writable<T> {
    * Get all collected data as a single Uint8Array (for binary mode)
    */
   toUint8Array(): Uint8Array {
-    if (this.chunks.length === 0) {
+    const chunks = this.chunks;
+    const len = chunks.length;
+    if (len === 0) {
       return new Uint8Array(0);
+    }
+    if (len === 1 && chunks[0] instanceof Uint8Array) {
+      return chunks[0];
     }
 
     // If chunks are Uint8Arrays, concatenate them
-    if (this.chunks[0] instanceof Uint8Array) {
-      return concatUint8Arrays(this.chunks as Uint8Array[]);
+    if (chunks[0] instanceof Uint8Array) {
+      return concatUint8Arrays(chunks as Uint8Array[]);
     }
 
     throw new Error("Collector contains non-binary data");
@@ -1869,15 +1901,21 @@ export class Collector<T = Uint8Array> extends Writable<T> {
    * Get all collected data as a string
    */
   override toString(): string {
-    if (this.chunks.length === 0) {
+    const chunks = this.chunks;
+    const len = chunks.length;
+    if (len === 0) {
       return "";
     }
 
-    if (typeof this.chunks[0] === "string") {
-      return (this.chunks as string[]).join("");
+    const first = chunks[0];
+    if (typeof first === "string") {
+      if (len === 1) {
+        return first;
+      }
+      return (chunks as string[]).join("");
     }
 
-    return new TextDecoder().decode(this.toUint8Array());
+    return textDecoder.decode(this.toUint8Array());
   }
 
   get isFinished(): boolean {
@@ -1894,7 +1932,9 @@ export class Collector<T = Uint8Array> extends Writable<T> {
  * A stream that allows pulling data from internal buffer with pattern matching
  */
 export class PullStream extends EventEmitter {
-  protected buffer: Uint8Array;
+  // Use chunked buffer storage to avoid repeated concat
+  protected _bufferChunks: Uint8Array[] = [];
+  protected _totalLength: number = 0;
   protected _finished: boolean = false;
   protected _match?: number;
   private _destroyed: boolean = false;
@@ -1902,7 +1942,25 @@ export class PullStream extends EventEmitter {
 
   constructor(_options?: PullStreamOptions) {
     super();
-    this.buffer = new Uint8Array(0);
+  }
+
+  // Consolidate chunks into single buffer when needed
+  protected get buffer(): Uint8Array {
+    if (this._bufferChunks.length === 0) {
+      return new Uint8Array(0);
+    }
+    if (this._bufferChunks.length === 1) {
+      return this._bufferChunks[0];
+    }
+    // Consolidate multiple chunks
+    const buf = concatUint8Arrays(this._bufferChunks);
+    this._bufferChunks = [buf];
+    return buf;
+  }
+
+  protected set buffer(buf: Uint8Array) {
+    this._bufferChunks = buf.length > 0 ? [buf] : [];
+    this._totalLength = buf.length;
   }
 
   /**
@@ -1914,7 +1972,8 @@ export class PullStream extends EventEmitter {
       return false;
     }
 
-    this.buffer = concatUint8Arrays([this.buffer, chunk]);
+    this._bufferChunks.push(chunk);
+    this._totalLength += chunk.length;
     this.emit("chunk");
     return true;
   }
@@ -1970,9 +2029,11 @@ export class PullStream extends EventEmitter {
           return;
         }
 
-        if (this.buffer.length >= size) {
-          const result = this.buffer.slice(0, size);
-          this.buffer = this.buffer.slice(size);
+        // Use _totalLength for fast check before consolidating
+        if (this._totalLength >= size) {
+          const buf = this.buffer;
+          const result = buf.slice(0, size);
+          this.buffer = buf.slice(size);
           resolve(result);
           return;
         }
@@ -2113,7 +2174,7 @@ export class PullStream extends EventEmitter {
    * Get remaining buffer length
    */
   get length(): number {
-    return this.buffer.length;
+    return this._totalLength;
   }
 
   /**
@@ -2134,7 +2195,6 @@ export class PullStream extends EventEmitter {
 export class StringChunk implements DataChunk {
   private _data: string;
   private _buffer?: Uint8Array;
-  private _encoder = new TextEncoder();
 
   constructor(data: string) {
     this._data = data;
@@ -2153,7 +2213,7 @@ export class StringChunk implements DataChunk {
 
   toUint8Array(): Uint8Array {
     if (!this._buffer) {
-      this._buffer = this._encoder.encode(this._data);
+      this._buffer = textEncoder.encode(this._data);
     }
     return this._buffer;
   }
@@ -2213,7 +2273,19 @@ export class BufferedStream extends Duplex<Uint8Array, Uint8Array | string> {
    * Get all buffered data as a single Uint8Array
    */
   toUint8Array(): Uint8Array {
-    const arrays = this._chunks.map(c => c.toUint8Array());
+    const chunks = this._chunks;
+    const len = chunks.length;
+    if (len === 0) {
+      return new Uint8Array(0);
+    }
+    if (len === 1) {
+      return chunks[0].toUint8Array();
+    }
+
+    const arrays = new Array<Uint8Array>(len);
+    for (let i = 0; i < len; i++) {
+      arrays[i] = chunks[i].toUint8Array();
+    }
     return concatUint8Arrays(arrays);
   }
 
@@ -2221,7 +2293,13 @@ export class BufferedStream extends Duplex<Uint8Array, Uint8Array | string> {
    * Get total buffered length
    */
   get bufferedLength(): number {
-    return this._chunks.reduce((sum, c) => sum + c.length, 0);
+    const chunks = this._chunks;
+    const len = chunks.length;
+    let sum = 0;
+    for (let i = 0; i < len; i++) {
+      sum += chunks[i].length;
+    }
+    return sum;
   }
 }
 
@@ -2658,12 +2736,30 @@ export async function streamToPromise(stream: Readable<any> | Writable<any>): Pr
  */
 export async function streamToUint8Array(stream: Readable<Uint8Array>): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
+  let totalLength = 0;
 
   for await (const chunk of stream) {
     chunks.push(chunk);
+    totalLength += chunk.length;
   }
 
-  return concatUint8Arrays(chunks);
+  // Fast paths
+  const len = chunks.length;
+  if (len === 0) {
+    return new Uint8Array(0);
+  }
+  if (len === 1) {
+    return chunks[0];
+  }
+
+  // Use precalculated total length
+  const result = new Uint8Array(totalLength);
+  let offset = 0;
+  for (let i = 0; i < len; i++) {
+    result.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+  return result;
 }
 
 /**
@@ -2679,7 +2775,8 @@ export async function streamToString(
   encoding?: string
 ): Promise<string> {
   const buffer = await streamToUint8Array(stream);
-  const decoder = encoding ? new TextDecoder(encoding) : new TextDecoder();
+  // Use cached decoder for default encoding, create new one only for custom encoding
+  const decoder = encoding ? new TextDecoder(encoding) : textDecoder;
   return decoder.decode(buffer);
 }
 
@@ -2732,20 +2829,26 @@ export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, star
 /**
  * Concatenate multiple Uint8Arrays
  */
-export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
-  if (arrays.length === 0) {
+export function concatUint8Arrays(arrays: readonly Uint8Array[]): Uint8Array {
+  const len = arrays.length;
+  if (len === 0) {
     return new Uint8Array(0);
   }
-  if (arrays.length === 1) {
+  if (len === 1) {
     return arrays[0];
   }
 
-  const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
+  // Simple loop is faster than reduce
+  let totalLength = 0;
+  for (let i = 0; i < len; i++) {
+    totalLength += arrays[i].length;
+  }
+
   const result = new Uint8Array(totalLength);
   let offset = 0;
-  for (const arr of arrays) {
-    result.set(arr, offset);
-    offset += arr.length;
+  for (let i = 0; i < len; i++) {
+    result.set(arrays[i], offset);
+    offset += arrays[i].length;
   }
   return result;
 }
@@ -2757,23 +2860,57 @@ export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
 /**
  * Check if an object is a transform stream
  */
-export function isTransform(obj: any): obj is Transform {
-  return obj instanceof Transform || (isReadable(obj) && isWritable(obj));
+export function isTransform(obj: unknown): obj is Transform {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Transform) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return (
+    typeof o.read === "function" &&
+    typeof o.pipe === "function" &&
+    typeof o.write === "function" &&
+    typeof o.end === "function"
+  );
 }
 
 /**
  * Check if an object is a duplex stream
  * Note: In Node.js, Transform extends Duplex, so Transform is also a Duplex
  */
-export function isDuplex(obj: any): obj is Duplex {
-  return obj instanceof Duplex || obj instanceof Transform || (isReadable(obj) && isWritable(obj));
+export function isDuplex(obj: unknown): obj is Duplex {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Duplex || obj instanceof Transform) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return (
+    typeof o.read === "function" &&
+    typeof o.pipe === "function" &&
+    typeof o.write === "function" &&
+    typeof o.end === "function"
+  );
 }
 
 /**
  * Check if an object is any kind of stream
  */
-export function isStream(obj: any): boolean {
-  return isReadable(obj) || isWritable(obj);
+export function isStream(obj: unknown): obj is Readable | Writable {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Readable || obj instanceof Writable) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return (
+    (typeof o.read === "function" && typeof o.pipe === "function") ||
+    (typeof o.write === "function" && typeof o.end === "function")
+  );
 }
 
 // =============================================================================
@@ -2927,19 +3064,44 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
  * Wait for multiple streams to finish
  */
 export async function finishedAll(
-  streams: Array<Readable<any> | Writable<any> | Transform<any, any> | Duplex<any, any>>
+  streams: ReadonlyArray<Readable<any> | Writable<any> | Transform<any, any> | Duplex<any, any>>
 ): Promise<void> {
-  await Promise.all(streams.map(stream => finished(stream)));
+  const len = streams.length;
+  if (len === 0) {
+    return;
+  }
+  if (len === 1) {
+    await finished(streams[0]);
+    return;
+  }
+  // Pre-allocate promise array
+  const promises = new Array<Promise<void>>(len);
+  for (let i = 0; i < len; i++) {
+    promises[i] = finished(streams[i]);
+  }
+  await Promise.all(promises);
 }
+
+// Reusable empty push callback for createEmptyReadable
+const pushNull = (readable: Readable<any>): void => {
+  readable.push(null);
+};
 
 /**
  * Create a readable stream that emits nothing and immediately ends
  */
 export function createEmptyReadable<T = Uint8Array>(options?: ReadableStreamOptions): Readable<T> {
   const readable = new Readable<T>(options);
-  queueMicrotask(() => readable.push(null));
+  queueMicrotask(() => pushNull(readable));
   return readable;
 }
+
+// Reusable null write handler
+const nullWriteHandler: UnderlyingSink<any> = {
+  write: () => {
+    // Discard
+  }
+};
 
 /**
  * Create a writable stream that discards all data (like /dev/null)
@@ -2947,11 +3109,7 @@ export function createEmptyReadable<T = Uint8Array>(options?: ReadableStreamOpti
 export function createNullWritable<T = Uint8Array>(options?: WritableStreamOptions): Writable<T> {
   return new Writable<T>({
     ...options,
-    stream: new WritableStream<T>({
-      write: () => {
-        // Discard
-      }
-    })
+    stream: new WritableStream<T>(nullWriteHandler)
   });
 }
 
@@ -2964,27 +3122,25 @@ export function once(
   options?: { signal?: AbortSignal }
 ): Promise<any[]> {
   return new Promise((resolve, reject) => {
-    const cleanup = (): void => {
-      emitter.off(event, onEvent);
-      emitter.off("error", onError);
-      if (options?.signal) {
-        options.signal.removeEventListener("abort", onAbort);
-      }
-    };
+    let cleanup: (() => void) | undefined;
+    let onAbort: (() => void) | undefined;
 
     const onEvent = (...args: any[]): void => {
-      cleanup();
+      cleanup?.();
       resolve(args);
     };
 
     const onError = (err: Error): void => {
-      cleanup();
+      cleanup?.();
       reject(err);
     };
 
-    const onAbort = (): void => {
-      cleanup();
-      reject(new Error("Aborted"));
+    cleanup = () => {
+      emitter.off(event, onEvent);
+      emitter.off("error", onError);
+      if (onAbort) {
+        options!.signal!.removeEventListener("abort", onAbort);
+      }
     };
 
     emitter.once(event, onEvent);
@@ -2992,9 +3148,14 @@ export function once(
 
     if (options?.signal) {
       if (options.signal.aborted) {
-        onAbort();
+        cleanup();
+        reject(new Error("Aborted"));
         return;
       }
+      onAbort = () => {
+        cleanup?.();
+        reject(new Error("Aborted"));
+      };
       options.signal.addEventListener("abort", onAbort);
     }
   });
@@ -3076,23 +3237,35 @@ export function isErrored(stream: Readable<any> | Writable<any> | Duplex<any, an
 /**
  * Check if a stream is readable
  */
-export function isReadable(stream: any): stream is Readable<any> {
-  return (
-    stream instanceof Readable ||
-    stream instanceof Transform ||
-    (stream instanceof Duplex && (stream as any)._readable instanceof Readable)
-  );
+export function isReadable(stream: unknown): stream is Readable<any> {
+  if (stream == null) {
+    return false;
+  }
+  if (stream instanceof Readable || stream instanceof Transform) {
+    return true;
+  }
+  if (stream instanceof Duplex) {
+    return (stream as any)._readable instanceof Readable;
+  }
+  const o = stream as Record<string, unknown>;
+  return typeof o.read === "function" && typeof o.pipe === "function";
 }
 
 /**
  * Check if a stream is writable
  */
-export function isWritable(stream: any): stream is Writable<any> {
-  return (
-    stream instanceof Writable ||
-    stream instanceof Transform ||
-    (stream instanceof Duplex && (stream as any)._writable instanceof Writable)
-  );
+export function isWritable(stream: unknown): stream is Writable<any> {
+  if (stream == null) {
+    return false;
+  }
+  if (stream instanceof Writable || stream instanceof Transform) {
+    return true;
+  }
+  if (stream instanceof Duplex) {
+    return (stream as any)._writable instanceof Writable;
+  }
+  const o = stream as Record<string, unknown>;
+  return typeof o.write === "function" && typeof o.end === "function";
 }
 
 // =============================================================================
@@ -3132,16 +3305,44 @@ export function duplexPair<T = Uint8Array>(
 // Stream Consumers (like stream.consumers in Node.js)
 // =============================================================================
 
+// Helper function to collect stream chunks with total length tracking
+async function collectStreamChunks(
+  stream: Readable<Uint8Array>
+): Promise<{ chunks: Uint8Array[]; totalLength: number }> {
+  const chunks: Uint8Array[] = [];
+  let totalLength = 0;
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+    totalLength += chunk.length;
+  }
+  return { chunks, totalLength };
+}
+
+// Helper to concatenate with known length (faster)
+function concatWithLength(chunks: Uint8Array[], totalLength: number): Uint8Array {
+  const len = chunks.length;
+  if (len === 0) {
+    return new Uint8Array(0);
+  }
+  if (len === 1) {
+    return chunks[0];
+  }
+  const result = new Uint8Array(totalLength);
+  let offset = 0;
+  for (let i = 0; i < len; i++) {
+    result.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+  return result;
+}
+
 export const consumers = {
   /**
    * Consume entire stream as ArrayBuffer
    */
   async arrayBuffer(stream: Readable<Uint8Array>): Promise<ArrayBuffer> {
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-    }
-    const combined = concatUint8Arrays(chunks);
+    const { chunks, totalLength } = await collectStreamChunks(stream);
+    const combined = concatWithLength(chunks, totalLength);
     return combined.buffer.slice(
       combined.byteOffset,
       combined.byteOffset + combined.byteLength
@@ -3152,10 +3353,7 @@ export const consumers = {
    * Consume entire stream as Blob
    */
   async blob(stream: Readable<Uint8Array>, options?: BlobPropertyBag): Promise<Blob> {
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-    }
+    const { chunks } = await collectStreamChunks(stream);
     return new Blob(chunks as any, options);
   },
 
@@ -3163,11 +3361,8 @@ export const consumers = {
    * Consume entire stream as Buffer (Uint8Array in browser)
    */
   async buffer(stream: Readable<Uint8Array>): Promise<Uint8Array> {
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-    }
-    return concatUint8Arrays(chunks);
+    const { chunks, totalLength } = await collectStreamChunks(stream);
+    return concatWithLength(chunks, totalLength);
   },
 
   /**
@@ -3182,12 +3377,9 @@ export const consumers = {
    * Consume entire stream as text
    */
   async text(stream: Readable<Uint8Array>): Promise<string> {
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of stream) {
-      chunks.push(chunk);
-    }
-    const combined = concatUint8Arrays(chunks);
-    return new TextDecoder().decode(combined);
+    const { chunks, totalLength } = await collectStreamChunks(stream);
+    const combined = concatWithLength(chunks, totalLength);
+    return textDecoder.decode(combined);
   }
 };
 
