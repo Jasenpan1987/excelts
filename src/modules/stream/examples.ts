@@ -6,35 +6,24 @@
  */
 
 import {
-  BaseTransform,
   BufferedStream,
   ChunkedBuilder,
   TransactionalChunkedBuilder,
   PullStream,
   createTransform,
   stringToUint8Array,
-  uint8ArrayToString,
-  type TransformCallback
+  uint8ArrayToString
 } from "./index.js";
 
 /**
- * Example 1: Using BaseTransform for custom transformation
+ * Example 1: Using createTransform for custom transformation
  */
-class UpperCaseTransform extends BaseTransform<string, string> {
-  processChunk(chunk: string, callback: TransformCallback<string>): void {
-    try {
-      const result = chunk.toUpperCase();
-      callback(null, result);
-    } catch (err) {
-      callback(err as Error);
-    }
-  }
-}
-
 export async function exampleBaseTransform(): Promise<void> {
-  console.log("\n=== BaseTransform Example ===");
+  console.log("\n=== createTransform Example ===");
 
-  const transform = new UpperCaseTransform({ objectMode: true });
+  const transform = createTransform<string, string>(chunk => chunk.toUpperCase(), {
+    objectMode: true
+  });
 
   transform.on("data", (chunk: string) => {
     console.log("Transformed:", chunk);
@@ -128,16 +117,16 @@ export async function examplePullStream(): Promise<void> {
   stream.write(stringToUint8Array("Line1\nLine2\nLine3\n"));
   stream.end();
 
-  // Pull data until newline
-  const line1 = await stream.pullUntil(stringToUint8Array("\n"), false);
-  console.log("Line 1:", uint8ArrayToString(line1));
+  // Pull data until newline using pull() with Buffer pattern
+  const line1 = await stream.pull(Buffer.from("\n"), false);
+  console.log("Line 1:", line1.toString());
 
-  const line2 = await stream.pullUntil(stringToUint8Array("\n"), false);
-  console.log("Line 2:", uint8ArrayToString(line2));
+  const line2 = await stream.pull(Buffer.from("\n"), false);
+  console.log("Line 2:", line2.toString());
 
   // Pull remaining bytes
   const remaining = await stream.pull(6);
-  console.log("Remaining:", uint8ArrayToString(remaining));
+  console.log("Remaining:", remaining.toString());
 }
 
 /**
@@ -168,21 +157,16 @@ export async function exampleCreateTransform(): Promise<void> {
 export async function examplePipeTransforms(): Promise<void> {
   console.log("\n=== Pipe Transforms Example ===");
 
-  const upper = new UpperCaseTransform({ objectMode: true });
-
-  class AddPrefix extends BaseTransform<string, string> {
-    processChunk(chunk: string, callback: TransformCallback<string>): void {
-      callback(null, `[PREFIX] ${chunk}`);
-    }
-  }
-
-  const prefixer = new AddPrefix({ objectMode: true });
+  const upper = createTransform<string, string>(chunk => chunk.toUpperCase(), { objectMode: true });
+  const prefixer = createTransform<string, string>(chunk => `[PREFIX] ${chunk}`, {
+    objectMode: true
+  });
 
   // Pipe: input -> uppercase -> add prefix -> output
   upper.pipe(prefixer);
 
   const results: string[] = [];
-  prefixer.on("data", chunk => results.push(chunk));
+  prefixer.on("data", (chunk: string) => results.push(chunk));
 
   upper.write("hello");
   upper.write("world");

@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  BaseTransform,
   EventEmitter,
   BufferedStream,
   StringChunk,
@@ -26,8 +25,7 @@ import {
   isWritable,
   isTransform,
   createTransform,
-  createReadableFromArray,
-  type TransformCallback
+  createReadableFromArray
 } from "../../../modules/stream/index.js";
 
 describe("Stream Module", () => {
@@ -70,19 +68,15 @@ describe("Stream Module", () => {
     });
   });
 
-  describe("BaseTransform", () => {
-    class UpperCaseTransform extends BaseTransform<string, string> {
-      processChunk(chunk: string, callback: TransformCallback<string>): void {
-        callback(null, chunk.toUpperCase());
-      }
-    }
-
+  describe("Transform (via createTransform)", () => {
     it("should transform chunks correctly", async () => {
-      const transform = new UpperCaseTransform({ objectMode: true });
+      const transform = createTransform<string, string>(chunk => chunk.toUpperCase(), {
+        objectMode: true
+      });
       const chunks: string[] = [];
 
       const finishPromise = new Promise<void>(resolve => {
-        transform.on("data", chunk => chunks.push(chunk));
+        transform.on("data", (chunk: string) => chunks.push(chunk));
         transform.on("finish", resolve);
       });
 
@@ -95,13 +89,12 @@ describe("Stream Module", () => {
     });
 
     it("should handle errors gracefully", async () => {
-      class ErrorTransform extends BaseTransform<string, string> {
-        processChunk(_chunk: string, callback: TransformCallback<string>): void {
-          callback(new Error("Test error"));
-        }
-      }
-
-      const transform = new ErrorTransform({ objectMode: true });
+      const transform = createTransform<string, string>(
+        () => {
+          throw new Error("Test error");
+        },
+        { objectMode: true }
+      );
 
       const errorPromise = new Promise<Error>(resolve => {
         transform.on("error", resolve);
@@ -114,19 +107,16 @@ describe("Stream Module", () => {
     });
 
     it("should pipe to another transform", async () => {
-      const transform1 = new UpperCaseTransform({ objectMode: true });
-
-      class AddExclamation extends BaseTransform<string, string> {
-        processChunk(chunk: string, callback: TransformCallback<string>): void {
-          callback(null, chunk + "!");
-        }
-      }
-
-      const transform2 = new AddExclamation({ objectMode: true });
+      const transform1 = createTransform<string, string>(chunk => chunk.toUpperCase(), {
+        objectMode: true
+      });
+      const transform2 = createTransform<string, string>(chunk => chunk + "!", {
+        objectMode: true
+      });
       const results: string[] = [];
 
       const finishPromise = new Promise<void>(resolve => {
-        transform2.on("data", chunk => results.push(chunk));
+        transform2.on("data", (chunk: string) => results.push(chunk));
         transform2.on("finish", resolve);
       });
 
@@ -189,7 +179,7 @@ describe("Stream Module", () => {
       const chunk = new BufferChunk(data);
 
       expect(chunk.length).toBe(data.length);
-      expect(chunk.toUint8Array()).toBe(data);
+      expect(chunk.toUint8Array()).toEqual(data);
     });
 
     it("should copy data correctly", () => {
@@ -301,8 +291,10 @@ describe("Stream Module", () => {
       stream.write(stringToUint8Array("Line1\nLine2\nLine3"));
       stream.end();
 
-      const line1 = await stream.pullUntil(stringToUint8Array("\n"), false);
-      expect(uint8ArrayToString(line1)).toBe("Line1");
+      // Use pull() with Buffer pattern (Node.js) - the pull method accepts pattern
+      const pattern = Buffer.from("\n");
+      const line1 = await stream.pull(pattern, false);
+      expect(line1.toString()).toBe("Line1");
     });
 
     it("should include pattern when requested", async () => {
@@ -311,8 +303,9 @@ describe("Stream Module", () => {
       stream.write(stringToUint8Array("Data|More"));
       stream.end();
 
-      const result = await stream.pullUntil(stringToUint8Array("|"), true);
-      expect(uint8ArrayToString(result)).toBe("Data|");
+      const pattern = Buffer.from("|");
+      const result = await stream.pull(pattern, true);
+      expect(result.toString()).toBe("Data|");
     });
 
     it("should track match position", async () => {
@@ -321,7 +314,8 @@ describe("Stream Module", () => {
       stream.write(stringToUint8Array("0123456789"));
       stream.end();
 
-      await stream.pullUntil(stringToUint8Array("5"), false);
+      const pattern = Buffer.from("5");
+      await stream.pull(pattern, false);
       expect(stream.matchPosition).toBe(5);
     });
   });
@@ -386,11 +380,11 @@ describe("Stream Module", () => {
       const results: number[] = [];
 
       const endPromise = new Promise<void>(resolve => {
-        readable.on("data", n => results.push(n));
+        readable.on("data", (n: number) => results.push(n));
         readable.on("end", resolve);
       });
 
-      readable.start();
+      // Node.js Readable streams auto-start when data listener is added
       await endPromise;
 
       expect(results).toEqual([1, 2, 3]);

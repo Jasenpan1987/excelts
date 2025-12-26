@@ -1,0 +1,268 @@
+/**
+ * Stream Module - Shared Types
+ *
+ * Common type definitions for stream operations across Node.js and Browser.
+ * These types provide a unified interface regardless of the underlying implementation.
+ */
+
+// =============================================================================
+// Stream Options
+// =============================================================================
+
+/**
+ * Options for creating readable streams
+ */
+export interface ReadableStreamOptions {
+  /** High water mark for backpressure (bytes) */
+  highWaterMark?: number;
+  /** Enable object mode (non-binary data) */
+  objectMode?: boolean;
+}
+
+/**
+ * Options for creating writable streams
+ */
+export interface WritableStreamOptions {
+  /** High water mark for backpressure (bytes) */
+  highWaterMark?: number;
+  /** Enable object mode (non-binary data) */
+  objectMode?: boolean;
+}
+
+/**
+ * Options for creating transform streams
+ */
+export interface TransformStreamOptions {
+  /** High water mark for backpressure (bytes) */
+  highWaterMark?: number;
+  /** Enable object mode (non-binary data) */
+  objectMode?: boolean;
+}
+
+/**
+ * Options for creating duplex streams
+ */
+export interface DuplexStreamOptions {
+  /** High water mark for read side */
+  readableHighWaterMark?: number;
+  /** High water mark for write side */
+  writableHighWaterMark?: number;
+  /** Enable object mode for read side */
+  readableObjectMode?: boolean;
+  /** Enable object mode for write side */
+  writableObjectMode?: boolean;
+}
+
+// =============================================================================
+// Callback Types
+// =============================================================================
+
+/**
+ * Callback for transform operations
+ */
+export type TransformCallback<T = Uint8Array> = (error?: Error | null, data?: T) => void;
+
+/**
+ * Callback for flush operations
+ */
+export type FlushCallback<T = Uint8Array> = (error?: Error | null, data?: T) => void;
+
+/**
+ * Callback for write operations
+ */
+export type WriteCallback = (error?: Error | null) => void;
+
+/**
+ * Callback for destroy operations
+ */
+export type DestroyCallback = (error?: Error | null) => void;
+
+// =============================================================================
+// Stream Interfaces
+// =============================================================================
+
+/**
+ * Event listener type
+ */
+export type EventListener = (...args: any[]) => void;
+
+/**
+ * Common event emitter interface
+ */
+export interface IEventEmitter {
+  on(event: string, listener: EventListener): this;
+  once(event: string, listener: EventListener): this;
+  off(event: string, listener: EventListener): this;
+  emit(event: string, ...args: any[]): boolean;
+  removeAllListeners(event?: string): this;
+}
+
+/**
+ * Common readable stream interface
+ */
+export interface IReadable<T = Uint8Array> extends IEventEmitter {
+  read(size?: number): T | null;
+  destroy(error?: Error): void;
+  pipe<W extends IWritable<T>>(destination: W): W;
+  unpipe<W extends IWritable<T>>(destination?: W): this;
+  pause(): this;
+  resume(): this;
+  isPaused(): boolean;
+  readonly readable: boolean;
+  readonly readableEnded: boolean;
+  readonly readableLength: number;
+}
+
+/**
+ * Common writable stream interface
+ */
+export interface IWritable<T = Uint8Array> extends IEventEmitter {
+  write(chunk: T, callback?: WriteCallback): boolean;
+  write(chunk: T, encoding?: string, callback?: WriteCallback): boolean;
+  end(callback?: () => void): this;
+  end(chunk: T, callback?: () => void): this;
+  end(chunk: T, encoding?: string, callback?: () => void): this;
+  destroy(error?: Error): void;
+  readonly writable: boolean;
+  readonly writableEnded: boolean;
+  readonly writableFinished: boolean;
+  readonly writableLength: number;
+}
+
+/**
+ * Common transform stream interface
+ */
+export interface ITransform<TInput = Uint8Array, TOutput = Uint8Array>
+  extends IReadable<TOutput>, IWritable<TInput> {
+  _transform(chunk: TInput, encoding: string, callback: TransformCallback<TOutput>): void;
+  _flush(callback: FlushCallback<TOutput>): void;
+}
+
+/**
+ * Common duplex stream interface
+ */
+export interface IDuplex<TRead = Uint8Array, TWrite = Uint8Array>
+  extends IReadable<TRead>, IWritable<TWrite> {}
+
+// =============================================================================
+// Pull Stream Interface
+// =============================================================================
+
+/**
+ * Options for pull stream
+ */
+export interface PullStreamOptions {
+  /** Enable object mode */
+  objectMode?: boolean;
+  /** High water mark for internal buffer */
+  highWaterMark?: number;
+}
+
+/**
+ * Pull stream interface - allows pulling data on demand
+ */
+export interface IPullStream extends IEventEmitter {
+  write(chunk: Uint8Array): boolean;
+  end(chunk?: Uint8Array): void;
+  destroy(error?: Error): void;
+
+  /** Pull exactly N bytes from buffer */
+  pull(size: number): Promise<Uint8Array>;
+  /** Pull until pattern is found */
+  pullUntil(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array>;
+  /** Stream data until pattern */
+  stream(eof: number | Uint8Array): IReadable<Uint8Array>;
+
+  readonly length: number;
+  readonly isFinished: boolean;
+  readonly matchPosition: number | undefined;
+}
+
+// =============================================================================
+// Buffered Stream Interface
+// =============================================================================
+
+/**
+ * Options for buffered stream
+ */
+export interface BufferedStreamOptions {
+  /** Batch size for internal read-write buffers */
+  batchSize?: number;
+}
+
+/**
+ * Buffered stream interface - manages internal buffering
+ */
+export interface IBufferedStream extends IEventEmitter {
+  write(chunk: Uint8Array | string): boolean;
+  read(size?: number): Uint8Array | null;
+  end(chunk?: Uint8Array | string): void;
+  destroy(error?: Error): void;
+  toUint8Array(): Uint8Array;
+
+  readonly bufferedLength: number;
+  readonly isFinished: boolean;
+}
+
+// =============================================================================
+// Passthrough Interface
+// =============================================================================
+
+/**
+ * Passthrough stream - passes data through unchanged
+ */
+export type IPassThrough<T = Uint8Array> = ITransform<T, T>;
+
+// =============================================================================
+// Collector Interface
+// =============================================================================
+
+/**
+ * Collector interface - collects all chunks
+ */
+export interface ICollector<T = Uint8Array> extends IWritable<T> {
+  readonly chunks: T[];
+  readonly isFinished: boolean;
+}
+
+// =============================================================================
+// Pipeline Types
+// =============================================================================
+
+/**
+ * Pipeline source - can be a readable stream or async iterable
+ */
+export type PipelineSource<T> = IReadable<T> | AsyncIterable<T> | Iterable<T>;
+
+/**
+ * Pipeline transform - a transform stream or function
+ */
+export type PipelineTransform<TIn, TOut> =
+  | ITransform<TIn, TOut>
+  | ((source: AsyncIterable<TIn>) => AsyncIterable<TOut>);
+
+/**
+ * Pipeline destination - a writable stream or async generator
+ */
+export type PipelineDestination<T, R> = IWritable<T> | ((source: AsyncIterable<T>) => Promise<R>);
+
+// =============================================================================
+// Utility Types
+// =============================================================================
+
+/**
+ * Data chunk interface for flexible chunk handling
+ */
+export interface DataChunk {
+  readonly length: number;
+  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number;
+  toUint8Array(): Uint8Array;
+}
+
+/**
+ * Read-write buffer options
+ */
+export interface ReadWriteBufferOptions {
+  /** Initial buffer size */
+  size?: number;
+}
