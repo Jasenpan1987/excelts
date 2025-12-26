@@ -48,13 +48,14 @@ export class EventEmitter {
   }
 
   on(event: string | symbol, listener: EventListener): this {
-    if (!this._listeners.has(event)) {
-      this._listeners.set(event, []);
+    let listeners = this._listeners.get(event);
+    if (!listeners) {
+      listeners = [];
+      this._listeners.set(event, listeners);
     }
-    const listeners = this._listeners.get(event)!;
 
-    // Warn if exceeding max listeners
-    if (listeners.length >= this._maxListeners && this._maxListeners > 0) {
+    // Warn if exceeding max listeners (skip check if maxListeners is 0 = unlimited)
+    if (this._maxListeners > 0 && listeners.length >= this._maxListeners) {
       console.warn(
         `MaxListenersExceededWarning: Possible EventEmitter memory leak detected. ` +
           `${listeners.length + 1} ${String(event)} listeners added. ` +
@@ -113,29 +114,57 @@ export class EventEmitter {
       return this;
     }
 
-    // Find index more efficiently
-    const idx = listeners.findIndex(l => l === listener || (l as any).listener === listener);
-    if (idx !== -1) {
-      listeners.splice(idx, 1);
+    // Fast path: direct match (most common case)
+    const directIdx = listeners.indexOf(listener);
+    if (directIdx !== -1) {
+      listeners.splice(directIdx, 1);
       this.emit("removeListener", event, listener);
+      return this;
+    }
+
+    // Slow path: check for once wrapper
+    for (let i = 0, len = listeners.length; i < len; i++) {
+      if ((listeners[i] as any).listener === listener) {
+        listeners.splice(i, 1);
+        this.emit("removeListener", event, listener);
+        return this;
+      }
     }
     return this;
   }
 
   emit(event: string | symbol, ...args: any[]): boolean {
     const listeners = this._listeners.get(event);
-    if (!listeners) {
-      return false;
-    }
-    const len = listeners.length;
-    if (len === 0) {
+    if (!listeners || listeners.length === 0) {
       return false;
     }
 
-    // Fast path for common single listener case
+    const len = listeners.length;
+    // Fast path for common single listener case - no array copy needed
     if (len === 1) {
       try {
         listeners[0].apply(this, args);
+      } catch (err) {
+        if (event !== "error") {
+          this.emit("error", err);
+        }
+      }
+      return true;
+    }
+
+    // For 2 listeners, unroll loop to avoid array copy
+    if (len === 2) {
+      const l0 = listeners[0];
+      const l1 = listeners[1];
+      try {
+        l0.apply(this, args);
+      } catch (err) {
+        if (event !== "error") {
+          this.emit("error", err);
+        }
+      }
+      try {
+        l1.apply(this, args);
       } catch (err) {
         if (event !== "error") {
           this.emit("error", err);
@@ -398,9 +427,17 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         queueMicrotask(() => this.emit("readable"));
       }
       // Return false if buffer exceeds high water mark (backpressure signal)
-      const bufferSize = this.objectMode
-        ? this._buffer.length
-        : this._buffer.reduce((acc, c) => acc + (c instanceof Uint8Array ? c.byteLength : 1), 0);
+      // Fast path for object mode - just count items
+      if (this.objectMode) {
+        return this._buffer.length < this.readableHighWaterMark;
+      }
+      // For binary mode, calculate byte size
+      let bufferSize = 0;
+      const buf = this._buffer;
+      for (let i = 0, len = buf.length; i < len; i++) {
+        const c = buf[i];
+        bufferSize += c instanceof Uint8Array ? c.byteLength : 1;
+      }
       return bufferSize < this.readableHighWaterMark;
     }
   }
@@ -3336,17 +3373,36 @@ export async function copyStream(
 
 /**
  * Find pattern in Uint8Array
+ * Optimized with first-byte check and loop unrolling for small patterns
  */
 export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, start = 0): number {
-  if (needle.length === 0) {
+  const needleLen = needle.length;
+  if (needleLen === 0) {
     return start;
   }
-  if (needle.length > haystack.length) {
+
+  const haystackLen = haystack.length;
+  if (needleLen > haystackLen - start) {
     return -1;
   }
 
-  outer: for (let i = start; i <= haystack.length - needle.length; i++) {
-    for (let j = 0; j < needle.length; j++) {
+  const first = needle[0];
+  const last = haystackLen - needleLen;
+
+  // Fast path for single byte search
+  if (needleLen === 1) {
+    return haystack.indexOf(first, start);
+  }
+
+  // For longer patterns, use first byte to find candidates
+  outer: for (let i = start; i <= last; i++) {
+    // Quick first byte check
+    if (haystack[i] !== first) {
+      continue;
+    }
+
+    // Verify rest of pattern
+    for (let j = 1; j < needleLen; j++) {
       if (haystack[i + j] !== needle[j]) {
         continue outer;
       }

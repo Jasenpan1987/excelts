@@ -744,7 +744,12 @@ export class BufferedStream extends Duplex {
    * Get total buffered length
    */
   get bufferedLength(): number {
-    return this._chunks.reduce((sum, c) => sum + c.length, 0);
+    const chunks = this._chunks;
+    let sum = 0;
+    for (let i = 0, len = chunks.length; i < len; i++) {
+      sum += chunks[i].length;
+    }
+    return sum;
   }
 
   /**
@@ -935,8 +940,11 @@ export function compose(...transforms: Transform[]): Transform {
   // Create a PassThrough as the composed stream
   const composed = new PassThrough({ objectMode: first.readableObjectMode });
 
+  // Store original methods for forwarding
+  const passthroughWrite = composed.write.bind(composed);
+  const passthroughEnd = composed.end.bind(composed);
+
   // Override write to write to first transform
-  const originalWrite = composed.write.bind(composed);
   composed.write = function (
     chunk: any,
     encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
@@ -949,7 +957,6 @@ export function compose(...transforms: Transform[]): Transform {
   };
 
   // Override end to end first transform
-  const originalEnd = composed.end.bind(composed);
   composed.end = function (
     chunkOrCallback?: any,
     encodingOrCallback?: BufferEncoding | (() => void),
@@ -972,12 +979,12 @@ export function compose(...transforms: Transform[]): Transform {
 
   // Forward data from last to composed
   last.on("data", (chunk: any) => {
-    originalWrite(chunk);
+    passthroughWrite(chunk);
   });
 
   // Forward end from last
   last.on("end", () => {
-    originalEnd();
+    passthroughEnd();
   });
 
   // Forward errors from any transform
