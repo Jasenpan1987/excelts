@@ -13,6 +13,7 @@ import {
   Readable,
   Writable,
   Transform,
+  Duplex,
   pipeline,
   finished,
   streamToUint8Array,
@@ -29,12 +30,19 @@ import {
   isDuplex,
   isStream,
   isDestroyed,
+  isDisturbed,
+  isErrored,
   getDefaultHighWaterMark,
   setDefaultHighWaterMark,
   createWritable,
   createTransform,
   createCollector,
   createPassThrough,
+  createDuplex,
+  duplexPair,
+  compose,
+  promisify,
+  promises,
   createReadableFromArray,
   createReadableFromAsyncIterable,
   createReadableFromGenerator,
@@ -1628,6 +1636,369 @@ describe("Stream Module Browser Tests", () => {
 
       const error = await errorPromise;
       expect(error.message).toBe("Async error");
+    });
+  });
+
+  // ==========================================================================
+  // Duplex Tests
+  // ==========================================================================
+  describe("Duplex", () => {
+    it("should create a duplex stream", () => {
+      const duplex = new Duplex<string, string>({
+        readableObjectMode: true,
+        writableObjectMode: true
+      });
+      expect(duplex).toBeInstanceOf(Duplex);
+      expect(duplex.readable).toBe(true);
+      expect(duplex.writable).toBe(true);
+    });
+
+    it("should allow reading and writing", async () => {
+      const duplex = new Duplex<string, string>({
+        readableObjectMode: true,
+        writableObjectMode: true
+      });
+      const received: string[] = [];
+
+      const readPromise = (async () => {
+        for await (const chunk of duplex) {
+          received.push(chunk);
+        }
+      })();
+
+      duplex.push("hello");
+      duplex.push("world");
+      duplex.push(null);
+
+      await readPromise;
+      expect(received).toEqual(["hello", "world"]);
+    });
+
+    it("should support allowHalfOpen option", () => {
+      const duplex1 = new Duplex<string, string>({ allowHalfOpen: true });
+      const duplex2 = new Duplex<string, string>({ allowHalfOpen: false });
+
+      expect(duplex1.allowHalfOpen).toBe(true);
+      expect(duplex2.allowHalfOpen).toBe(false);
+    });
+
+    it("should destroy both readable and writable sides", () => {
+      const duplex = new Duplex<string, string>({
+        readableObjectMode: true,
+        writableObjectMode: true
+      });
+      duplex.destroy();
+
+      expect(duplex.destroyed).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // createDuplex Tests
+  // ==========================================================================
+  describe("createDuplex", () => {
+    it("should create a duplex stream with factory function", () => {
+      const duplex = createDuplex<string, string>({
+        readableObjectMode: true,
+        writableObjectMode: true
+      });
+      expect(duplex).toBeInstanceOf(Duplex);
+    });
+  });
+
+  // ==========================================================================
+  // duplexPair Tests
+  // ==========================================================================
+  describe("duplexPair", () => {
+    it("should create a pair of connected duplex streams", () => {
+      const [stream1, stream2] = duplexPair<string>({
+        readableObjectMode: true,
+        writableObjectMode: true
+      });
+
+      expect(stream1).toBeInstanceOf(Duplex);
+      expect(stream2).toBeInstanceOf(Duplex);
+    });
+  });
+
+  // ==========================================================================
+  // Readable Static Methods Tests
+  // ==========================================================================
+  describe("Readable Static Methods", () => {
+    it("Readable.from should create readable from array", async () => {
+      const readable = Readable.from(["a", "b", "c"]);
+      const chunks: string[] = [];
+
+      for await (const chunk of readable) {
+        chunks.push(chunk);
+      }
+
+      expect(chunks).toEqual(["a", "b", "c"]);
+    });
+
+    it("Readable.from should create readable from async iterable", async () => {
+      async function* gen(): AsyncGenerator<number> {
+        yield 1;
+        yield 2;
+        yield 3;
+      }
+
+      const readable = Readable.from(gen());
+      const chunks: number[] = [];
+
+      for await (const chunk of readable) {
+        chunks.push(chunk);
+      }
+
+      expect(chunks).toEqual([1, 2, 3]);
+    });
+
+    it("Readable.isDisturbed should return false for undisturbed stream", () => {
+      const readable = createReadableFromArray(["test"]);
+      expect(Readable.isDisturbed(readable)).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Readable pause/resume Tests
+  // ==========================================================================
+  describe("Readable pause/resume", () => {
+    it("should pause and resume data flow", async () => {
+      const readable = createReadableFromArray(["a", "b", "c"], { objectMode: true });
+      const chunks: string[] = [];
+
+      readable.on("data", (chunk: string) => chunks.push(chunk));
+
+      // Pause immediately
+      readable.pause();
+
+      // Wait a bit - should not receive data while paused
+      await new Promise(resolve => setTimeout(resolve, 20));
+
+      // Resume
+      readable.resume();
+
+      // Wait for all data
+      await new Promise(resolve => readable.on("end", resolve));
+
+      expect(chunks).toEqual(["a", "b", "c"]);
+    });
+
+    it("should track paused state via isPaused", () => {
+      const readable = createReadableFromArray(["test"]);
+      readable.pause();
+      expect(readable.isPaused()).toBe(true);
+
+      readable.resume();
+      expect(readable.isPaused()).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Readable unpipe Tests
+  // ==========================================================================
+  describe("Readable unpipe", () => {
+    it("should unpipe from destination", async () => {
+      const readable = createReadableFromArray(["a", "b", "c"], { objectMode: true });
+      const chunks: string[] = [];
+      const writable = createWritable<string>({
+        objectMode: true,
+        write(chunk, _encoding, callback) {
+          chunks.push(chunk);
+          callback();
+        }
+      });
+
+      readable.pipe(writable);
+      readable.unpipe(writable);
+
+      // Should not receive data after unpipe
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(chunks.length).toBe(0);
+    });
+  });
+
+  // ==========================================================================
+  // Readable unshift Tests
+  // ==========================================================================
+  describe("Readable unshift", () => {
+    it("should put data back into read buffer", () => {
+      const readable = new Readable<string>({ objectMode: true });
+      readable.push("a");
+      readable.push("b");
+      readable.push(null);
+
+      const first = readable.read();
+      expect(first).toBe("a");
+
+      // Put it back
+      readable.unshift("a");
+
+      const second = readable.read();
+      expect(second).toBe("a");
+    });
+  });
+
+  // ==========================================================================
+  // Writable cork/uncork Tests
+  // ==========================================================================
+  describe("Writable cork/uncork", () => {
+    it("should buffer writes when corked", async () => {
+      const chunks: string[] = [];
+      const writable = createWritable<string>({
+        objectMode: true,
+        write(chunk, _encoding, callback) {
+          chunks.push(chunk);
+          callback();
+        }
+      });
+
+      writable.cork();
+      writable.write("a");
+      writable.write("b");
+
+      // Should not have written yet
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(chunks.length).toBe(0);
+
+      writable.uncork();
+
+      // Wait for writes to complete
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(chunks).toEqual(["a", "b"]);
+    });
+
+    it("should support nested cork calls", async () => {
+      const chunks: string[] = [];
+      const writable = createWritable<string>({
+        objectMode: true,
+        write(chunk, _encoding, callback) {
+          chunks.push(chunk);
+          callback();
+        }
+      });
+
+      writable.cork();
+      writable.cork();
+      writable.write("a");
+
+      writable.uncork();
+      // Should still be corked (nested)
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(chunks.length).toBe(0);
+
+      writable.uncork();
+      // Now uncorked
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(chunks).toEqual(["a"]);
+    });
+  });
+
+  // ==========================================================================
+  // compose Tests
+  // ==========================================================================
+  describe("compose", () => {
+    it("should compose multiple transforms", async () => {
+      const upper = createTransform<string, string>(s => s.toUpperCase(), { objectMode: true });
+      const exclaim = createTransform<string, string>(s => s + "!", { objectMode: true });
+
+      const composed = compose<string, string>(upper, exclaim);
+      const chunks: string[] = [];
+
+      composed.on("data", (chunk: string) => chunks.push(chunk));
+
+      composed.write("hello");
+      composed.end();
+
+      await finished(composed);
+      expect(chunks).toEqual(["HELLO!"]);
+    });
+
+    it("should return identity transform for empty array", () => {
+      const composed = compose<string, string>();
+      expect(composed).toBeInstanceOf(Transform);
+    });
+
+    it("should return single transform unchanged", () => {
+      const transform = createTransform<string, string>(s => s, { objectMode: true });
+      const composed = compose(transform);
+      expect(composed).toBe(transform);
+    });
+  });
+
+  // ==========================================================================
+  // isDisturbed/isErrored Tests
+  // ==========================================================================
+  describe("Stream State Functions", () => {
+    it("isDisturbed should return true after read", async () => {
+      const readable = createReadableFromArray(["test"]);
+
+      // Read from stream
+      for await (const _chunk of readable) {
+        // Just iterate
+      }
+
+      expect(isDisturbed(readable)).toBe(true);
+    });
+
+    it("isErrored should return false for healthy stream", () => {
+      const readable = createReadableFromArray(["test"]);
+      expect(isErrored(readable)).toBe(false);
+    });
+
+    it("isErrored should return true after error", () => {
+      const readable = createReadableFromArray(["test"]);
+      readable.destroy(new Error("test error"));
+      expect(isErrored(readable)).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // promisify Tests
+  // ==========================================================================
+  describe("promisify", () => {
+    it("should convert callback to promise - success", async () => {
+      const result = await promisify<string>(callback => {
+        setTimeout(() => callback(null, "success"), 0);
+      });
+      expect(result).toBe("success");
+    });
+
+    it("should convert callback to promise - error", async () => {
+      await expect(
+        promisify<string>(callback => {
+          setTimeout(() => callback(new Error("test error")), 0);
+        })
+      ).rejects.toThrow("test error");
+    });
+  });
+
+  // ==========================================================================
+  // promises API Tests
+  // ==========================================================================
+  describe("promises API", () => {
+    it("promises.pipeline should work like pipeline", async () => {
+      const source = createReadableFromArray(["hello", "world"], { objectMode: true });
+      const transform = createTransform<string, string>(s => s.toUpperCase(), { objectMode: true });
+      const collector = createCollector<string>({ objectMode: true });
+
+      await promises.pipeline(source, transform, collector);
+      expect(collector.chunks).toEqual(["HELLO", "WORLD"]);
+    });
+
+    it("promises.finished should work like finished", async () => {
+      const writable = createWritable<string>({
+        objectMode: true,
+        write(_chunk, _encoding, callback) {
+          callback();
+        }
+      });
+
+      writable.write("test");
+      writable.end();
+
+      await promises.finished(writable);
+      // Should complete without throwing
     });
   });
 });

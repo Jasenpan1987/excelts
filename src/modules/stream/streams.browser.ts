@@ -226,6 +226,10 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _paused: boolean = true;
   private _flowing: boolean = false;
   private _pipeTo: Writable<T>[] = [];
+  private _pipeListeners: Map<
+    Writable<T>,
+    { data: (chunk: T) => void; end: () => void; error: (err: Error) => void }
+  > = new Map();
   private _encoding: string | null = null;
   private _didRead: boolean = false;
   private _aborted: boolean = false;
@@ -342,10 +346,11 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return false;
     }
 
+    // Always push to buffer for synchronous read() support
+    this._buffer.push(chunk);
+
     if (controller) {
       controller.enqueue(chunk);
-    } else {
-      this._buffer.push(chunk);
     }
 
     if (this._flowing) {
@@ -357,9 +362,10 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
   /**
    * Put a chunk back at the front of the buffer
+   * Note: unshift is allowed even after end, as it's used to put back already read data
    */
   unshift(chunk: T): void {
-    if (this._destroyed || this._ended) {
+    if (this._destroyed) {
       return;
     }
     this._buffer.unshift(chunk);
@@ -454,21 +460,33 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
     this._pipeTo.push(target);
 
-    this.on("data", chunk => {
+    // Create listeners that we can later remove
+    const dataListener = (chunk: T): void => {
       const canWrite = target.write(chunk);
       if (!canWrite) {
         this.pause();
         target.once("drain", () => this.resume());
       }
-    });
+    };
 
-    this.once("end", () => {
+    const endListener = (): void => {
       target.end();
+    };
+
+    const errorListener = (err: Error): void => {
+      target.destroy(err);
+    };
+
+    // Store listeners for later removal in unpipe
+    this._pipeListeners.set(target, {
+      data: dataListener,
+      end: endListener,
+      error: errorListener
     });
 
-    this.once("error", err => {
-      target.destroy(err);
-    });
+    this.on("data", dataListener);
+    this.once("end", endListener);
+    this.once("error", errorListener);
 
     this.resume();
     return destination;
@@ -483,9 +501,32 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       if (idx !== -1) {
         this._pipeTo.splice(idx, 1);
       }
+
+      // Remove the listeners
+      const listeners = this._pipeListeners.get(destination);
+      if (listeners) {
+        this.off("data", listeners.data);
+        this.off("end", listeners.end);
+        this.off("error", listeners.error);
+        this._pipeListeners.delete(destination);
+      }
     } else {
+      // Unpipe all
+      for (const target of this._pipeTo) {
+        const listeners = this._pipeListeners.get(target);
+        if (listeners) {
+          this.off("data", listeners.data);
+          this.off("end", listeners.end);
+          this.off("error", listeners.error);
+          this._pipeListeners.delete(target);
+        }
+      }
       this._pipeTo = [];
     }
+
+    // Pause the stream after unpipe
+    this.pause();
+
     return this;
   }
 
@@ -3052,37 +3093,72 @@ export function createReadableFromPromise<T>(
 
 /**
  * Compose multiple transform streams into one
+ * Data flows through each transform in sequence
  */
 export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transform<T, R> {
   if (transforms.length === 0) {
-    return new Transform<T, R>({ transform: chunk => chunk as unknown as R });
+    return new Transform<T, R>({
+      objectMode: true,
+      transform: chunk => chunk as unknown as R
+    });
   }
 
   if (transforms.length === 1) {
     return transforms[0] as Transform<T, R>;
   }
 
-  // Create a composed transform
-  const result = new Transform<T, R>({
-    objectMode: true,
-    transform: async chunk => {
-      let current: any = chunk;
-      for (const transform of transforms) {
-        current = await new Promise((resolve, reject) => {
-          transform._writable.write(current, (err: Error | null | undefined) => {
-            if (err) {
-              reject(err);
-            }
-          });
-          transform._readable.once("data", resolve);
-          transform._readable.once("error", reject);
-        });
-      }
-      return current;
-    }
+  // Chain the transforms: first → second → ... → last
+  // The composed transform writes to the first and reads from the last
+  const first = transforms[0];
+  const last = transforms[transforms.length - 1];
+
+  // Pipe each transform to the next
+  for (let i = 0; i < transforms.length - 1; i++) {
+    transforms[i].pipe(transforms[i + 1] as any);
+  }
+
+  // Create a wrapper that writes to first and reads from last
+  const composed = new Transform<T, R>({
+    objectMode: true
   });
 
-  return result;
+  // Forward writes to first transform
+  composed.write = ((chunk: T, callback?: (error?: Error | null) => void): boolean => {
+    return first.write(chunk as any, callback);
+  }) as any;
+
+  // Forward end to first transform
+  composed.end = ((chunk?: T): Transform<T, R> => {
+    if (chunk !== undefined) {
+      first.write(chunk as any);
+    }
+    first.end();
+    return composed;
+  }) as any;
+
+  // Forward data from last transform
+  last.on("data", (chunk: R) => {
+    composed.emit("data", chunk);
+  });
+
+  // Forward finish from last transform
+  last.on("finish", () => {
+    composed.emit("finish");
+  });
+
+  // Forward end from last transform
+  last.on("end", () => {
+    composed.emit("end");
+  });
+
+  // Forward errors from any transform
+  for (const transform of transforms) {
+    transform.on("error", (err: Error) => {
+      composed.emit("error", err);
+    });
+  }
+
+  return composed;
 }
 
 /**
