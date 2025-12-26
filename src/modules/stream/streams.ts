@@ -919,15 +919,66 @@ export function compose(...transforms: Transform[]): Transform {
     transforms[i].pipe(transforms[i + 1]);
   }
 
-  // Return a proxy that writes to first and reads from last
+  // Create a Duplex that writes to first and reads from last
   const first = transforms[0];
   const last = transforms[len - 1];
 
-  return Object.assign(first, {
-    pipe<T extends NodeJS.WritableStream>(dest: T): T {
-      return last.pipe(dest);
+  // Create a PassThrough as the composed stream
+  const composed = new PassThrough({ objectMode: first.readableObjectMode });
+
+  // Override write to write to first transform
+  const originalWrite = composed.write.bind(composed);
+  composed.write = function (
+    chunk: any,
+    encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void
+  ): boolean {
+    if (typeof encodingOrCallback === "function") {
+      return first.write(chunk, encodingOrCallback);
     }
-  }) as Transform;
+    return first.write(chunk, encodingOrCallback, callback);
+  };
+
+  // Override end to end first transform
+  const originalEnd = composed.end.bind(composed);
+  composed.end = function (
+    chunkOrCallback?: any,
+    encodingOrCallback?: BufferEncoding | (() => void),
+    callback?: () => void
+  ): PassThrough {
+    if (typeof chunkOrCallback === "function") {
+      first.end(chunkOrCallback);
+    } else if (typeof encodingOrCallback === "function") {
+      first.end(chunkOrCallback, encodingOrCallback);
+    } else {
+      first.end(chunkOrCallback, encodingOrCallback, callback);
+    }
+    return composed;
+  };
+
+  // Override pipe to pipe from last transform
+  composed.pipe = function <T extends NodeJS.WritableStream>(dest: T): T {
+    return last.pipe(dest);
+  };
+
+  // Forward data from last to composed
+  last.on("data", (chunk: any) => {
+    originalWrite(chunk);
+  });
+
+  // Forward end from last
+  last.on("end", () => {
+    originalEnd();
+  });
+
+  // Forward errors from any transform
+  for (const transform of transforms) {
+    transform.on("error", (err: Error) => {
+      composed.emit("error", err);
+    });
+  }
+
+  return composed;
 }
 
 /**

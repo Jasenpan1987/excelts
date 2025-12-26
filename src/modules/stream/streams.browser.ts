@@ -3536,26 +3536,41 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
   }
 
   // Chain the transforms: first → second → ... → last
-  // The composed transform writes to the first and reads from the last
   const first = transforms[0];
   const last = transforms[transforms.length - 1];
 
-  // Pipe each transform to the next
+  // Pipe all transforms together
   for (let i = 0; i < transforms.length - 1; i++) {
     transforms[i].pipe(transforms[i + 1] as any);
   }
 
-  // Create a wrapper that writes to first and reads from last
-  const composed = new Transform<T, R>({
-    objectMode: true
-  });
+  // Create a wrapper that acts like a Transform
+  // but routes write/end to first, and data/end events from last
+  const composed = new EventEmitter() as Transform<T, R>;
 
-  // Forward writes to first transform
+  // Track if data listener is added so we forward from last
+  let dataForwarding = false;
+
+  // Override on() to forward data/end from last transform
+  const originalOn = composed.on.bind(composed);
+  composed.on = ((event: string | symbol, listener: (...args: any[]) => void): Transform<T, R> => {
+    if (event === "data" && !dataForwarding) {
+      dataForwarding = true;
+      last.on("data", (chunk: R) => composed.emit("data", chunk));
+    }
+    if (event === "end" && !composed.listenerCount("end")) {
+      last.on("end", () => composed.emit("end"));
+    }
+    originalOn(event, listener);
+    return composed;
+  }) as any;
+
+  // Route write to first transform
   composed.write = ((chunk: T, callback?: (error?: Error | null) => void): boolean => {
     return first.write(chunk as any, callback);
   }) as any;
 
-  // Forward end to first transform
+  // Route end to first transform
   composed.end = ((chunk?: T): Transform<T, R> => {
     if (chunk !== undefined) {
       first.write(chunk as any);
@@ -3564,25 +3579,10 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
     return composed;
   }) as any;
 
-  // Override pipe to pipe from last transform
+  // Route pipe from last transform
   composed.pipe = (<W extends Writable<R>>(destination: W): W => {
     return last.pipe(destination as any) as W;
   }) as any;
-
-  // Forward data from last transform
-  last.on("data", (chunk: R) => {
-    composed.emit("data", chunk);
-  });
-
-  // Forward finish from last transform
-  last.on("finish", () => {
-    composed.emit("finish");
-  });
-
-  // Forward end from last transform
-  last.on("end", () => {
-    composed.emit("end");
-  });
 
   // Forward errors from any transform
   for (const transform of transforms) {
@@ -3590,6 +3590,25 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
       composed.emit("error", err);
     });
   }
+
+  // Copy necessary properties for duck-typing
+  Object.defineProperty(composed, "objectMode", {
+    get: () => first.objectMode
+  });
+
+  Object.defineProperty(composed, "readable", {
+    get: () => last.readable
+  });
+
+  Object.defineProperty(composed, "writable", {
+    get: () => first.writable
+  });
+
+  composed.destroy = (error?: Error): void => {
+    for (const transform of transforms) {
+      transform.destroy(error);
+    }
+  };
 
   return composed;
 }
