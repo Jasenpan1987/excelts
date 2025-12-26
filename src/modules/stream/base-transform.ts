@@ -31,7 +31,7 @@ export class EventEmitter {
   once(event: string, listener: (...args: any[]) => void): this {
     const onceWrapper = (...args: any[]): void => {
       this.off(event, onceWrapper);
-      listener.apply(this, args);
+      listener(...args);
     };
     return this.on(event, onceWrapper);
   }
@@ -39,7 +39,8 @@ export class EventEmitter {
   off(event: string, listener: (...args: any[]) => void): this {
     const listeners = this._listeners.get(event);
     if (listeners) {
-      const index = listeners.indexOf(listener);
+      // Use lastIndexOf - recently added listeners are more likely to be removed
+      const index = listeners.lastIndexOf(listener);
       if (index !== -1) {
         listeners.splice(index, 1);
       }
@@ -49,11 +50,16 @@ export class EventEmitter {
 
   emit(event: string, ...args: any[]): boolean {
     const listeners = this._listeners.get(event);
-    if (listeners && listeners.length > 0) {
-      for (const listener of [...listeners]) {
-        listener.apply(this, args);
+    if (listeners) {
+      const len = listeners.length;
+      if (len > 0) {
+        // Copy array to allow listeners to remove themselves
+        const copy = listeners.slice();
+        for (let i = 0; i < len; i++) {
+          copy[i].apply(this, args);
+        }
+        return true;
       }
-      return true;
     }
     return false;
   }
@@ -154,7 +160,8 @@ export abstract class BaseTransform<
     }
 
     this._isDestroyed = true;
-    this._buffer = [];
+    // Reuse array if possible
+    this._buffer.length = 0;
 
     if (error) {
       this._emitError(error);
@@ -167,7 +174,8 @@ export abstract class BaseTransform<
    * Process next chunk in buffer
    */
   private _processNext(): void {
-    if (this._isProcessing || this._buffer.length === 0 || this._isDestroyed) {
+    // Combined early exit check
+    if (this._isProcessing || this._isDestroyed || this._buffer.length === 0) {
       return;
     }
 
@@ -180,15 +188,13 @@ export abstract class BaseTransform<
 
         if (err) {
           this._emitError(err);
-          return;
+        } else {
+          if (data !== undefined) {
+            this.emit("data", data);
+          }
+          // Process next chunk
+          this._processNext();
         }
-
-        if (data !== undefined) {
-          this.emit("data", data);
-        }
-
-        // Process next chunk
-        this._processNext();
       });
     } catch (err) {
       this._isProcessing = false;

@@ -5,6 +5,9 @@
  * This file provides the same API but works in browser environments.
  */
 
+// Cached TextEncoder instance
+const textEncoder = new TextEncoder();
+
 /**
  * Options for ChunkedBuilder
  */
@@ -23,6 +26,7 @@ export class ChunkedBuilder {
   private _pieces: string[] = [];
   private _chunks: string[] = [];
   private readonly _chunkSize: number;
+  private _totalLength: number = 0;
 
   constructor(options: ChunkedBuilderOptions = {}) {
     this._chunkSize = options.chunkSize ?? 10000;
@@ -33,22 +37,31 @@ export class ChunkedBuilder {
    */
   push(piece: string): void {
     this._pieces.push(piece);
-    this._consolidate();
+    this._totalLength += piece.length;
+    if (this._pieces.length >= this._chunkSize) {
+      this._consolidate();
+    }
   }
 
   /**
    * Add multiple pieces
    */
   pushAll(pieces: string[]): void {
-    this._pieces.push(...pieces);
-    this._consolidate();
+    const len = pieces.length;
+    for (let i = 0; i < len; i++) {
+      this._pieces.push(pieces[i]);
+      this._totalLength += pieces[i].length;
+    }
+    if (this._pieces.length >= this._chunkSize) {
+      this._consolidate();
+    }
   }
 
   /**
-   * Periodically consolidate pieces into chunks
+   * Consolidate pieces into chunks
    */
   private _consolidate(): void {
-    if (this._pieces.length >= this._chunkSize) {
+    if (this._pieces.length > 0) {
       this._chunks.push(this._pieces.join(""));
       this._pieces = [];
     }
@@ -62,10 +75,17 @@ export class ChunkedBuilder {
   }
 
   /**
-   * Get total length
+   * Get total piece/chunk count
    */
   get length(): number {
     return this._pieces.length + this._chunks.length;
+  }
+
+  /**
+   * Get total string length (character count)
+   */
+  get stringLength(): number {
+    return this._totalLength;
   }
 
   /**
@@ -81,19 +101,35 @@ export class ChunkedBuilder {
   clear(): void {
     this._pieces = [];
     this._chunks = [];
+    this._totalLength = 0;
   }
 
   /**
    * Build final string
    */
   toString(): string {
-    if (this._chunks.length === 0) {
+    const chunksLen = this._chunks.length;
+    const piecesLen = this._pieces.length;
+
+    // Fast path: only pieces, no chunks
+    if (chunksLen === 0) {
+      if (piecesLen === 0) {
+        return "";
+      }
+      if (piecesLen === 1) {
+        return this._pieces[0];
+      }
       return this._pieces.join("");
     }
 
-    if (this._pieces.length > 0) {
+    // Has chunks - consolidate and join
+    if (piecesLen > 0) {
       this._chunks.push(this._pieces.join(""));
       this._pieces = [];
+    }
+
+    if (this._chunks.length === 1) {
+      return this._chunks[0];
     }
 
     return this._chunks.join("");
@@ -103,8 +139,7 @@ export class ChunkedBuilder {
    * Convert to Uint8Array (browser-compatible)
    */
   toUint8Array(): Uint8Array {
-    const encoder = new TextEncoder();
-    return encoder.encode(this.toString());
+    return textEncoder.encode(this.toString());
   }
 }
 

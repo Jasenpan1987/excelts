@@ -7,6 +7,9 @@
 
 import { EventEmitter } from "./base-transform.js";
 
+// Cached TextEncoder instance
+const textEncoder = new TextEncoder();
+
 /**
  * Represents a chunk of data with copy capabilities
  */
@@ -20,15 +23,15 @@ export interface DataChunk {
  * String chunk implementation
  */
 export class StringChunk implements DataChunk {
-  private _data: string;
+  private readonly _data: string;
   private _buffer?: Uint8Array;
-  private _encoder = new TextEncoder();
 
   constructor(data: string) {
     this._data = data;
   }
 
   get length(): number {
+    // Cache the buffer on first access
     return this.toUint8Array().length;
   }
 
@@ -41,7 +44,7 @@ export class StringChunk implements DataChunk {
 
   toUint8Array(): Uint8Array {
     if (!this._buffer) {
-      this._buffer = this._encoder.encode(this._data);
+      this._buffer = textEncoder.encode(this._data);
     }
     return this._buffer;
   }
@@ -51,7 +54,7 @@ export class StringChunk implements DataChunk {
  * Uint8Array chunk implementation
  */
 export class BufferChunk implements DataChunk {
-  private _data: Uint8Array;
+  private readonly _data: Uint8Array;
 
   constructor(data: Uint8Array) {
     this._data = data;
@@ -126,7 +129,8 @@ class ReadWriteBuffer {
     if (this.iRead === 0 && this.iWrite === this.size) {
       return this.buffer;
     }
-    return this.buffer.slice(this.iRead, this.iWrite);
+    // Use subarray for zero-copy view when returning whole remaining buffer
+    return this.buffer.subarray(this.iRead, this.iWrite);
   }
 }
 
@@ -141,9 +145,10 @@ export interface BufferedStreamOptions {
 export class BufferedStream extends EventEmitter {
   private _chunks: DataChunk[] = [];
   private _buffers: ReadWriteBuffer[] = [];
-  private _batchSize: number;
+  private readonly _batchSize: number;
   private _finished: boolean = false;
   private _destroyed: boolean = false;
+  private _totalLength: number = 0;
 
   constructor(options: BufferedStreamOptions = {}) {
     super();
@@ -159,8 +164,9 @@ export class BufferedStream extends EventEmitter {
       return false;
     }
 
-    const dataChunk = this._createChunk(chunk);
+    const dataChunk = typeof chunk === "string" ? new StringChunk(chunk) : new BufferChunk(chunk);
     this._chunks.push(dataChunk);
+    this._totalLength += dataChunk.length;
     return true;
   }
 
@@ -206,6 +212,7 @@ export class BufferedStream extends EventEmitter {
     this._destroyed = true;
     this._chunks = [];
     this._buffers = [];
+    this._totalLength = 0;
 
     if (error) {
       this.emit("error", error);
@@ -215,13 +222,19 @@ export class BufferedStream extends EventEmitter {
   }
 
   /**
-   * Create a data chunk from input
+   * Get total buffered length
    */
-  private _createChunk(data: Uint8Array | string): DataChunk {
-    if (typeof data === "string") {
-      return new StringChunk(data);
+  get bufferedLength(): number {
+    let total = 0;
+    const chunks = this._chunks;
+    const buffers = this._buffers;
+    for (let i = 0, len = chunks.length; i < len; i++) {
+      total += chunks[i].length;
     }
-    return new BufferChunk(data);
+    for (let i = 0, len = buffers.length; i < len; i++) {
+      total += buffers[i].length;
+    }
+    return total;
   }
 
   /**
@@ -269,33 +282,27 @@ export class BufferedStream extends EventEmitter {
    * Get all buffered data as a single Uint8Array
    */
   toUint8Array(): Uint8Array {
-    const arrays: Uint8Array[] = [];
-
-    for (const chunk of this._chunks) {
-      arrays.push(chunk.toUint8Array());
+    // Fast path: no data
+    const chunkLen = this._chunks.length;
+    const bufLen = this._buffers.length;
+    if (chunkLen === 0 && bufLen === 0) {
+      return new Uint8Array(0);
     }
 
-    for (const buf of this._buffers) {
+    const arrays: Uint8Array[] = [];
+
+    for (let i = 0; i < chunkLen; i++) {
+      arrays.push(this._chunks[i].toUint8Array());
+    }
+
+    for (let i = 0; i < bufLen; i++) {
+      const buf = this._buffers[i];
       if (!buf.isEOD) {
         arrays.push(buf.toUint8Array());
       }
     }
 
     return concatUint8Arrays(arrays);
-  }
-
-  /**
-   * Get total buffered length
-   */
-  get bufferedLength(): number {
-    let total = 0;
-    for (const chunk of this._chunks) {
-      total += chunk.length;
-    }
-    for (const buf of this._buffers) {
-      total += buf.length;
-    }
-    return total;
   }
 
   /**
@@ -310,18 +317,24 @@ export class BufferedStream extends EventEmitter {
  * Concatenate multiple Uint8Arrays
  */
 export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
-  if (arrays.length === 0) {
+  const len = arrays.length;
+  if (len === 0) {
     return new Uint8Array(0);
   }
-  if (arrays.length === 1) {
+  if (len === 1) {
     return arrays[0];
   }
 
-  const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
-  const result = new Uint8Array(totalLength);
+  // Use for loop instead of reduce for better performance
+  let totalLength = 0;
+  for (let i = 0; i < len; i++) {
+    totalLength += arrays[i].length;
+  }
 
+  const result = new Uint8Array(totalLength);
   let offset = 0;
-  for (const arr of arrays) {
+  for (let i = 0; i < len; i++) {
+    const arr = arrays[i];
     result.set(arr, offset);
     offset += arr.length;
   }
