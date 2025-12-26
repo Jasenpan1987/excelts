@@ -58,11 +58,11 @@ import {
   promisify,
   createWritable,
   createPassThrough
-} from "../../modules/stream/index.js";
+} from "../../modules/stream/index.browser";
 import {
   runStreamTests,
   type StreamModuleImports
-} from "../../modules/stream/__test__/stream.shared.js";
+} from "../../modules/stream/__test__/stream.shared";
 
 // =============================================================================
 // Run Shared Tests (Identical behavior for Node.js and Browser)

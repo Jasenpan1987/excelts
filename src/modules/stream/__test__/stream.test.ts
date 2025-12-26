@@ -56,8 +56,8 @@ import {
   consumers,
   promises,
   promisify
-} from "../index.js";
-import { runStreamTests, type StreamModuleImports } from "./stream.shared.js";
+} from "../index";
+import { runStreamTests, type StreamModuleImports } from "./stream.shared";
 
 // =============================================================================
 // Run Shared Tests (Identical behavior for Node.js and Browser)

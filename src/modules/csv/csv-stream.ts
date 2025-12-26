@@ -1,11 +1,11 @@
 /**
- * CSV Streaming Support for Node.js
+ * CSV Streaming Support - Cross-Platform
  *
- * Provides true streaming CSV parsing and formatting using Node.js streams.
- * This enables processing of large CSV files without loading them entirely into memory.
+ * Provides true streaming CSV parsing and formatting using our cross-platform stream module.
+ * Works identically in both Node.js and Browser environments.
  */
 
-import { Transform, type Readable, type TransformCallback } from "stream";
+import { Transform, type Readable } from "../stream/streams";
 import type {
   CsvParseOptions,
   CsvFormatOptions,
@@ -23,9 +23,7 @@ import { isSyncTransform, isSyncValidate } from "./csv-core";
  * @example
  * ```ts
  * const parser = new CsvParserStream({ headers: true });
- * fs.createReadStream('data.csv')
- *   .pipe(parser)
- *   .on('data', (row) => console.log(row));
+ * readable.pipe(parser).on('data', (row) => console.log(row));
  * ```
  */
 export class CsvParserStream extends Transform {
@@ -43,14 +41,13 @@ export class CsvParserStream extends Transform {
   private quote: string;
   private escape: string;
   private quoteEnabled: boolean;
+  private trimField: (s: string) => string;
   private _rowTransform: ((row: Row, cb: RowTransformCallback<Row>) => void) | null = null;
   private _rowValidator: ((row: Row, cb: RowValidateCallback) => void) | null = null;
-  private encoding: BufferEncoding;
 
   constructor(options: CsvParseOptions = {}) {
     super({ objectMode: options.objectMode !== false });
     this.options = options;
-    this.encoding = options.encoding ?? "utf8";
 
     const quoteOption = options.quote ?? '"';
     this.quoteEnabled = quoteOption !== null && quoteOption !== false;
@@ -61,6 +58,17 @@ export class CsvParserStream extends Transform {
       escapeOption !== null && escapeOption !== false ? String(escapeOption) : this.quote;
 
     this.delimiter = options.delimiter ?? ",";
+
+    // Pre-compute trim function for performance
+    const { trim = false, ltrim = false, rtrim = false } = options;
+    this.trimField =
+      trim || (ltrim && rtrim)
+        ? (s: string) => s.trim()
+        : ltrim
+          ? (s: string) => s.trimStart()
+          : rtrim
+            ? (s: string) => s.trimEnd()
+            : (s: string) => s;
   }
 
   /**
@@ -113,9 +121,13 @@ export class CsvParserStream extends Transform {
     return this;
   }
 
-  _transform(chunk: Buffer | string, encoding: BufferEncoding, callback: TransformCallback): void {
+  override _transform(
+    chunk: Uint8Array | string,
+    _encoding: string,
+    callback: (error?: Error | null, data?: Row) => void
+  ): void {
     try {
-      const data = typeof chunk === "string" ? chunk : chunk.toString(this.encoding);
+      const data = typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
       this.buffer += data;
       this.processBuffer(callback);
     } catch (error) {
@@ -123,12 +135,11 @@ export class CsvParserStream extends Transform {
     }
   }
 
-  _flush(callback: TransformCallback): void {
+  override _flush(callback: (error?: Error | null) => void): void {
     try {
       // Process any remaining data
       if (this.currentField !== "" || this.currentRow.length > 0) {
-        const { trim = false, ltrim = false, rtrim = false } = this.options;
-        this.currentRow.push(this.applyTrim(this.currentField, trim, ltrim, rtrim));
+        this.currentRow.push(this.trimField(this.currentField));
         this.emitRow(callback);
       } else {
         callback();
@@ -138,27 +149,10 @@ export class CsvParserStream extends Transform {
     }
   }
 
-  private applyTrim(field: string, trim: boolean, ltrim: boolean, rtrim: boolean): string {
-    if (trim) {
-      return field.trim();
-    }
-    let result = field;
-    if (ltrim) {
-      result = result.trimStart();
-    }
-    if (rtrim) {
-      result = result.trimEnd();
-    }
-    return result;
-  }
-
-  private processBuffer(callback: TransformCallback): void {
+  private processBuffer(callback: (error?: Error | null) => void): void {
     const {
       skipEmptyLines = false,
       ignoreEmpty = false,
-      trim = false,
-      ltrim = false,
-      rtrim = false,
       headers = false,
       renameHeaders = false,
       comment,
@@ -171,24 +165,32 @@ export class CsvParserStream extends Transform {
 
     const shouldSkipEmpty = skipEmptyLines || ignoreEmpty;
     let i = 0;
-    const pendingRows: Array<{ row: Row; callback: () => void }> = [];
+    const len = this.buffer.length;
+    const pendingRows: Array<{ row: Row }> = [];
 
-    while (i < this.buffer.length) {
+    while (i < len) {
       const char = this.buffer[i];
-      const nextChar = this.buffer[i + 1];
 
       if (this.inQuotes && this.quoteEnabled) {
-        if (this.escape && char === this.escape && nextChar === this.quote) {
+        if (this.escape && char === this.escape && this.buffer[i + 1] === this.quote) {
           this.currentField += this.quote;
           i += 2;
         } else if (char === this.quote) {
           this.inQuotes = false;
           i++;
-        } else if (i === this.buffer.length - 1) {
+        } else if (i === len - 1) {
           // Need more data - preserve buffer from current position
           this.buffer = this.buffer.slice(i);
           this.processPendingRows(pendingRows, callback);
           return;
+        } else if (char === "\r") {
+          // Normalize CRLF to LF inside quoted fields
+          if (this.buffer[i + 1] === "\n") {
+            i++; // Skip \r, will add \n on next iteration
+          } else {
+            this.currentField += "\n"; // Convert standalone \r to \n
+            i++;
+          }
         } else {
           this.currentField += char;
           i++;
@@ -198,16 +200,16 @@ export class CsvParserStream extends Transform {
           this.inQuotes = true;
           i++;
         } else if (char === this.delimiter) {
-          this.currentRow.push(this.applyTrim(this.currentField, trim, ltrim, rtrim));
+          this.currentRow.push(this.trimField(this.currentField));
           this.currentField = "";
           i++;
         } else if (char === "\n" || char === "\r") {
           // Handle \r\n
-          if (char === "\r" && nextChar === "\n") {
+          if (char === "\r" && this.buffer[i + 1] === "\n") {
             i++;
           }
 
-          this.currentRow.push(this.applyTrim(this.currentField, trim, ltrim, rtrim));
+          this.currentRow.push(this.trimField(this.currentField));
           this.currentField = "";
           this.lineNumber++;
 
@@ -328,8 +330,7 @@ export class CsvParserStream extends Transform {
           const rowToEmit = this.currentRow;
           this.currentRow = [];
           pendingRows.push({
-            row: this.buildRow(rowToEmit),
-            callback: () => {}
+            row: this.buildRow(rowToEmit)
           });
           i++;
         } else {
@@ -354,7 +355,10 @@ export class CsvParserStream extends Transform {
     return rawRow;
   }
 
-  private processPendingRows(rows: Array<{ row: Row }>, callback: TransformCallback): void {
+  private processPendingRows(
+    rows: Array<{ row: Row }>,
+    callback: (error?: Error | null) => void
+  ): void {
     if (rows.length === 0) {
       callback();
       return;
@@ -387,9 +391,9 @@ export class CsvParserStream extends Transform {
           this.emit("data-invalid", result.row, result.reason);
         }
 
-        // Use setImmediate to prevent stack overflow for large datasets
+        // Use setTimeout to prevent stack overflow for large datasets
         if (index % 1000 === 0) {
-          setImmediate(processNext);
+          setTimeout(processNext, 0);
         } else {
           processNext();
         }
@@ -448,7 +452,7 @@ export class CsvParserStream extends Transform {
     }
   }
 
-  private emitRow(callback?: TransformCallback): void {
+  private emitRow(callback?: (error?: Error | null) => void): void {
     const row = this.buildRow(this.currentRow);
     this.transformAndValidateRow(row, (err, result) => {
       if (err) {
@@ -489,7 +493,7 @@ export interface CsvFormatterStreamOptions extends CsvFormatOptions {
  * @example
  * ```ts
  * const formatter = new CsvFormatterStream({ headers: ['name', 'age'] });
- * formatter.pipe(fs.createWriteStream('output.csv'));
+ * formatter.pipe(writable);
  * formatter.write(['Alice', 30]);
  * formatter.write(['Bob', 25]);
  * formatter.end();
@@ -508,6 +512,9 @@ export class CsvFormatterStream extends Transform {
   private shouldWriteHeaders: boolean;
   private rowCount: number = 0;
   private _rowTransform: ((row: Row, cb: RowTransformCallback<Row>) => void) | null = null;
+  // Pre-compiled regex for quote escaping
+  private escapeQuoteRegex: RegExp | null = null;
+  private escapedQuote: string = "";
 
   constructor(options: CsvFormatterStreamOptions = {}) {
     super({
@@ -531,6 +538,12 @@ export class CsvFormatterStream extends Transform {
     this.alwaysQuote = options.alwaysQuote ?? false;
     // writeHeaders defaults to true when headers is provided
     this.shouldWriteHeaders = options.writeHeaders ?? true;
+
+    // Pre-compile regex for performance
+    if (this.quoteEnabled) {
+      this.escapeQuoteRegex = new RegExp(escapeRegex(this.quote), "g");
+      this.escapedQuote = this.escape + this.quote;
+    }
 
     if (Array.isArray(options.headers)) {
       this.headers = options.headers;
@@ -567,7 +580,11 @@ export class CsvFormatterStream extends Transform {
     return this;
   }
 
-  _transform(chunk: any, encoding: BufferEncoding, callback: TransformCallback): void {
+  override _transform(
+    chunk: Row,
+    _encoding: string,
+    callback: (error?: Error | null, data?: string) => void
+  ): void {
     try {
       // Write BOM if first chunk
       if (!this.headerWritten && this.options.writeBOM) {
@@ -621,7 +638,7 @@ export class CsvFormatterStream extends Transform {
     }
   }
 
-  _flush(callback: TransformCallback): void {
+  override _flush(callback: (error?: Error | null) => void): void {
     // Handle alwaysWriteHeaders with no data
     if (
       !this.headerWritten &&
@@ -644,12 +661,14 @@ export class CsvFormatterStream extends Transform {
     callback();
   }
 
-  private formatAndPush(chunk: any): void {
-    let row: any[];
+  private formatAndPush(chunk: Row): void {
+    let row: unknown[];
     if (Array.isArray(chunk)) {
       row = chunk;
     } else if (typeof chunk === "object" && chunk !== null) {
-      row = this.headers ? this.headers.map(h => chunk[h]) : Object.values(chunk);
+      row = this.headers
+        ? this.headers.map(h => (chunk as Record<string, unknown>)[h])
+        : Object.values(chunk);
     } else {
       row = [chunk];
     }
@@ -657,7 +676,7 @@ export class CsvFormatterStream extends Transform {
     this.push(this.formatRow(row, false));
   }
 
-  private formatRow(row: any[], isHeader: boolean = false): string {
+  private formatRow(row: unknown[], isHeader: boolean = false): string {
     const { quoteColumns, quoteHeaders } = this.options;
     const quoteConfig = isHeader ? quoteHeaders : quoteColumns;
 
@@ -700,7 +719,7 @@ export class CsvFormatterStream extends Transform {
     return false;
   }
 
-  private formatField(value: any, forceQuote: boolean = false): string {
+  private formatField(value: unknown, forceQuote: boolean = false): string {
     if (value === null || value === undefined) {
       return "";
     }
@@ -721,10 +740,8 @@ export class CsvFormatterStream extends Transform {
       str.includes("\n");
 
     if (needsQuote) {
-      const escaped = str.replace(
-        new RegExp(escapeRegex(this.quote), "g"),
-        this.escape + this.quote
-      );
+      // Use pre-compiled regex for escaping
+      const escaped = str.replace(this.escapeQuoteRegex!, this.escapedQuote);
       return this.quote + escaped + this.quote;
     }
 
@@ -742,18 +759,21 @@ function escapeRegex(str: string): string {
 /**
  * Create a readable stream from an array of rows
  */
-export function createCsvReadableStream(rows: any[][], options: CsvFormatOptions = {}): Readable {
+export function createCsvReadableStream(
+  rows: unknown[][],
+  options: CsvFormatOptions = {}
+): Readable {
   const formatter = new CsvFormatterStream(options);
 
-  // Use setImmediate to allow piping before data flows
-  setImmediate(() => {
+  // Use setTimeout to allow piping before data flows
+  setTimeout(() => {
     for (const row of rows) {
       formatter.write(row);
     }
     formatter.end();
-  });
+  }, 0);
 
-  return formatter;
+  return formatter as unknown as Readable;
 }
 
 /**

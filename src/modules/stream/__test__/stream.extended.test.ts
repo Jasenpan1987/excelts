@@ -40,7 +40,7 @@ import {
   uint8ArrayToString,
   uint8ArrayEquals,
   uint8ArrayIndexOf
-} from "../index.js";
+} from "../index";
 
 describe("Stream Extended Tests", () => {
   // ==========================================================================

@@ -19,25 +19,31 @@ The stream module is part of ExcelTS. Import from the appropriate entry point:
 
 ```typescript
 // Auto-resolves to correct implementation based on environment
-import { 
-  Readable, Writable, Transform, Duplex,
-  pipeline, finished, createTransform, createCollector
+import {
+  Readable,
+  Writable,
+  Transform,
+  Duplex,
+  pipeline,
+  finished,
+  createTransform,
+  createCollector
 } from "./modules/stream";
 ```
 
 ## Quick Start
 
 ```typescript
-import { 
-  createReadableFromArray, 
-  createTransform, 
-  createCollector, 
-  pipeline 
+import {
+  createReadableFromArray,
+  createTransform,
+  createCollector,
+  pipeline
 } from "./modules/stream";
 
 // Create a pipeline that doubles numbers
 const source = createReadableFromArray([1, 2, 3, 4, 5], { objectMode: true });
-const double = createTransform<number, number>((n) => n * 2, { objectMode: true });
+const double = createTransform<number, number>(n => n * 2, { objectMode: true });
 const collector = createCollector<number>({ objectMode: true });
 
 await pipeline(source, double, collector);
@@ -58,7 +64,7 @@ import { EventEmitter } from "./modules/stream";
 const emitter = new EventEmitter();
 
 // Add listener
-emitter.on("data", (chunk) => console.log(chunk));
+emitter.on("data", chunk => console.log(chunk));
 
 // Add one-time listener
 emitter.once("end", () => console.log("Stream ended"));
@@ -103,9 +109,9 @@ for await (const chunk of readable) {
 }
 
 // Using events
-readable.on("data", (chunk) => console.log(chunk));
+readable.on("data", chunk => console.log(chunk));
 readable.on("end", () => console.log("Done"));
-readable.on("error", (err) => console.error(err));
+readable.on("error", err => console.error(err));
 
 // Create with custom read function
 const custom = new Readable({
@@ -129,6 +135,7 @@ readable.unpipe(writable);
 ```
 
 **Key Properties:**
+
 - `readable.readable` - Whether the stream is readable
 - `readable.readableEnded` - Whether the stream has ended
 - `readable.readableFlowing` - Flow state (null, true, false)
@@ -166,7 +173,7 @@ writable.end();
 // Events
 writable.on("finish", () => console.log("All data written"));
 writable.on("drain", () => console.log("Buffer drained, can write more"));
-writable.on("error", (err) => console.error(err));
+writable.on("error", err => console.error(err));
 
 // Check if write was buffered (backpressure)
 const canContinue = writable.write(data);
@@ -183,6 +190,7 @@ writable.uncork(); // Flush all at once
 ```
 
 **Key Properties:**
+
 - `writable.writable` - Whether the stream is writable
 - `writable.writableEnded` - Whether `end()` has been called
 - `writable.writableFinished` - Whether the stream has finished
@@ -200,10 +208,7 @@ A duplex stream that transforms data as it passes through.
 import { Transform, createTransform } from "./modules/stream";
 
 // Simple transform with factory function (recommended)
-const double = createTransform<number, number>(
-  (n) => n * 2,
-  { objectMode: true }
-);
+const double = createTransform<number, number>(n => n * 2, { objectMode: true });
 
 // Using class constructor
 const uppercase = new Transform({
@@ -215,7 +220,7 @@ const uppercase = new Transform({
 
 // Async transform function
 const asyncTransform = createTransform<string, string>(
-  async (chunk) => {
+  async chunk => {
     await delay(100);
     return chunk.toUpperCase();
   },
@@ -274,11 +279,11 @@ const [client, server] = duplexPair({ objectMode: true });
 
 // Data written to client appears on server's readable side
 client.write("Hello from client");
-server.on("data", (data) => console.log("Server received:", data));
+server.on("data", data => console.log("Server received:", data));
 
 // Data written to server appears on client's readable side
 server.write("Hello from server");
-client.on("data", (data) => console.log("Client received:", data));
+client.on("data", data => console.log("Client received:", data));
 ```
 
 ---
@@ -357,16 +362,17 @@ console.log(pull.matchPosition);
 ```
 
 **Pattern Matching:**
+
 ```typescript
 const pull = createPullStream();
 pull.write(Buffer.from("key1=value1&key2=value2"));
 pull.end();
 
 // Parse key-value pairs
-const key1 = await pull.pullUntil(Buffer.from("="));   // "key1"
-const val1 = await pull.pullUntil(Buffer.from("&"));   // "value1"
-const key2 = await pull.pullUntil(Buffer.from("="));   // "key2"
-const val2 = await pull.pull(Infinity);                 // "value2" (rest of stream)
+const key1 = await pull.pullUntil(Buffer.from("=")); // "key1"
+const val1 = await pull.pullUntil(Buffer.from("&")); // "value1"
+const key2 = await pull.pullUntil(Buffer.from("=")); // "key2"
+const val2 = await pull.pull(Infinity); // "value2" (rest of stream)
 ```
 
 ---
@@ -454,12 +460,12 @@ builder.commit();
 console.log(builder.toString()); // "header-correct"
 
 // Nested snapshots
-builder.snapshot();          // Level 1
+builder.snapshot(); // Level 1
 builder.push("A");
-builder.snapshot();          // Level 2
+builder.snapshot(); // Level 2
 builder.push("B");
-builder.rollback();          // Back to level 1 (removes "B")
-builder.commit();            // Confirm level 1
+builder.rollback(); // Back to level 1 (removes "B")
+builder.commit(); // Confirm level 1
 ```
 
 ---
@@ -471,14 +477,19 @@ builder.commit();            // Confirm level 1
 Pipe streams together with proper error handling and cleanup. Returns a promise.
 
 ```typescript
-import { pipeline, createReadableFromArray, createTransform, createCollector } from "./modules/stream";
+import {
+  pipeline,
+  createReadableFromArray,
+  createTransform,
+  createCollector
+} from "./modules/stream";
 
 const source = createReadableFromArray([1, 2, 3, 4, 5], { objectMode: true });
 const filter = createTransform<number, number>(
-  (n) => n % 2 === 0 ? n : undefined, // undefined = skip
+  n => (n % 2 === 0 ? n : undefined), // undefined = skip
   { objectMode: true }
 );
-const double = createTransform<number, number>((n) => n * 2, { objectMode: true });
+const double = createTransform<number, number>(n => n * 2, { objectMode: true });
 const collector = createCollector<number>({ objectMode: true });
 
 // Chain multiple streams
@@ -506,7 +517,7 @@ import { finished, createReadableFromArray } from "./modules/stream";
 const readable = createReadableFromArray([1, 2, 3], { objectMode: true });
 
 // Consume data
-readable.on("data", (chunk) => console.log(chunk));
+readable.on("data", chunk => console.log(chunk));
 
 // Wait for stream to complete
 await finished(readable);
@@ -528,9 +539,9 @@ Compose multiple transforms into a single transform.
 ```typescript
 import { compose, createTransform, createReadableFromArray, pipeline } from "./modules/stream";
 
-const addOne = createTransform<number, number>((n) => n + 1, { objectMode: true });
-const double = createTransform<number, number>((n) => n * 2, { objectMode: true });
-const square = createTransform<number, number>((n) => n * n, { objectMode: true });
+const addOne = createTransform<number, number>(n => n + 1, { objectMode: true });
+const double = createTransform<number, number>(n => n * 2, { objectMode: true });
+const square = createTransform<number, number>(n => n * n, { objectMode: true });
 
 // Combine into single transform: (n + 1) * 2, then square
 const combined = compose(addOne, double, square);
@@ -582,7 +593,7 @@ const readable = createReadableFromArray([1, 2, 3], { objectMode: true });
 addAbortSignal(controller.signal, readable);
 
 // Start consuming
-readable.on("data", (chunk) => {
+readable.on("data", chunk => {
   console.log(chunk);
   if (chunk === 2) {
     controller.abort(); // Abort after receiving 2
@@ -738,20 +749,14 @@ const arrayBuffer = await consumers.arrayBuffer(readable);
 ## Type Guards
 
 ```typescript
-import { 
-  isReadable, 
-  isWritable, 
-  isTransform, 
-  isDuplex, 
-  isStream 
-} from "./modules/stream";
+import { isReadable, isWritable, isTransform, isDuplex, isStream } from "./modules/stream";
 
 // Check stream types
-isReadable(stream);   // true if readable stream
-isWritable(stream);   // true if writable stream  
-isTransform(stream);  // true if transform stream
-isDuplex(stream);     // true if duplex stream
-isStream(stream);     // true if any stream type
+isReadable(stream); // true if readable stream
+isWritable(stream); // true if writable stream
+isTransform(stream); // true if transform stream
+isDuplex(stream); // true if duplex stream
+isStream(stream); // true if any stream type
 
 // Usage
 function processStream(input: unknown) {
@@ -786,12 +791,12 @@ isErrored(stream); // true if error occurred
 ## Binary Utilities
 
 ```typescript
-import { 
-  stringToUint8Array, 
-  uint8ArrayToString, 
-  uint8ArrayEquals, 
+import {
+  stringToUint8Array,
+  uint8ArrayToString,
+  uint8ArrayEquals,
   uint8ArrayIndexOf,
-  concatUint8Arrays 
+  concatUint8Arrays
 } from "./modules/stream";
 
 // String <-> Uint8Array conversion (UTF-8)
@@ -879,18 +884,22 @@ import { getDefaultHighWaterMark, setDefaultHighWaterMark } from "./modules/stre
 
 // Get defaults
 getDefaultHighWaterMark(false); // 16384 (16KB for byte streams)
-getDefaultHighWaterMark(true);  // 16 (16 objects for object mode)
+getDefaultHighWaterMark(true); // 16 (16 objects for object mode)
 
 // Set custom high water mark per stream
-const readable = new Readable({ 
-  highWaterMark: 32768,  // 32KB buffer
-  read() { /* ... */ }
+const readable = new Readable({
+  highWaterMark: 32768, // 32KB buffer
+  read() {
+    /* ... */
+  }
 });
 
 const writable = new Writable({
-  highWaterMark: 64,     // 64 objects in object mode
+  highWaterMark: 64, // 64 objects in object mode
   objectMode: true,
-  write(chunk, enc, cb) { cb(); }
+  write(chunk, enc, cb) {
+    cb();
+  }
 });
 ```
 
@@ -902,12 +911,15 @@ const writable = new Writable({
 import { pipeline, createTransform, createReadableFromArray } from "./modules/stream";
 
 // Error in transform function
-const badTransform = createTransform((chunk) => {
-  if (chunk === "bad") {
-    throw new Error("Invalid data");
-  }
-  return chunk;
-}, { objectMode: true });
+const badTransform = createTransform(
+  chunk => {
+    if (chunk === "bad") {
+      throw new Error("Invalid data");
+    }
+    return chunk;
+  },
+  { objectMode: true }
+);
 
 // Pipeline catches and propagates errors
 try {
@@ -917,7 +929,7 @@ try {
 }
 
 // Event-based error handling
-badTransform.on("error", (err) => {
+badTransform.on("error", err => {
   console.error("Transform error:", err);
   // Stream is automatically destroyed on error
 });
@@ -933,7 +945,7 @@ stream.destroy(new Error("Manual destruction"));
 The browser implementation uses Web Streams API and is compatible with:
 
 | Browser | Minimum Version |
-|---------|-----------------|
+| ------- | --------------- |
 | Chrome  | 89+             |
 | Firefox | 102+            |
 | Safari  | 14.1+           |
@@ -963,11 +975,11 @@ The API is **identical** between Node.js and browsers, allowing you to write cod
 ### CSV Processing
 
 ```typescript
-import { 
-  createReadableFromArray, 
-  createTransform, 
-  createCollector, 
-  pipeline 
+import {
+  createReadableFromArray,
+  createTransform,
+  createCollector,
+  pipeline
 } from "./modules/stream";
 
 interface Person {
@@ -983,15 +995,14 @@ const data: Person[] = [
 
 const source = createReadableFromArray(data, { objectMode: true });
 
-const toCsv = createTransform<Person, string>(
-  (row) => `${row.name},${row.age}\n`,
-  { objectMode: true }
-);
+const toCsv = createTransform<Person, string>(row => `${row.name},${row.age}\n`, {
+  objectMode: true
+});
 
 const collector = createCollector<string>({ objectMode: true });
 
 await pipeline(source, toCsv, collector);
-console.log(collector.chunks.join("")); 
+console.log(collector.chunks.join(""));
 // "Alice,30\nBob,25\nCharlie,35\n"
 ```
 
@@ -1003,14 +1014,11 @@ console.log(collector.chunks.join(""));
 const numbers = createReadableFromArray([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], { objectMode: true });
 
 const filterEven = createTransform<number, number>(
-  (n) => n % 2 === 0 ? n : undefined, // undefined skips
+  n => (n % 2 === 0 ? n : undefined), // undefined skips
   { objectMode: true }
 );
 
-const square = createTransform<number, number>(
-  (n) => n * n,
-  { objectMode: true }
-);
+const square = createTransform<number, number>(n => n * n, { objectMode: true });
 
 const collector = createCollector<number>({ objectMode: true });
 
@@ -1023,14 +1031,17 @@ console.log(collector.chunks); // [4, 16, 36, 64, 100]
 ### Async Data Processing
 
 ```typescript
-const urls = createReadableFromArray([
-  "https://api.example.com/users/1",
-  "https://api.example.com/users/2",
-  "https://api.example.com/users/3"
-], { objectMode: true });
+const urls = createReadableFromArray(
+  [
+    "https://api.example.com/users/1",
+    "https://api.example.com/users/2",
+    "https://api.example.com/users/3"
+  ],
+  { objectMode: true }
+);
 
 const fetchData = createTransform<string, object>(
-  async (url) => {
+  async url => {
     const response = await fetch(url);
     return response.json();
   },
@@ -1057,19 +1068,19 @@ pull.end();
 
 async function parseMessages() {
   const messages: string[] = [];
-  
+
   while (!pull.isFinished || pull.length > 0) {
     // Read length (until colon)
     const lengthBuf = await pull.pullUntil(Buffer.from(":"));
     if (lengthBuf.length === 0) break;
-    
+
     const length = parseInt(lengthBuf.toString(), 10);
-    
+
     // Read exactly that many bytes
     const data = await pull.pull(length);
     messages.push(data.toString());
   }
-  
+
   return messages;
 }
 
@@ -1086,15 +1097,11 @@ import { createReadStream, createWriteStream } from "fs";
 import { pipeline, createTransform } from "./modules/stream";
 
 // Transform file content to uppercase
-const uppercase = createTransform<Buffer, Buffer>(
-  (chunk) => Buffer.from(chunk.toString().toUpperCase())
+const uppercase = createTransform<Buffer, Buffer>(chunk =>
+  Buffer.from(chunk.toString().toUpperCase())
 );
 
-await pipeline(
-  createReadStream("input.txt"),
-  uppercase,
-  createWriteStream("output.txt")
-);
+await pipeline(createReadStream("input.txt"), uppercase, createWriteStream("output.txt"));
 ```
 
 ---
@@ -1122,80 +1129,80 @@ const data = collector.toUint8Array();
 
 ### Classes
 
-| Class | Description |
-|-------|-------------|
-| `EventEmitter` | Browser-compatible event emitter |
-| `Readable` | Readable stream class |
-| `Writable` | Writable stream class |
-| `Transform` | Transform stream class |
-| `Duplex` | Duplex stream class |
-| `PassThrough` | Pass-through transform (no-op) |
-| `Collector` | Collects stream data into array |
-| `PullStream` | Pull-based stream with pattern matching |
-| `BufferedStream` | Stream with internal buffering |
-| `ChunkedBuilder` | Efficient string builder |
-| `TransactionalChunkedBuilder` | Builder with snapshot/rollback |
-| `StringChunk` | String data chunk wrapper |
-| `BufferChunk` | Binary data chunk wrapper |
+| Class                         | Description                             |
+| ----------------------------- | --------------------------------------- |
+| `EventEmitter`                | Browser-compatible event emitter        |
+| `Readable`                    | Readable stream class                   |
+| `Writable`                    | Writable stream class                   |
+| `Transform`                   | Transform stream class                  |
+| `Duplex`                      | Duplex stream class                     |
+| `PassThrough`                 | Pass-through transform (no-op)          |
+| `Collector`                   | Collects stream data into array         |
+| `PullStream`                  | Pull-based stream with pattern matching |
+| `BufferedStream`              | Stream with internal buffering          |
+| `ChunkedBuilder`              | Efficient string builder                |
+| `TransactionalChunkedBuilder` | Builder with snapshot/rollback          |
+| `StringChunk`                 | String data chunk wrapper               |
+| `BufferChunk`                 | Binary data chunk wrapper               |
 
 ### Factory Functions
 
-| Function | Description |
-|----------|-------------|
-| `createReadable()` | Create readable with custom options |
-| `createReadableFromArray()` | Create readable from array |
+| Function                            | Description                         |
+| ----------------------------------- | ----------------------------------- |
+| `createReadable()`                  | Create readable with custom options |
+| `createReadableFromArray()`         | Create readable from array          |
 | `createReadableFromAsyncIterable()` | Create readable from async iterable |
-| `createReadableFromGenerator()` | Create readable from generator |
-| `createReadableFromPromise()` | Create readable from promise |
-| `createEmptyReadable()` | Create empty readable |
-| `createWritable()` | Create writable with custom options |
-| `createNullWritable()` | Create writable that discards data |
-| `createTransform()` | Create transform with function |
-| `createDuplex()` | Create duplex stream |
-| `createPassThrough()` | Create pass-through transform |
-| `createCollector()` | Create data collector |
-| `createPullStream()` | Create pull stream |
-| `createBufferedStream()` | Create buffered stream |
-| `duplexPair()` | Create connected duplex pair |
+| `createReadableFromGenerator()`     | Create readable from generator      |
+| `createReadableFromPromise()`       | Create readable from promise        |
+| `createEmptyReadable()`             | Create empty readable               |
+| `createWritable()`                  | Create writable with custom options |
+| `createNullWritable()`              | Create writable that discards data  |
+| `createTransform()`                 | Create transform with function      |
+| `createDuplex()`                    | Create duplex stream                |
+| `createPassThrough()`               | Create pass-through transform       |
+| `createCollector()`                 | Create data collector               |
+| `createPullStream()`                | Create pull stream                  |
+| `createBufferedStream()`            | Create buffered stream              |
+| `duplexPair()`                      | Create connected duplex pair        |
 
 ### Utility Functions
 
-| Function | Description |
-|----------|-------------|
-| `pipeline()` | Pipe streams with error handling |
-| `finished()` | Wait for stream to finish |
-| `compose()` | Compose multiple transforms |
-| `finishedAll()` | Wait for multiple streams |
-| `addAbortSignal()` | Add abort signal to stream |
-| `once()` | Wait for single event |
-| `promisify()` | Convert callback to promise |
-| `streamToUint8Array()` | Collect stream to Uint8Array |
-| `streamToString()` | Collect stream to string |
-| `drainStream()` | Consume stream without collecting |
-| `copyStream()` | Copy source to destination |
+| Function               | Description                       |
+| ---------------------- | --------------------------------- |
+| `pipeline()`           | Pipe streams with error handling  |
+| `finished()`           | Wait for stream to finish         |
+| `compose()`            | Compose multiple transforms       |
+| `finishedAll()`        | Wait for multiple streams         |
+| `addAbortSignal()`     | Add abort signal to stream        |
+| `once()`               | Wait for single event             |
+| `promisify()`          | Convert callback to promise       |
+| `streamToUint8Array()` | Collect stream to Uint8Array      |
+| `streamToString()`     | Collect stream to string          |
+| `drainStream()`        | Consume stream without collecting |
+| `copyStream()`         | Copy source to destination        |
 
 ### Binary Utilities
 
-| Function | Description |
-|----------|-------------|
+| Function               | Description             |
+| ---------------------- | ----------------------- |
 | `stringToUint8Array()` | Convert string to bytes |
 | `uint8ArrayToString()` | Convert bytes to string |
-| `uint8ArrayEquals()` | Compare two arrays |
-| `uint8ArrayIndexOf()` | Find pattern in array |
-| `concatUint8Arrays()` | Concatenate arrays |
+| `uint8ArrayEquals()`   | Compare two arrays      |
+| `uint8ArrayIndexOf()`  | Find pattern in array   |
+| `concatUint8Arrays()`  | Concatenate arrays      |
 
 ### Type Guards
 
-| Function | Returns true if |
-|----------|-----------------|
-| `isReadable()` | Readable stream |
-| `isWritable()` | Writable stream |
-| `isTransform()` | Transform stream |
-| `isDuplex()` | Duplex stream |
-| `isStream()` | Any stream type |
-| `isDestroyed()` | Stream is destroyed |
+| Function        | Returns true if      |
+| --------------- | -------------------- |
+| `isReadable()`  | Readable stream      |
+| `isWritable()`  | Writable stream      |
+| `isTransform()` | Transform stream     |
+| `isDuplex()`    | Duplex stream        |
+| `isStream()`    | Any stream type      |
+| `isDestroyed()` | Stream is destroyed  |
 | `isDisturbed()` | Stream has been read |
-| `isErrored()` | Stream has errored |
+| `isErrored()`   | Stream has errored   |
 
 ---
 

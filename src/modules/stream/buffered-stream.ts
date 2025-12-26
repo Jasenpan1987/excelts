@@ -5,8 +5,8 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { EventEmitter } from "./event-emitter.js";
-import { textEncoder, concatUint8Arrays } from "./shared.js";
+import { EventEmitter } from "./event-emitter";
+import { textEncoder, concatUint8Arrays } from "./shared";
 
 /**
  * Represents a chunk of data with copy capabilities

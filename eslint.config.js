@@ -104,54 +104,10 @@ export const getLintModuleConfiguration = ({ files, tsConfigPath, extraRules }) 
           ignore: ["^(?!public/).+"]
         }
       ],
-      "import-x/extensions": [
-        "error",
-        "ignorePackages",
-        {
-          js: "always",
-          jsx: "always",
-          ts: "never",
-          tsx: "never",
-          mjs: "always",
-          cjs: "always"
-        }
-      ],
       "unused-imports/no-unused-imports": "error",
       "unused-imports/no-unused-vars": [
         "off",
         { vars: "all", varsIgnorePattern: "^_", args: "after-used", argsIgnorePattern: "^_" }
-      ],
-
-      "no-restricted-syntax": [
-        "error",
-        {
-          message: "Avoid Decimal.sum with spread. Use sumDecimals for large arrays.",
-          selector:
-            'CallExpression[callee.object.name="Decimal"][callee.property.name="sum"] > SpreadElement'
-        },
-        {
-          message:
-            "Lodash chain() function is not allowed. Reference: https://github.com/lodash/lodash/issues/3298",
-          selector: 'CallExpression[callee.name="chain"]'
-        }
-      ],
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "lodash-es",
-              importNames: ["chain"],
-              message:
-                "Importing chain() from lodash is not allowed. Reference: https://github.com/lodash/lodash/issues/3298"
-            },
-            {
-              name: "lodash-es/chain",
-              message:
-                "Importing chain from lodash is not allowed. Reference: https://github.com/lodash/lodash/issues/3298"
-            }
-          ]
-        }
       ],
       ...extraRules
     }

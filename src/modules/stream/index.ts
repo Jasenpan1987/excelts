@@ -66,7 +66,7 @@ export type {
   PipelineTransform,
   PipelineDestination,
   ReadWriteBufferOptions
-} from "./types.js";
+} from "./types";
 
 // =============================================================================
 // Native Stream Classes and Functions (platform-specific)
@@ -138,7 +138,7 @@ export {
   // Types
   type PipelineOptions,
   type FinishedOptions
-} from "./streams.js";
+} from "./streams";
 
 // =============================================================================
 // ChunkedBuilder (platform-independent)
@@ -149,7 +149,7 @@ export {
   TransactionalChunkedBuilder,
   type ChunkedBuilderOptions,
   type BuilderSnapshot
-} from "./chunked-builder.js";
+} from "./chunked-builder";
 
 // =============================================================================
 // Utility Functions (platform-independent)
@@ -167,7 +167,7 @@ export {
   uint8ArraySlice,
   toUint8Array,
   bufferToString
-} from "./shared.js";
+} from "./shared";
 
 export {
   // High-level stream consumers
@@ -181,24 +181,24 @@ export {
   fromBytes,
   transform,
   filter
-} from "./utils.js";
+} from "./utils";
 
 // Re-export concatArrays alias from shared
-export { concatUint8Arrays as concatArrays } from "./shared.js";
+export { concatUint8Arrays as concatArrays } from "./shared";
 
 // =============================================================================
 // Legacy exports for backward compatibility
 // =============================================================================
 
 // Re-export BaseTransform as alias for Transform (deprecated)
-export { Transform as BaseTransform } from "./streams.js";
-export type { TransformStreamOptions as BaseTransformOptions } from "./types.js";
+export { Transform as BaseTransform } from "./streams";
+export type { TransformStreamOptions as BaseTransformOptions } from "./types";
 
 // Re-export ReadableFromArray (deprecated, use createReadableFromArray)
-export { Readable as ReadableFromArray } from "./streams.js";
+export { Readable as ReadableFromArray } from "./streams";
 
 // Re-export pipeStreams (deprecated, use pipeline)
-export { pipeline as pipeStreams } from "./streams.js";
+export { pipeline as pipeStreams } from "./streams";
 
 // Re-export toString as alias (deprecated, use bufferToString)
-export { bufferToString as toString } from "./utils.js";
+export { bufferToString as toString } from "./utils";

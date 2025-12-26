@@ -19,13 +19,13 @@ import type {
   PullStreamOptions,
   BufferedStreamOptions,
   DataChunk
-} from "./types.js";
+} from "./types";
 
 import {
   textEncoder,
   textDecoder,
   concatUint8Arrays as sharedConcatUint8Arrays
-} from "./shared.js";
+} from "./shared";
 
 // =============================================================================
 // EventEmitter Implementation for Browser

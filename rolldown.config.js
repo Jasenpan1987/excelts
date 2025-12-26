@@ -19,6 +19,12 @@ const browserAlias = {
   [path.join(srcPath, "xlsx/xlsx")]: path.join(srcPath, "xlsx/xlsx.browser.ts"),
   [path.join(srcPath, "modules/csv/csv")]: path.join(srcPath, "modules/csv/csv.browser.ts"),
 
+  // Stream module - browser version uses our custom stream implementation
+  [path.join(srcPath, "modules/stream/streams")]: path.join(
+    srcPath,
+    "modules/stream/streams.browser.ts"
+  ),
+
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   [path.join(srcPath, "utils/stream-buf")]: path.join(srcPath, "utils/stream-buf.browser.ts"),
   [path.join(srcPath, "utils/zip-stream")]: path.join(srcPath, "utils/zip-stream.browser.ts"),

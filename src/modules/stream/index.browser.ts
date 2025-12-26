@@ -39,7 +39,7 @@ export type {
   PipelineTransform,
   PipelineDestination,
   ReadWriteBufferOptions
-} from "./types.js";
+} from "./types";
 
 // =============================================================================
 // Native Stream Classes and Functions (Browser Web Streams API)
@@ -111,7 +111,7 @@ export {
   // Types
   type PipelineOptions,
   type FinishedOptions
-} from "./streams.browser.js";
+} from "./streams.browser";
 
 // =============================================================================
 // ChunkedBuilder (platform-independent)
@@ -122,7 +122,7 @@ export {
   TransactionalChunkedBuilder,
   type ChunkedBuilderOptions,
   type BuilderSnapshot
-} from "./chunked-builder.js";
+} from "./chunked-builder";
 
 // =============================================================================
 // Utility Functions (platform-independent)
@@ -140,7 +140,7 @@ export {
   uint8ArraySlice,
   toUint8Array,
   bufferToString
-} from "./shared.js";
+} from "./shared";
 
 export {
   // High-level stream consumers
@@ -154,24 +154,24 @@ export {
   fromBytes,
   transform,
   filter
-} from "./utils.js";
+} from "./utils";
 
 // Re-export concatArrays alias from shared
-export { concatUint8Arrays as concatArrays } from "./shared.js";
+export { concatUint8Arrays as concatArrays } from "./shared";
 
 // =============================================================================
 // Legacy exports for backward compatibility
 // =============================================================================
 
 // Re-export BaseTransform as alias for Transform (deprecated)
-export { Transform as BaseTransform } from "./streams.browser.js";
-export type { TransformStreamOptions as BaseTransformOptions } from "./types.js";
+export { Transform as BaseTransform } from "./streams.browser";
+export type { TransformStreamOptions as BaseTransformOptions } from "./types";
 
 // Re-export ReadableFromArray (deprecated, use createReadableFromArray)
-export { Readable as ReadableFromArray } from "./streams.browser.js";
+export { Readable as ReadableFromArray } from "./streams.browser";
 
 // Re-export pipeStreams (deprecated, use pipeline)
-export { pipeline as pipeStreams } from "./streams.browser.js";
+export { pipeline as pipeStreams } from "./streams.browser";
 
 // Re-export toString as alias (deprecated, use bufferToString)
-export { bufferToString as toString } from "./utils.js";
+export { bufferToString as toString } from "./utils";

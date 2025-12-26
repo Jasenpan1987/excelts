@@ -10,7 +10,7 @@
  */
 
 import type * as zlibType from "zlib";
-import { isNode } from "../../utils/env.js";
+import { isNode } from "../../utils/env";
 
 // Lazy-loaded zlib module for Node.js
 let _zlib: typeof zlibType | null = null;

@@ -5,8 +5,8 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { EventEmitter } from "./event-emitter.js";
-import { BaseTransform, type TransformCallback } from "./base-transform.js";
+import { EventEmitter } from "./event-emitter";
+import { BaseTransform, type TransformCallback } from "./base-transform";
 
 // Re-export shared utilities
 export {
@@ -20,10 +20,10 @@ export {
   toUint8Array,
   bufferToString,
   concatUint8Arrays
-} from "./shared.js";
+} from "./shared";
 
 // Import for internal use
-import { stringToUint8Array, uint8ArrayToString } from "./shared.js";
+import { stringToUint8Array, uint8ArrayToString } from "./shared";
 
 // =============================================================================
 // Stream Promise Utilities

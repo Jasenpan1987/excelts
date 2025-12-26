@@ -25,7 +25,7 @@ import type {
   PullStreamOptions,
   BufferedStreamOptions,
   DataChunk
-} from "./types.js";
+} from "./types";
 
 // =============================================================================
 // Re-export native classes with our interfaces
@@ -34,10 +34,10 @@ import type {
 export { Readable, Writable, Transform, Duplex, PassThrough, EventEmitter };
 
 // Re-export shared utilities
-export { textDecoder, concatUint8Arrays } from "./shared.js";
+export { textDecoder, concatUint8Arrays } from "./shared";
 
 // Import for internal use
-import { textDecoder } from "./shared.js";
+import { textDecoder } from "./shared";
 
 // =============================================================================
 // Promisified utilities

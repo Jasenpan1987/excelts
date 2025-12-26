@@ -1,5 +1,5 @@
 /**
- * CSV Base Unit Tests - Worksheet Integration
+ * CSV Browser Unit Tests - Worksheet Integration
  *
  * Tests the CSV-to-Worksheet and Worksheet-to-CSV functionality
  * including value mapping, date handling, and special Excel values.
@@ -8,13 +8,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Workbook } from "../../../doc/workbook";
 import {
-  parseCsvToWorksheet,
-  formatWorksheetToCsv,
   createDefaultValueMapper,
-  createDefaultWriteMapper
-} from "../csv.base";
+  createDefaultWriteMapper,
+  parseCsvToWorksheet,
+  formatWorksheetToCsv
+} from "../csv.browser";
 
-describe("CSV Base - Worksheet Integration", () => {
+describe("CSV Browser - Worksheet Integration", () => {
   let workbook: Workbook;
 
   beforeEach(() => {

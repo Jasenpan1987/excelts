@@ -184,7 +184,7 @@ describe("ExcelTS Browser Tests", () => {
       ws.getCell("A1").value = "Test";
       ws.getCell("B1").value = "Data";
 
-      const buffer = wb.csv.writeBuffer();
+      const buffer = await wb.csv.writeBuffer();
 
       expect(buffer).toBeInstanceOf(Uint8Array);
       const content = new TextDecoder().decode(buffer);

@@ -153,4 +153,4 @@ export {
   consumers,
   // Promises API (like Node.js stream/promises)
   promises
-} from "./modules/stream/index.js";
+} from "./modules/stream/index";

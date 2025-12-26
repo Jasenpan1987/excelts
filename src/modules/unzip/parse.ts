@@ -15,7 +15,7 @@ import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
-import { isNode } from "../../utils/env.js";
+import { isNode } from "../../utils/env";
 
 /**
  * A Transform stream that wraps browser's native DecompressionStream.

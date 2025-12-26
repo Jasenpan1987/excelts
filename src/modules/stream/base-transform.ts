@@ -5,10 +5,10 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { EventEmitter } from "./event-emitter.js";
+import { EventEmitter } from "./event-emitter";
 
 // Re-export EventEmitter for backward compatibility
-export { EventEmitter } from "./event-emitter.js";
+export { EventEmitter } from "./event-emitter";
 
 export interface BaseTransformOptions {
   /** High water mark for backpressure */

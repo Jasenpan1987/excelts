@@ -253,23 +253,6 @@ function validateUniqueHeaders(headers: HeaderArray): void {
   }
 }
 
-/**
- * Apply trim options to a field
- */
-function applyTrim(field: string, trim: boolean, ltrim: boolean, rtrim: boolean): string {
-  if (trim) {
-    return field.trim();
-  }
-  let result = field;
-  if (ltrim) {
-    result = result.trimStart();
-  }
-  if (rtrim) {
-    result = result.trimEnd();
-  }
-  return result;
-}
-
 // =============================================================================
 // Parse Functions
 // =============================================================================
@@ -340,8 +323,15 @@ export function parseCsv(
     useHeaders = true;
   }
 
-  // Normalize line endings
-  input = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  // Pre-compute trim function to avoid repeated condition checks
+  const trimField =
+    trim || (ltrim && rtrim)
+      ? (s: string) => s.trim()
+      : ltrim
+        ? (s: string) => s.trimStart()
+        : rtrim
+          ? (s: string) => s.trimEnd()
+          : (s: string) => s;
 
   const processRow = (row: string[]): boolean => {
     // If we have headers defined and this is the first data row (for headers: true)
@@ -413,13 +403,13 @@ export function parseCsv(
     return true;
   };
 
-  while (i < input.length) {
+  const len = input.length;
+  while (i < len) {
     const char = input[i];
-    const nextChar = input[i + 1];
 
     if (inQuotes && quoteEnabled) {
       // Inside quoted field
-      if (escape && char === escape && nextChar === quote) {
+      if (escape && char === escape && input[i + 1] === quote) {
         // Escaped quote
         currentField += quote;
         i += 2;
@@ -427,6 +417,14 @@ export function parseCsv(
         // End of quoted field
         inQuotes = false;
         i++;
+      } else if (char === "\r") {
+        // Normalize CRLF to LF inside quoted fields
+        if (input[i + 1] === "\n") {
+          i++; // Skip \r, will add \n on next iteration
+        } else {
+          currentField += "\n"; // Convert standalone \r to \n
+          i++;
+        }
       } else {
         currentField += char;
         i++;
@@ -439,12 +437,15 @@ export function parseCsv(
         i++;
       } else if (char === delimiter) {
         // Field separator
-        currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+        currentRow.push(trimField(currentField));
         currentField = "";
         i++;
-      } else if (char === "\n") {
-        // End of row
-        currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+      } else if (char === "\n" || char === "\r") {
+        // End of row - handle \r\n, \r, and \n
+        if (char === "\r" && input[i + 1] === "\n") {
+          i++; // Skip the \n in \r\n
+        }
+        currentRow.push(trimField(currentField));
         currentField = "";
 
         lineNumber++;
@@ -493,7 +494,7 @@ export function parseCsv(
 
   // Handle last field/row
   if (currentField !== "" || currentRow.length > 0) {
-    currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+    currentRow.push(trimField(currentField));
 
     // Skip lines at beginning
     if (lineNumber >= skipLines) {
@@ -649,6 +650,13 @@ export function formatCsv(
       ? String(escapeOption)
       : quote;
 
+  // Pre-compile regex patterns for performance
+  const needsQuoteRegex = quoteEnabled
+    ? new RegExp(`[${escapeRegex(delimiter)}${escapeRegex(quote)}\r\n]`)
+    : null;
+  const escapeQuoteRegex = quoteEnabled ? new RegExp(escapeRegex(quote), "g") : null;
+  const escapedQuote = escape + quote;
+
   const lines: string[] = [];
 
   const shouldQuoteColumn = (
@@ -689,14 +697,11 @@ export function formatCsv(
 
     // Check if quoting is needed
     const forceQuote = alwaysQuote || shouldQuoteColumn(index, header, isHeader);
-
-    // Check if quoting is needed (contains delimiter, quote, or newline)
-    const quoteRegex = new RegExp(`[${escapeRegex(delimiter)}${escapeRegex(quote)}\r\n]`);
-    const needsQuote = forceQuote || quoteRegex.test(str);
+    const needsQuote = forceQuote || needsQuoteRegex!.test(str);
 
     if (needsQuote) {
-      // Escape quotes
-      const escaped = str.replace(new RegExp(escapeRegex(quote), "g"), escape + quote);
+      // Escape quotes using pre-compiled regex
+      const escaped = str.replace(escapeQuoteRegex!, escapedQuote);
       return quote + escaped + quote;
     }
 
@@ -848,6 +853,16 @@ export async function* parseCsvStream(
     useHeaders = true;
   }
 
+  // Pre-compute trim function to avoid repeated condition checks
+  const trimField =
+    trim || (ltrim && rtrim)
+      ? (s: string) => s.trim()
+      : ltrim
+        ? (s: string) => s.trimStart()
+        : rtrim
+          ? (s: string) => s.trimEnd()
+          : (s: string) => s;
+
   const processRow = (
     row: string[]
   ): { valid: boolean; row: string[] | Record<string, string> | null } => {
@@ -917,21 +932,30 @@ export async function* parseCsvStream(
 
   const processBuffer = function* (): Generator<string[] | Record<string, string>> {
     let i = 0;
+    const len = buffer.length;
 
-    while (i < buffer.length) {
+    while (i < len) {
       const char = buffer[i];
-      const nextChar = buffer[i + 1];
 
       if (inQuotes && quoteEnabled) {
-        if (escape && char === escape && nextChar === quote) {
+        if (escape && char === escape && buffer[i + 1] === quote) {
           currentField += quote;
           i += 2;
         } else if (char === quote) {
           inQuotes = false;
           i++;
-        } else if (i === buffer.length - 1) {
+        } else if (i === len - 1) {
+          // Need more data for quoted field
           buffer = buffer.slice(i);
           return;
+        } else if (char === "\r") {
+          // Normalize CRLF to LF inside quoted fields
+          if (buffer[i + 1] === "\n") {
+            i++; // Skip \r, will add \n on next iteration
+          } else {
+            currentField += "\n"; // Convert standalone \r to \n
+            i++;
+          }
         } else {
           currentField += char;
           i++;
@@ -941,15 +965,15 @@ export async function* parseCsvStream(
           inQuotes = true;
           i++;
         } else if (char === delimiter) {
-          currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+          currentRow.push(trimField(currentField));
           currentField = "";
           i++;
         } else if (char === "\n" || char === "\r") {
-          if (char === "\r" && nextChar === "\n") {
+          if (char === "\r" && buffer[i + 1] === "\n") {
             i++;
           }
 
-          currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+          currentRow.push(trimField(currentField));
           currentField = "";
           lineNumber++;
 
@@ -1002,7 +1026,7 @@ export async function* parseCsvStream(
 
     // Handle last row
     if (currentField !== "" || currentRow.length > 0) {
-      currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+      currentRow.push(trimField(currentField));
 
       if (!(maxRows !== undefined && dataRowCount >= maxRows)) {
         const result = processRow(currentRow);
@@ -1022,7 +1046,7 @@ export async function* parseCsvStream(
 
   // Handle last row
   if (currentField !== "" || currentRow.length > 0) {
-    currentRow.push(applyTrim(currentField, trim, ltrim, rtrim));
+    currentRow.push(trimField(currentField));
 
     if (!(maxRows !== undefined && dataRowCount >= maxRows)) {
       const result = processRow(currentRow);
