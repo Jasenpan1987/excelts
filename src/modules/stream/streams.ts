@@ -15,7 +15,7 @@ import {
   finished as nodeFinished
 } from "stream";
 import type { TransformCallback as NodeTransformCallback, DuplexOptions } from "stream";
-import { promisify } from "util";
+import { promisify as nodePromisify } from "util";
 import { EventEmitter } from "events";
 import type {
   TransformStreamOptions,
@@ -37,7 +37,7 @@ export { Readable, Writable, Transform, Duplex, PassThrough, EventEmitter };
 export { textDecoder, concatUint8Arrays } from "./shared.js";
 
 // Import for internal use
-import { textDecoder, concatUint8Arrays } from "./shared.js";
+import { textDecoder } from "./shared.js";
 
 // =============================================================================
 // Promisified utilities
@@ -47,12 +47,12 @@ import { textDecoder, concatUint8Arrays } from "./shared.js";
  * Pipeline streams together with proper error handling and cleanup
  * Returns a promise that resolves when the pipeline completes
  */
-export const pipeline = promisify(nodePipeline);
+export const pipeline = nodePromisify(nodePipeline);
 
 /**
  * Wait for a stream to finish
  */
-export const finished = promisify(nodeFinished);
+export const finished = nodePromisify(nodeFinished);
 
 // =============================================================================
 // Stream Creation Functions
@@ -212,7 +212,7 @@ export function createDuplex<_TRead = Uint8Array, TWrite = Uint8Array>(
 /**
  * Create a passthrough stream
  */
-export function createPassThrough(options?: TransformStreamOptions): PassThrough {
+export function createPassThrough<_T = Uint8Array>(options?: TransformStreamOptions): PassThrough {
   return new PassThrough({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode
@@ -737,6 +737,13 @@ export class BufferedStream extends Duplex {
   get bufferedLength(): number {
     return this._chunks.reduce((sum, c) => sum + c.length, 0);
   }
+
+  /**
+   * Check if stream is finished (alias for writableFinished for API compatibility)
+   */
+  get isFinished(): boolean {
+    return this.writableFinished;
+  }
 }
 
 /**
@@ -1029,7 +1036,7 @@ export function once(
 /**
  * Convert a callback-based operation to a promise
  */
-export function promisifyFn<T>(
+export function promisify<T>(
   fn: (callback: (error?: Error | null, result?: T) => void) => void
 ): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -1042,6 +1049,9 @@ export function promisifyFn<T>(
     });
   });
 }
+
+// Alias for backward compatibility
+export const promisifyFn = promisify;
 
 // =============================================================================
 // Type Guards

@@ -23,7 +23,7 @@ export {
 } from "./shared.js";
 
 // Import for internal use
-import { stringToUint8Array, uint8ArrayToString, concatUint8Arrays } from "./shared.js";
+import { stringToUint8Array, uint8ArrayToString } from "./shared.js";
 
 // =============================================================================
 // Stream Promise Utilities

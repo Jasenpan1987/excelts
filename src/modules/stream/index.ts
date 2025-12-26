@@ -116,6 +116,7 @@ export {
   compose,
   finishedAll,
   once,
+  promisify,
   // Type Guards
   isReadable,
   isWritable,

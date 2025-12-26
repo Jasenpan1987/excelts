@@ -96,9 +96,18 @@ export class PullStream extends EventEmitter {
   }
 
   /**
-   * Pull exactly N bytes from buffer
+   * Pull exactly N bytes from buffer, or pull until pattern is found
    */
-  pull(size: number): Promise<Uint8Array> {
+  pull(size: number): Promise<Uint8Array>;
+  pull(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array>;
+  pull(sizeOrPattern: number | Uint8Array, includePattern?: boolean): Promise<Uint8Array> {
+    if (typeof sizeOrPattern === "number") {
+      return this._pullSize(sizeOrPattern);
+    }
+    return this._pullPattern(sizeOrPattern, includePattern ?? false);
+  }
+
+  private _pullSize(size: number): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       const tryPull = (): void => {
         if (this._destroyed) {
@@ -132,10 +141,7 @@ export class PullStream extends EventEmitter {
     });
   }
 
-  /**
-   * Pull until pattern is found
-   */
-  pullUntil(pattern: Uint8Array, includePattern: boolean = false): Promise<Uint8Array> {
+  private _pullPattern(pattern: Uint8Array, includePattern: boolean): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       const tryPull = (): void => {
         if (this._destroyed) {

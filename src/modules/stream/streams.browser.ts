@@ -233,16 +233,21 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _encoding: string | null = null;
   private _didRead: boolean = false;
   private _aborted: boolean = false;
+  // Whether this stream uses push() mode (true) or Web Stream mode (false)
+  private _pushMode: boolean = false;
   readonly objectMode: boolean;
   readonly readableHighWaterMark: number;
   readonly autoDestroy: boolean;
   readonly emitClose: boolean;
+  // User-provided read function (Node.js compatibility)
+  private _read?: (size?: number) => void;
 
   constructor(
     options?: ReadableStreamOptions & {
       stream?: ReadableStream<T>;
       autoDestroy?: boolean;
       emitClose?: boolean;
+      read?: (this: Readable<T>, size?: number) => void;
     }
   ) {
     super();
@@ -250,6 +255,12 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     this.readableHighWaterMark = options?.highWaterMark ?? 16384;
     this.autoDestroy = options?.autoDestroy ?? true;
     this.emitClose = options?.emitClose ?? true;
+
+    // Store user-provided read function
+    if (options?.read) {
+      this._read = options.read.bind(this);
+      this._pushMode = true; // User will call push()
+    }
 
     if (options?.stream) {
       this._stream = options.stream;
@@ -333,12 +344,23 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return false;
     }
 
+    // Mark as push mode when push() is called
+    this._pushMode = true;
+
     const controller = (this as any)._controller as ReadableStreamDefaultController<T> | undefined;
 
     if (chunk === null) {
+      // Prevent duplicate end handling
+      if (this._ended) {
+        return false;
+      }
       this._ended = true;
       if (controller) {
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Controller may already be closed
+        }
       }
       this.emit("end");
       // Note: Don't call destroy() here, let the stream be consumed naturally
@@ -346,18 +368,37 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return false;
     }
 
-    // Always push to buffer for synchronous read() support
-    this._buffer.push(chunk);
-
-    if (controller) {
-      controller.enqueue(chunk);
-    }
-
     if (this._flowing) {
+      // In flowing mode, emit data directly without buffering or enqueueing
       this.emit("data", chunk);
+      // After emitting data, call _read again if available (Node.js behavior)
+      if (this._read && !this._ended) {
+        queueMicrotask(() => {
+          if (this._flowing && !this._ended && !this._destroyed) {
+            this._read!(this.readableHighWaterMark);
+          }
+        });
+      }
+      // In flowing mode, always return true (no backpressure since data is immediately consumed)
+      return true;
+    } else {
+      // In paused mode, buffer for later
+      const wasEmpty = this._buffer.length === 0;
+      this._buffer.push(chunk);
+      // Also enqueue to Web Stream for async iteration
+      if (controller) {
+        controller.enqueue(chunk);
+      }
+      // Emit readable event when buffer goes from empty to having data
+      if (wasEmpty) {
+        queueMicrotask(() => this.emit("readable"));
+      }
+      // Return false if buffer exceeds high water mark (backpressure signal)
+      const bufferSize = this.objectMode
+        ? this._buffer.length
+        : this._buffer.reduce((acc, c) => acc + (c instanceof Uint8Array ? c.byteLength : 1), 0);
+      return bufferSize < this.readableHighWaterMark;
     }
-
-    return true;
   }
 
   /**
@@ -439,7 +480,40 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   resume(): this {
     this._paused = false;
     this._flowing = true;
-    this._startReading();
+
+    // Emit any buffered data first
+    while (this._buffer.length > 0 && this._flowing) {
+      const chunk = this._buffer.shift()!;
+      this.emit("data", chunk);
+    }
+
+    // If already ended, emit end event
+    if (this._ended && this._buffer.length === 0) {
+      this.emit("end");
+    } else if (this._read) {
+      // Call user-provided read function
+      this._read(this.readableHighWaterMark);
+    } else if (!this._pushMode) {
+      // Only start reading from underlying stream if not in push mode
+      this._startReading();
+    }
+
+    return this;
+  }
+
+  /**
+   * Override on() to automatically resume when 'data' listener is added
+   * This matches Node.js behavior where adding a 'data' listener puts
+   * the stream into flowing mode.
+   */
+  override on(event: string | symbol, listener: (...args: any[]) => void): this {
+    super.on(event, listener);
+
+    // When a 'data' listener is added, switch to flowing mode
+    if (event === "data") {
+      this.resume();
+    }
+
     return this;
   }
 
@@ -664,8 +738,70 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
   /**
    * Async iterator support
+   * Uses Web Stream reader for non-push mode, event-based for push mode
    */
   async *[Symbol.asyncIterator](): AsyncIterableIterator<T> {
+    // First yield any buffered data
+    while (this._buffer.length > 0) {
+      yield this._buffer.shift()!;
+    }
+
+    // If already ended, we're done
+    if (this._ended) {
+      return;
+    }
+
+    // For push-mode streams, use event-based iteration
+    if (this._pushMode) {
+      // Create a promise-based queue for incoming data
+      const dataQueue: T[] = [];
+      let resolveNext: ((value: T | null) => void) | null = null;
+      let done = false;
+
+      const dataHandler = (chunk: T): void => {
+        if (resolveNext) {
+          resolveNext(chunk);
+          resolveNext = null;
+        } else {
+          dataQueue.push(chunk);
+        }
+      };
+
+      const endHandler = (): void => {
+        done = true;
+        if (resolveNext) {
+          resolveNext(null);
+          resolveNext = null;
+        }
+      };
+
+      this.on("data", dataHandler);
+      this.on("end", endHandler);
+
+      try {
+        // Enter flowing mode
+        this.resume();
+
+        while (!done || dataQueue.length > 0) {
+          if (dataQueue.length > 0) {
+            yield dataQueue.shift()!;
+          } else if (!done) {
+            const chunk = await new Promise<T | null>(resolve => {
+              resolveNext = resolve;
+            });
+            if (chunk !== null) {
+              yield chunk;
+            }
+          }
+        }
+      } finally {
+        this.off("data", dataHandler);
+        this.off("end", endHandler);
+      }
+      return;
+    }
+
+    // For Web Stream mode, use the underlying reader
     if (!this._reader) {
       this._reader = this._stream.getReader();
     }
@@ -974,6 +1110,14 @@ export class Writable<T = Uint8Array> extends EventEmitter {
   private _corkedChunks: Array<{ chunk: T; callback?: (error?: Error | null) => void }> = [];
   private _defaultEncoding: string = "utf8";
   private _aborted: boolean = false;
+  // User-provided write function (Node.js compatibility)
+  private _writeFunc?: (
+    chunk: T,
+    encoding: string,
+    callback: (error?: Error | null) => void
+  ) => void;
+  // User-provided final function (Node.js compatibility)
+  private _finalFunc?: (callback: (error?: Error | null) => void) => void;
   readonly objectMode: boolean;
   readonly writableHighWaterMark: number;
   readonly autoDestroy: boolean;
@@ -985,6 +1129,13 @@ export class Writable<T = Uint8Array> extends EventEmitter {
       autoDestroy?: boolean;
       emitClose?: boolean;
       defaultEncoding?: string;
+      write?: (
+        this: Writable<T>,
+        chunk: T,
+        encoding: string,
+        callback: (error?: Error | null) => void
+      ) => void;
+      final?: (this: Writable<T>, callback: (error?: Error | null) => void) => void;
     }
   ) {
     super();
@@ -994,25 +1145,74 @@ export class Writable<T = Uint8Array> extends EventEmitter {
     this.emitClose = options?.emitClose ?? true;
     this._defaultEncoding = options?.defaultEncoding ?? "utf8";
 
+    // Store user-provided write function
+    if (options?.write) {
+      this._writeFunc = options.write.bind(this);
+    }
+    // Store user-provided final function
+    if (options?.final) {
+      this._finalFunc = options.final.bind(this);
+    }
+
     if (options?.stream) {
       this._stream = options.stream;
     } else {
-      // Create a controllable stream
+      // Create bound references to instance properties/methods for use in WritableStream callbacks
+      const getWriteFunc = (): typeof this._writeFunc => this._writeFunc;
+      const getFinalFunc = (): typeof this._finalFunc => this._finalFunc;
+      const getDefaultEncoding = (): string => this._defaultEncoding;
+      const setFinished = (value: boolean): void => {
+        this._finished = value;
+      };
+      const setAborted = (value: boolean): void => {
+        this._aborted = value;
+      };
+      const emitEvent = this.emit.bind(this);
+      const getEmitClose = (): boolean => this.emitClose;
+      const callWrite = (chunk: T): any => (this as any)._write?.(chunk);
+
       this._stream = new WritableStream<T>({
         write: async chunk => {
-          // Override this in subclasses
-          (this as any)._write?.(chunk);
+          // Use user-provided write function or default behavior
+          const writeFunc = getWriteFunc();
+          if (writeFunc) {
+            await new Promise<void>((resolve, reject) => {
+              writeFunc(chunk, getDefaultEncoding(), err => {
+                if (err) {
+                  reject(err);
+                } else {
+                  resolve();
+                }
+              });
+            });
+          } else {
+            // Override this in subclasses
+            callWrite(chunk);
+          }
         },
-        close: () => {
-          this._finished = true;
-          this.emit("finish");
-          if (this.emitClose) {
-            this.emit("close");
+        close: async () => {
+          // Call final function if provided
+          const finalFunc = getFinalFunc();
+          if (finalFunc) {
+            await new Promise<void>((resolve, reject) => {
+              finalFunc(err => {
+                if (err) {
+                  reject(err);
+                } else {
+                  resolve();
+                }
+              });
+            });
+          }
+          setFinished(true);
+          emitEvent("finish");
+          if (getEmitClose()) {
+            emitEvent("close");
           }
         },
         abort: reason => {
-          this._aborted = true;
-          this.emit("error", reason);
+          setAborted(true);
+          emitEvent("error", reason);
         }
       });
     }
@@ -1354,39 +1554,144 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   readonly objectMode: boolean;
   private _ended: boolean = false;
   private _destroyed: boolean = false;
+  // Buffer for Node.js style push() calls during transform
+  private _pushBuffer: TOutput[] = [];
+  // Controller for enqueueing pushed data (set during transform execution)
+  private _transformController: TransformStreamDefaultController<TOutput> | null = null;
+
+  /**
+   * Push data to the readable side (Node.js compatibility)
+   * Can be called from within transform callback
+   */
+  push(chunk: TOutput | null): boolean {
+    if (chunk === null) {
+      return false;
+    }
+    if (this._transformController) {
+      // If we're in a transform callback, enqueue directly
+      this._transformController.enqueue(chunk);
+    } else {
+      // Otherwise buffer for later
+      this._pushBuffer.push(chunk);
+    }
+    return true;
+  }
 
   constructor(
     options?: TransformStreamOptions & {
-      transform?: (chunk: TInput) => TOutput | Promise<TOutput>;
-      flush?: () => TOutput | void | Promise<TOutput | void>;
+      transform?:
+        | ((chunk: TInput) => TOutput | Promise<TOutput>)
+        | ((
+            this: Transform<TInput, TOutput>,
+            chunk: TInput,
+            encoding: string,
+            callback: (error?: Error | null, data?: TOutput) => void
+          ) => void);
+      flush?:
+        | (() => TOutput | void | Promise<TOutput | void>)
+        | ((
+            this: Transform<TInput, TOutput>,
+            callback: (error?: Error | null, data?: TOutput) => void
+          ) => void);
     }
   ) {
     super();
     this.objectMode = options?.objectMode ?? false;
 
-    const transformFn = options?.transform ?? ((chunk: TInput) => chunk as unknown as TOutput);
-    const flushFn = options?.flush;
+    const userTransform = options?.transform;
+    const userFlush = options?.flush;
+
+    // Determine if transform function is Node.js style (has 3 params) or simple style
+    const isNodeStyleTransform = userTransform && userTransform.length >= 3;
+    const isNodeStyleFlush = userFlush && userFlush.length >= 1;
+
+    // Create bound references for use in TransformStream callbacks
+    const setController = (ctrl: TransformStreamDefaultController<TOutput> | null): void => {
+      this._transformController = ctrl;
+    };
+    const emitEvent = this.emit.bind(this);
+    const getInstance = (): Transform<TInput, TOutput> => this;
 
     this._stream = new TransformStream<TInput, TOutput>({
       transform: async (chunk, controller) => {
         try {
-          const result = await transformFn(chunk);
-          controller.enqueue(result);
+          // Set controller for push() to use
+          setController(controller);
+
+          if (userTransform) {
+            if (isNodeStyleTransform) {
+              // Node.js style: transform(chunk, encoding, callback)
+              await new Promise<void>((resolve, reject) => {
+                (userTransform as any).call(
+                  getInstance(),
+                  chunk,
+                  "utf8",
+                  (err?: Error | null, data?: TOutput) => {
+                    if (err) {
+                      reject(err);
+                    } else {
+                      // If data provided via callback, enqueue it
+                      if (data !== undefined) {
+                        controller.enqueue(data);
+                      }
+                      resolve();
+                    }
+                  }
+                );
+              });
+            } else {
+              // Simple style: transform(chunk) => result
+              const result = await (userTransform as (chunk: TInput) => TOutput | Promise<TOutput>)(
+                chunk
+              );
+              if (result !== undefined) {
+                controller.enqueue(result);
+              }
+            }
+          } else {
+            // Default: pass through
+            controller.enqueue(chunk as unknown as TOutput);
+          }
         } catch (err) {
           controller.error(err);
-          this.emit("error", err);
+          emitEvent("error", err);
+        } finally {
+          setController(null);
         }
       },
-      flush: flushFn
+      flush: userFlush
         ? async controller => {
             try {
-              const result = await flushFn();
-              if (result !== undefined && result !== null) {
-                controller.enqueue(result as TOutput);
+              setController(controller);
+
+              if (isNodeStyleFlush) {
+                // Node.js style: flush(callback)
+                await new Promise<void>((resolve, reject) => {
+                  (userFlush as any).call(getInstance(), (err?: Error | null, data?: TOutput) => {
+                    if (err) {
+                      reject(err);
+                    } else {
+                      if (data !== undefined) {
+                        controller.enqueue(data);
+                      }
+                      resolve();
+                    }
+                  });
+                });
+              } else {
+                // Simple style: flush() => result
+                const result = await (
+                  userFlush as () => TOutput | void | Promise<TOutput | void>
+                )();
+                if (result !== undefined && result !== null) {
+                  controller.enqueue(result as TOutput);
+                }
               }
             } catch (err) {
               controller.error(err);
-              this.emit("error", err);
+              emitEvent("error", err);
+            } finally {
+              setController(null);
             }
           }
         : undefined
@@ -1402,9 +1707,7 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
       objectMode: this.objectMode
     });
 
-    // Forward events from internal streams
-    // data event is forwarded from _readable when in flowing mode
-    this._readable.on("data", data => this.emit("data", data));
+    // Forward non-data events (data forwarding is lazy to avoid premature flowing)
     this._readable.on("end", () => this.emit("end"));
     this._readable.on("error", err => this.emit("error", err));
     this._writable.on("finish", () => this.emit("finish"));
@@ -1412,10 +1715,19 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     this._writable.on("error", err => this.emit("error", err));
   }
 
+  // Track if we've already set up data forwarding
+  private _dataForwardingSetup: boolean = false;
+
   /**
    * Override on to start flowing when data listener is added
    */
   on(event: string | symbol, listener: (...args: any[]) => void): this {
+    // Set up data forwarding when first external data listener is added
+    if (event === "data" && !this._dataForwardingSetup) {
+      this._dataForwardingSetup = true;
+      this._readable.on("data", data => this.emit("data", data));
+    }
+
     super.on(event, listener);
 
     // When data listener is added, mark as having consumer
@@ -1455,19 +1767,29 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
 
   /** @internal - whether we're auto-consuming the readable */
   private _readableConsuming: boolean = false;
+  /** @internal - buffer for auto-consumed data */
+  private _autoConsumedBuffer: TOutput[] = [];
+  /** @internal - whether auto-consume has ended */
+  private _autoConsumeEnded: boolean = false;
+  /** @internal - promise that resolves when auto-consume finishes */
+  private _autoConsumePromise: Promise<void> | null = null;
 
   /** @internal - auto-consume readable to allow transform to execute */
-  private async _startAutoConsume(): Promise<void> {
-    try {
-      for await (const chunk of this._readable) {
-        // Emit data event for each chunk consumed
-        // This is only reached if no other consumer (pipe/data listener) is active
-        this.emit("data", chunk);
+  private _startAutoConsume(): void {
+    this._autoConsumePromise = (async () => {
+      try {
+        for await (const chunk of this._readable) {
+          // Buffer the data for later retrieval
+          this._autoConsumedBuffer.push(chunk);
+          // Also emit data event for listeners
+          this.emit("data", chunk);
+        }
+        this._autoConsumeEnded = true;
+        this.emit("end");
+      } catch (err) {
+        this.emit("error", err);
       }
-      this.emit("end");
-    } catch (err) {
-      this.emit("error", err);
-    }
+    })();
   }
 
   /**
@@ -1538,8 +1860,19 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   /**
    * Async iterator support
    */
-  [Symbol.asyncIterator](): AsyncIterableIterator<TOutput> {
-    return this._readable[Symbol.asyncIterator]();
+  async *[Symbol.asyncIterator](): AsyncIterableIterator<TOutput> {
+    // If auto-consume is running, wait for it to finish and use its buffer
+    if (this._autoConsumePromise) {
+      await this._autoConsumePromise;
+      // Yield all buffered data
+      while (this._autoConsumedBuffer.length > 0) {
+        yield this._autoConsumedBuffer.shift()!;
+      }
+      return;
+    }
+
+    // Otherwise delegate to readable's iterator
+    yield* this._readable[Symbol.asyncIterator]();
   }
 
   // =========================================================================
@@ -1692,25 +2025,45 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
     };
   }
 
-  constructor(options?: DuplexStreamOptions & { allowHalfOpen?: boolean }) {
+  // Track if we've already set up data forwarding
+  private _dataForwardingSetup: boolean = false;
+
+  constructor(
+    options?: DuplexStreamOptions & {
+      allowHalfOpen?: boolean;
+      objectMode?: boolean;
+      read?: (this: Duplex<TRead, TWrite>, size?: number) => void;
+      write?: (
+        this: Duplex<TRead, TWrite>,
+        chunk: TWrite,
+        encoding: string,
+        callback: (error?: Error | null) => void
+      ) => void;
+      final?: (this: Duplex<TRead, TWrite>, callback: (error?: Error | null) => void) => void;
+    }
+  ) {
     super();
 
     this.allowHalfOpen = options?.allowHalfOpen ?? true;
-    this.readableObjectMode = options?.readableObjectMode ?? false;
-    this.writableObjectMode = options?.writableObjectMode ?? false;
+    // Support shorthand objectMode option
+    const objectMode = options?.objectMode ?? false;
+    this.readableObjectMode = options?.readableObjectMode ?? objectMode;
+    this.writableObjectMode = options?.writableObjectMode ?? objectMode;
 
     this._readable = new Readable<TRead>({
       highWaterMark: options?.readableHighWaterMark,
-      objectMode: options?.readableObjectMode
+      objectMode: this.readableObjectMode,
+      read: options?.read?.bind(this as any)
     });
 
     this._writable = new Writable<TWrite>({
       highWaterMark: options?.writableHighWaterMark,
-      objectMode: options?.writableObjectMode
+      objectMode: this.writableObjectMode,
+      write: options?.write?.bind(this as any),
+      final: options?.final?.bind(this as any)
     });
 
-    // Forward events
-    this._readable.on("data", chunk => this.emit("data", chunk));
+    // Forward non-data events (data forwarding is lazy to avoid premature flowing)
     this._readable.on("end", () => {
       this.emit("end");
       // If not allowHalfOpen, end the writable side too
@@ -1727,6 +2080,18 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
         this._readable.destroy();
       }
     });
+  }
+
+  /**
+   * Override on() to set up data forwarding lazily
+   */
+  override on(event: string | symbol, listener: (...args: any[]) => void): this {
+    // Set up data forwarding when first external data listener is added
+    if (event === "data" && !this._dataForwardingSetup) {
+      this._dataForwardingSetup = true;
+      this._readable.on("data", chunk => this.emit("data", chunk));
+    }
+    return super.on(event, listener);
   }
 
   /**
@@ -2449,36 +2814,21 @@ export function createReadableFromArray<T>(
   options?: ReadableStreamOptions
 ): Readable<T> {
   let index = 0;
-  let pushing = false;
-  let closed = false;
-  const readable = new Readable<T>({ ...options, objectMode: true });
-
-  const pushData = (): void => {
-    if (pushing || closed) {
-      return;
-    }
-    pushing = true;
-
-    while (index < data.length) {
-      if (!readable.push(data[index++])) {
-        // Backpressure - wait for drain
-        pushing = false;
-        return;
+  const readable = new Readable<T>({
+    ...options,
+    objectMode: options?.objectMode ?? true,
+    read() {
+      // Push data when read is called
+      while (index < data.length) {
+        if (!this.push(data[index++])) {
+          // Backpressure - wait for next read
+          return;
+        }
       }
+      // All data pushed, end the stream
+      this.push(null);
     }
-
-    if (index >= data.length && !closed) {
-      closed = true;
-      readable.push(null);
-    }
-    pushing = false;
-  };
-
-  // Listen for drain to resume pushing
-  readable.on("drain", pushData);
-
-  // Start pushing data on next tick
-  queueMicrotask(pushData);
+  });
 
   return readable;
 }
@@ -2552,7 +2902,9 @@ export function createCollector<T = Uint8Array>(options?: WritableStreamOptions)
 /**
  * Create a passthrough stream
  */
-export function createPassThrough(options?: TransformStreamOptions): PassThrough {
+export function createPassThrough<T = Uint8Array>(
+  options?: TransformStreamOptions
+): PassThrough<T> {
   return new PassThrough(options);
 }
 
@@ -3033,13 +3385,25 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(options?: 
   writableHighWaterMark?: number;
   readableObjectMode?: boolean;
   writableObjectMode?: boolean;
+  objectMode?: boolean;
+  read?: (this: Duplex<TRead, TWrite>, size: number) => void;
+  write?: (
+    this: Duplex<TRead, TWrite>,
+    chunk: TWrite,
+    encoding: string,
+    callback: (error?: Error | null) => void
+  ) => void;
+  final?: (this: Duplex<TRead, TWrite>, callback: (error?: Error | null) => void) => void;
 }): Duplex<TRead, TWrite> {
+  const readableObjectMode = options?.readableObjectMode ?? options?.objectMode;
+  const writableObjectMode = options?.writableObjectMode ?? options?.objectMode;
+
   const duplex = new Duplex<TRead, TWrite>({
     allowHalfOpen: options?.allowHalfOpen,
     readableHighWaterMark: options?.readableHighWaterMark,
     writableHighWaterMark: options?.writableHighWaterMark,
-    readableObjectMode: options?.readableObjectMode,
-    writableObjectMode: options?.writableObjectMode
+    readableObjectMode,
+    writableObjectMode
   });
 
   // If custom readable/writable provided, pipe them
@@ -3052,6 +3416,57 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(options?: 
   if (options?.writable) {
     duplex.on("data", (chunk: TWrite) => options.writable!.write(chunk as any));
     duplex.on("finish", () => options.writable!.end());
+  }
+
+  // If custom read/write/final provided, override methods
+  if (options?.write) {
+    const _originalWrite = duplex.write.bind(duplex); // Keep bound reference for potential future use
+    duplex.write = function (
+      chunk: TWrite,
+      encodingOrCallback?: string | ((error?: Error | null) => void),
+      callback?: (error?: Error | null) => void
+    ): boolean {
+      const encoding = typeof encodingOrCallback === "string" ? encodingOrCallback : "utf8";
+      const cb =
+        typeof encodingOrCallback === "function" ? encodingOrCallback : (callback ?? (() => {}));
+
+      options.write!.call(duplex, chunk, encoding, cb);
+      return true;
+    };
+  }
+
+  if (options?.final) {
+    const originalEnd = duplex.end.bind(duplex);
+    duplex.end = function (
+      chunkOrCallback?: TWrite | (() => void),
+      encodingOrCallback?: string | (() => void),
+      callback?: () => void
+    ): Duplex<TRead, TWrite> {
+      const cb =
+        typeof chunkOrCallback === "function"
+          ? chunkOrCallback
+          : typeof encodingOrCallback === "function"
+            ? encodingOrCallback
+            : (callback ?? (() => {}));
+
+      if (chunkOrCallback !== undefined && typeof chunkOrCallback !== "function") {
+        duplex.write(chunkOrCallback);
+      }
+
+      // Call custom final handler
+      options.final!.call(duplex, (err?: Error | null) => {
+        if (err) {
+          duplex.emit("error", err);
+        } else {
+          duplex.emit("finish");
+        }
+        // Call original end to properly close writable side
+        originalEnd();
+        (cb as () => void)();
+      });
+
+      return duplex;
+    };
   }
 
   return duplex;
@@ -3147,6 +3562,11 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
     }
     first.end();
     return composed;
+  }) as any;
+
+  // Override pipe to pipe from last transform
+  composed.pipe = (<W extends Writable<R>>(destination: W): W => {
+    return last.pipe(destination as any) as W;
   }) as any;
 
   // Forward data from last transform
@@ -3400,21 +3820,38 @@ export function duplexPair<T = Uint8Array>(
   const stream1 = new Duplex<T, T>(options);
   const stream2 = new Duplex<T, T>(options);
 
-  // Connect stream1's writable to stream2's readable
-  (stream1 as any)._writable.on("data", (chunk: T) => {
-    (stream2 as any)._readable.push(chunk);
-  });
-  (stream1 as any)._writable.on("finish", () => {
-    (stream2 as any)._readable.push(null);
-  });
+  // Override write to push to the other stream's readable
+  stream1.write = function (chunk: T, ..._args: any[]): boolean {
+    // Push to stream2's readable side
+    stream2.push(chunk);
+    return true;
+  };
 
-  // Connect stream2's writable to stream1's readable
-  (stream2 as any)._writable.on("data", (chunk: T) => {
-    (stream1 as any)._readable.push(chunk);
-  });
-  (stream2 as any)._writable.on("finish", () => {
-    (stream1 as any)._readable.push(null);
-  });
+  stream2.write = function (chunk: T, ..._args: any[]): boolean {
+    // Push to stream1's readable side
+    stream1.push(chunk);
+    return true;
+  };
+
+  // Override end to signal EOF to the other stream
+  const originalEnd1 = stream1.end.bind(stream1);
+  const originalEnd2 = stream2.end.bind(stream2);
+
+  stream1.end = function (chunk?: T | (() => void), ..._args: any[]): any {
+    if (chunk !== undefined && typeof chunk !== "function") {
+      stream2.push(chunk);
+    }
+    stream2.push(null);
+    return originalEnd1(typeof chunk === "function" ? chunk : undefined);
+  };
+
+  stream2.end = function (chunk?: T | (() => void), ..._args: any[]): any {
+    if (chunk !== undefined && typeof chunk !== "function") {
+      stream1.push(chunk);
+    }
+    stream1.push(null);
+    return originalEnd2(typeof chunk === "function" ? chunk : undefined);
+  };
 
   return [stream1, stream2];
 }
