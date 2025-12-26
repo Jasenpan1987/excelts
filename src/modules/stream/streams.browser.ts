@@ -1395,6 +1395,13 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    * transform function to execute (Web Streams backpressure compatibility)
    */
   write(chunk: TInput, callback?: (error?: Error | null) => void): boolean {
+    if (this._destroyed) {
+      const err = new Error("Cannot write after stream destroyed");
+      queueMicrotask(() => this.emit("error", err));
+      callback?.(err);
+      return false;
+    }
+
     // Ensure readable is being consumed to allow transform to execute
     // This matches Node.js behavior where transform executes immediately on write
     // Only auto-consume if no explicit consumer (data listener or pipe)
@@ -1459,9 +1466,13 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    * Destroy the stream
    */
   destroy(error?: Error): void {
+    if (this._destroyed) {
+      return;
+    }
     this._destroyed = true;
     this._readable.destroy(error);
     this._writable.destroy(error);
+    queueMicrotask(() => this.emit("close"));
   }
 
   /**
@@ -1504,8 +1515,26 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     const transform = new Transform<TIn, TOut>(options);
     // Connect the web stream - set the internal _stream property
     (transform as any)._stream = webStream;
-    (transform as any)._readable = Readable.fromWeb(webStream.readable);
-    (transform as any)._writable = Writable.fromWeb(webStream.writable);
+
+    // Replace internal streams with the ones from the web stream
+    const newReadable = Readable.fromWeb(webStream.readable, { objectMode: options?.objectMode });
+    const newWritable = Writable.fromWeb(webStream.writable, { objectMode: options?.objectMode });
+
+    // Remove old event listeners before replacing
+    (transform as any)._readable.removeAllListeners();
+    (transform as any)._writable.removeAllListeners();
+
+    (transform as any)._readable = newReadable;
+    (transform as any)._writable = newWritable;
+
+    // Re-connect event forwarding
+    newReadable.on("data", (data: TOut) => transform.emit("data", data));
+    newReadable.on("end", () => transform.emit("end"));
+    newReadable.on("error", (err: Error) => transform.emit("error", err));
+    newWritable.on("finish", () => transform.emit("finish"));
+    newWritable.on("drain", () => transform.emit("drain"));
+    newWritable.on("error", (err: Error) => transform.emit("error", err));
+
     return transform;
   }
 
@@ -2366,18 +2395,33 @@ export function createReadableFromArray<T>(
   options?: ReadableStreamOptions
 ): Readable<T> {
   let index = 0;
+  let pushing = false;
+  let closed = false;
   const readable = new Readable<T>({ ...options, objectMode: true });
 
   const pushData = (): void => {
+    if (pushing || closed) {
+      return;
+    }
+    pushing = true;
+
     while (index < data.length) {
       if (!readable.push(data[index++])) {
-        break;
+        // Backpressure - wait for drain
+        pushing = false;
+        return;
       }
     }
-    if (index >= data.length) {
+
+    if (index >= data.length && !closed) {
+      closed = true;
       readable.push(null);
     }
+    pushing = false;
   };
+
+  // Listen for drain to resume pushing
+  readable.on("drain", pushData);
 
   // Start pushing data on next tick
   queueMicrotask(pushData);
