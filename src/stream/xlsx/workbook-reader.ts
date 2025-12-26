@@ -1,6 +1,6 @@
 import fs from "fs";
 import { EventEmitter } from "events";
-import { PassThrough, Readable } from "stream";
+import { Readable } from "stream";
 import os from "os";
 import { join } from "path";
 import { iterateStream } from "../../utils/iterate-stream";
@@ -290,19 +290,11 @@ class WorkbookReader extends EventEmitter {
 
       for (const worksheet of waitingWorkSheets) {
         await worksheet.writePromise;
-        let fileStream: any = fs.createReadStream(worksheet.path);
+        const fileStream = fs.createReadStream(worksheet.path);
         try {
-          // TODO: Remove once node v8 is deprecated
-          // Detect and upgrade old fileStreams
-          if (!fileStream[Symbol.asyncIterator]) {
-            fileStream = fileStream.pipe(new PassThrough());
-          }
           yield* this._parseWorksheet(fileStream, worksheet.sheetNo);
         } finally {
-          // Ensure stream is closed before cleanup
-          if (fileStream.close) {
-            fileStream.close();
-          }
+          fileStream.close();
           worksheet.tempFileCleanupCallback();
         }
       }
