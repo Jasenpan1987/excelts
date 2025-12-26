@@ -3103,25 +3103,29 @@ export function once(
   options?: { signal?: AbortSignal }
 ): Promise<any[]> {
   return new Promise((resolve, reject) => {
-    let cleanup: (() => void) | undefined;
     let onAbort: (() => void) | undefined;
+    let resolved = false;
+
+    const cleanup = (): void => {
+      if (resolved) {
+        return;
+      }
+      resolved = true;
+      emitter.off(event, onEvent);
+      emitter.off("error", onError);
+      if (onAbort && options?.signal) {
+        options.signal.removeEventListener("abort", onAbort);
+      }
+    };
 
     const onEvent = (...args: any[]): void => {
-      cleanup?.();
+      cleanup();
       resolve(args);
     };
 
     const onError = (err: Error): void => {
-      cleanup?.();
+      cleanup();
       reject(err);
-    };
-
-    cleanup = () => {
-      emitter.off(event, onEvent);
-      emitter.off("error", onError);
-      if (onAbort) {
-        options!.signal!.removeEventListener("abort", onAbort);
-      }
     };
 
     emitter.once(event, onEvent);
@@ -3134,7 +3138,7 @@ export function once(
         return;
       }
       onAbort = () => {
-        cleanup?.();
+        cleanup();
         reject(new Error("Aborted"));
       };
       options.signal.addEventListener("abort", onAbort);
