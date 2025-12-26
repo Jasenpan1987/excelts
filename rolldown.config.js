@@ -27,7 +27,10 @@ const browserAlias = {
 
   // ZIP utilities - browser versions use CompressionStream instead of Node.js zlib
   [path.join(srcPath, "modules/zip/crc32")]: path.join(srcPath, "modules/zip/crc32.browser.ts"),
-  [path.join(srcPath, "modules/zip/compress")]: path.join(srcPath, "modules/zip/compress.browser.ts")
+  [path.join(srcPath, "modules/zip/compress")]: path.join(
+    srcPath,
+    "modules/zip/compress.browser.ts"
+  )
 };
 
 // Common config shared by both builds
