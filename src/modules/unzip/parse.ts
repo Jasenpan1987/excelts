@@ -15,13 +15,7 @@ import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
-
-// Check if native zlib is available (Node.js environment)
-// In browser with polyfill, createInflateRaw may not exist or may not work properly
-const hasNativeZlib =
-  typeof zlib?.createInflateRaw === "function" &&
-  typeof process !== "undefined" &&
-  process.versions?.node;
+import { isNode } from "../../utils/env.js";
 
 /**
  * A Transform stream that wraps browser's native DecompressionStream.
@@ -101,7 +95,7 @@ class BrowserInflateRawStream extends Transform {
  * Uses native zlib in Node.js for best performance, falls back to DecompressionStream in browser.
  */
 function createInflateRaw(): Transform {
-  if (hasNativeZlib) {
+  if (isNode()) {
     return zlib.createInflateRaw();
   }
   return new BrowserInflateRawStream();

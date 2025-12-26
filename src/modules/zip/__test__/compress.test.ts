@@ -4,15 +4,15 @@ import {
   compressSync,
   decompress,
   decompressSync,
-  hasNativeZlib,
   hasCompressionStream
 } from "../compress";
+import { isNode } from "../../../utils/env";
 
 describe("compress", () => {
   describe("environment detection", () => {
-    it("should detect native zlib availability", () => {
+    it("should detect Node.js environment", () => {
       // In Node.js, this should be true
-      expect(hasNativeZlib()).toBe(true);
+      expect(isNode()).toBe(true);
     });
 
     it("should detect CompressionStream availability", () => {

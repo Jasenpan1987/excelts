@@ -10,16 +10,14 @@
  */
 
 import type * as zlibType from "zlib";
-
-// Detect Node.js environment
-const isNode = typeof process !== "undefined" && process.versions?.node;
+import { isNode } from "../../utils/env.js";
 
 // Lazy-loaded zlib module for Node.js
 let _zlib: typeof zlibType | null = null;
 let _zlibLoading: Promise<typeof zlibType | null> | null = null;
 
 // Auto-initialize zlib in Node.js environment
-if (isNode) {
+if (isNode()) {
   _zlibLoading = import("zlib")
     .then(module => {
       _zlib = (module as { default?: typeof zlibType }).default ?? (module as typeof zlibType);

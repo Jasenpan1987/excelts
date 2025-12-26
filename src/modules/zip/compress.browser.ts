@@ -55,13 +55,6 @@ function hasDeflateRawSupport(): boolean {
 }
 
 /**
- * Check if native zlib is available (always false in browser)
- */
-export function hasNativeZlib(): boolean {
-  return false;
-}
-
-/**
  * Compress data using browser's native CompressionStream or JS fallback
  *
  * @param data - Data to compress

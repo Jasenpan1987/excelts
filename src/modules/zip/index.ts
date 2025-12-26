@@ -57,7 +57,6 @@ export {
   compressSync,
   decompress,
   decompressSync,
-  hasNativeZlib,
   hasCompressionStream,
   type CompressOptions
 } from "./compress";

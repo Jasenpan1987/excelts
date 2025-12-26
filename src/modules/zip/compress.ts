@@ -11,13 +11,6 @@ import { deflateRawSync, inflateRawSync } from "zlib";
 export { type CompressOptions, hasCompressionStream } from "./compress.base";
 
 /**
- * Check if native zlib is available (always true in Node.js)
- */
-export function hasNativeZlib(): boolean {
-  return true;
-}
-
-/**
  * Compress data using Node.js native zlib
  *
  * @param data - Data to compress

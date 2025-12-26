@@ -1,0 +1,330 @@
+/**
+ * Buffered Stream
+ *
+ * A Duplex-like stream that manages internal buffering with chunk-based read/write operations.
+ * Works identically in both browser and Node.js environments.
+ */
+
+import { EventEmitter } from "./base-transform.js";
+
+/**
+ * Represents a chunk of data with copy capabilities
+ */
+export interface DataChunk {
+  readonly length: number;
+  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number;
+  toUint8Array(): Uint8Array;
+}
+
+/**
+ * String chunk implementation
+ */
+export class StringChunk implements DataChunk {
+  private _data: string;
+  private _buffer?: Uint8Array;
+  private _encoder = new TextEncoder();
+
+  constructor(data: string) {
+    this._data = data;
+  }
+
+  get length(): number {
+    return this.toUint8Array().length;
+  }
+
+  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number {
+    const source = this.toUint8Array();
+    const copyLength = Math.min(length, source.length - offset);
+    target.set(source.subarray(offset, offset + copyLength), targetOffset);
+    return copyLength;
+  }
+
+  toUint8Array(): Uint8Array {
+    if (!this._buffer) {
+      this._buffer = this._encoder.encode(this._data);
+    }
+    return this._buffer;
+  }
+}
+
+/**
+ * Uint8Array chunk implementation
+ */
+export class BufferChunk implements DataChunk {
+  private _data: Uint8Array;
+
+  constructor(data: Uint8Array) {
+    this._data = data;
+  }
+
+  get length(): number {
+    return this._data.length;
+  }
+
+  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number {
+    const copyLength = Math.min(length, this._data.length - offset);
+    target.set(this._data.subarray(offset, offset + copyLength), targetOffset);
+    return copyLength;
+  }
+
+  toUint8Array(): Uint8Array {
+    return this._data;
+  }
+}
+
+/**
+ * Read-Write buffer for efficient chunk management
+ */
+class ReadWriteBuffer {
+  private buffer: Uint8Array;
+  private iRead: number = 0;
+  private iWrite: number = 0;
+  readonly size: number;
+
+  constructor(size: number) {
+    this.size = size;
+    this.buffer = new Uint8Array(size);
+  }
+
+  get length(): number {
+    return this.iWrite - this.iRead;
+  }
+
+  get isEOD(): boolean {
+    return this.iRead === this.iWrite;
+  }
+
+  get isFull(): boolean {
+    return this.iWrite === this.size;
+  }
+
+  read(size?: number): Uint8Array | null {
+    if (size === 0) {
+      return null;
+    }
+
+    if (size === undefined || size >= this.length) {
+      const buf = this.toUint8Array();
+      this.iRead = this.iWrite;
+      return buf;
+    }
+
+    const buf = new Uint8Array(size);
+    buf.set(this.buffer.subarray(this.iRead, this.iRead + size));
+    this.iRead += size;
+    return buf;
+  }
+
+  write(chunk: DataChunk, offset: number, length: number): number {
+    const size = Math.min(length, this.size - this.iWrite);
+    chunk.copy(this.buffer, this.iWrite, offset, size);
+    this.iWrite += size;
+    return size;
+  }
+
+  toUint8Array(): Uint8Array {
+    if (this.iRead === 0 && this.iWrite === this.size) {
+      return this.buffer;
+    }
+    return this.buffer.slice(this.iRead, this.iWrite);
+  }
+}
+
+export interface BufferedStreamOptions {
+  /** Batch size for internal read-write buffers */
+  batchSize?: number;
+}
+
+/**
+ * Browser-compatible Buffered Stream with efficient chunk management
+ */
+export class BufferedStream extends EventEmitter {
+  private _chunks: DataChunk[] = [];
+  private _buffers: ReadWriteBuffer[] = [];
+  private _batchSize: number;
+  private _finished: boolean = false;
+  private _destroyed: boolean = false;
+
+  constructor(options: BufferedStreamOptions = {}) {
+    super();
+    this._batchSize = options.batchSize ?? 16384; // 16KB default
+  }
+
+  /**
+   * Write data to the stream
+   */
+  write(chunk: Uint8Array | string): boolean {
+    if (this._destroyed) {
+      this.emit("error", new Error("Cannot write to destroyed stream"));
+      return false;
+    }
+
+    const dataChunk = this._createChunk(chunk);
+    this._chunks.push(dataChunk);
+    return true;
+  }
+
+  /**
+   * Read data from the stream
+   */
+  read(size?: number): Uint8Array | null {
+    // Try to satisfy the read from existing buffers
+    let buffer = this._getBuffer(size);
+
+    if (!buffer) {
+      // Create new buffers from pending chunks
+      while (this._chunks.length > 0) {
+        const chunk = this._chunks.shift()!;
+        this._addChunkToBuffers(chunk);
+      }
+      buffer = this._getBuffer(size);
+    }
+
+    return buffer;
+  }
+
+  /**
+   * Signal end of writes
+   */
+  end(chunk?: Uint8Array | string): void {
+    if (chunk !== undefined) {
+      this.write(chunk);
+    }
+    this._finished = true;
+    this.emit("finish");
+    this.emit("end");
+  }
+
+  /**
+   * Destroy the stream
+   */
+  destroy(error?: Error): void {
+    if (this._destroyed) {
+      return;
+    }
+
+    this._destroyed = true;
+    this._chunks = [];
+    this._buffers = [];
+
+    if (error) {
+      this.emit("error", error);
+    }
+
+    this.emit("close");
+  }
+
+  /**
+   * Create a data chunk from input
+   */
+  private _createChunk(data: Uint8Array | string): DataChunk {
+    if (typeof data === "string") {
+      return new StringChunk(data);
+    }
+    return new BufferChunk(data);
+  }
+
+  /**
+   * Get buffer of specified size from internal buffers
+   */
+  private _getBuffer(size?: number): Uint8Array | null {
+    if (this._buffers.length === 0) {
+      return null;
+    }
+
+    const buf = this._buffers[0];
+    if (buf.isEOD) {
+      this._buffers.shift();
+      return this._getBuffer(size);
+    }
+
+    const data = buf.read(size);
+    if (buf.isEOD) {
+      this._buffers.shift();
+    }
+    return data;
+  }
+
+  /**
+   * Add chunk to internal buffers
+   */
+  private _addChunkToBuffers(chunk: DataChunk): void {
+    let chunkOffset = 0;
+    let chunkLength = chunk.length;
+
+    while (chunkLength > 0) {
+      if (this._buffers.length === 0 || this._buffers[this._buffers.length - 1].isFull) {
+        this._buffers.push(new ReadWriteBuffer(this._batchSize));
+      }
+
+      const buffer = this._buffers[this._buffers.length - 1];
+      const written = buffer.write(chunk, chunkOffset, chunkLength);
+
+      chunkOffset += written;
+      chunkLength -= written;
+    }
+  }
+
+  /**
+   * Get all buffered data as a single Uint8Array
+   */
+  toUint8Array(): Uint8Array {
+    const arrays: Uint8Array[] = [];
+
+    for (const chunk of this._chunks) {
+      arrays.push(chunk.toUint8Array());
+    }
+
+    for (const buf of this._buffers) {
+      if (!buf.isEOD) {
+        arrays.push(buf.toUint8Array());
+      }
+    }
+
+    return concatUint8Arrays(arrays);
+  }
+
+  /**
+   * Get total buffered length
+   */
+  get bufferedLength(): number {
+    let total = 0;
+    for (const chunk of this._chunks) {
+      total += chunk.length;
+    }
+    for (const buf of this._buffers) {
+      total += buf.length;
+    }
+    return total;
+  }
+
+  /**
+   * Check if stream is finished
+   */
+  get isFinished(): boolean {
+    return this._finished;
+  }
+}
+
+/**
+ * Concatenate multiple Uint8Arrays
+ */
+export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
+  if (arrays.length === 0) {
+    return new Uint8Array(0);
+  }
+  if (arrays.length === 1) {
+    return arrays[0];
+  }
+
+  const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
+  const result = new Uint8Array(totalLength);
+
+  let offset = 0;
+  for (const arr of arrays) {
+    result.set(arr, offset);
+    offset += arr.length;
+  }
+
+  return result;
+}
