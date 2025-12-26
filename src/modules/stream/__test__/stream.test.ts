@@ -26,7 +26,7 @@ import {
   isTransform,
   createTransform,
   createReadableFromArray
-} from "../../../modules/stream/index.js";
+} from "../index.js";
 
 describe("Stream Module", () => {
   describe("EventEmitter", () => {

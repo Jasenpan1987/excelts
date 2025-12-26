@@ -14,7 +14,7 @@ import {
   pipeline as nodePipeline,
   finished as nodeFinished
 } from "stream";
-import type { TransformCallback as NodeTransformCallback } from "stream";
+import type { TransformCallback as NodeTransformCallback, DuplexOptions } from "stream";
 import { promisify } from "util";
 import { EventEmitter } from "events";
 import type {
@@ -685,6 +685,22 @@ export function createBufferedStream(options?: BufferedStreamOptions): BufferedS
 }
 
 // =============================================================================
+// Pipeline & Finished Options (for type exports)
+// =============================================================================
+
+export interface PipelineOptions {
+  signal?: AbortSignal;
+  end?: boolean;
+}
+
+export interface FinishedOptions {
+  readable?: boolean;
+  writable?: boolean;
+  error?: boolean;
+  signal?: AbortSignal;
+}
+
+// =============================================================================
 // Utility Functions
 // =============================================================================
 
@@ -737,6 +753,16 @@ export async function drainStream(stream: NodeJS.ReadableStream): Promise<void> 
 }
 
 /**
+ * Copy from a readable stream to a writable stream
+ */
+export async function copyStream(
+  source: NodeJS.ReadableStream,
+  destination: NodeJS.WritableStream
+): Promise<void> {
+  return pipeline(source, destination);
+}
+
+/**
  * Concatenate multiple Uint8Arrays
  */
 export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
@@ -755,6 +781,197 @@ export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
     offset += arr.length;
   }
   return result;
+}
+
+// =============================================================================
+// Additional Utility Functions
+// =============================================================================
+
+/**
+ * Add abort signal handling to any stream
+ */
+export function addAbortSignal<T extends Readable | Writable | Transform | Duplex>(
+  signal: AbortSignal,
+  stream: T
+): T {
+  if (signal.aborted) {
+    stream.destroy(new Error("Aborted"));
+    return stream;
+  }
+
+  const onAbort = (): void => {
+    stream.destroy(new Error("Aborted"));
+  };
+
+  signal.addEventListener("abort", onAbort, { once: true });
+
+  stream.on("close", () => {
+    signal.removeEventListener("abort", onAbort);
+  });
+
+  return stream;
+}
+
+/**
+ * Create a readable stream from a generator function
+ */
+export function createReadableFromGenerator<T>(
+  generator: () => AsyncGenerator<T, void, unknown>,
+  options?: ReadableStreamOptions
+): Readable {
+  return Readable.from(generator(), {
+    highWaterMark: options?.highWaterMark,
+    objectMode: options?.objectMode ?? true
+  });
+}
+
+/**
+ * Create a readable stream from a Promise
+ */
+export function createReadableFromPromise<T>(
+  promise: Promise<T>,
+  options?: ReadableStreamOptions
+): Readable {
+  const readable = new Readable({
+    highWaterMark: options?.highWaterMark,
+    objectMode: options?.objectMode ?? true,
+    read() {}
+  });
+
+  promise
+    .then(value => {
+      readable.push(value);
+      readable.push(null);
+    })
+    .catch(err => {
+      readable.destroy(err);
+    });
+
+  return readable;
+}
+
+/**
+ * Compose multiple transform streams into one
+ */
+export function compose(...transforms: Transform[]): Transform {
+  if (transforms.length === 0) {
+    return new PassThrough();
+  }
+
+  if (transforms.length === 1) {
+    return transforms[0];
+  }
+
+  const composed = new PassThrough();
+  let current: Transform | NodeJS.WritableStream = transforms[0];
+
+  for (let i = 1; i < transforms.length; i++) {
+    current = (current as Transform).pipe(transforms[i]);
+  }
+
+  composed.pipe(transforms[0]);
+  // Return composed as the entry point
+  return Object.assign(composed, { _final: current }) as Transform;
+
+  return composed;
+}
+
+/**
+ * Wait for multiple streams to finish
+ */
+export async function finishedAll(
+  streams: Array<NodeJS.ReadableStream | NodeJS.WritableStream>
+): Promise<void> {
+  await Promise.all(streams.map(stream => finished(stream)));
+}
+
+/**
+ * Create a readable stream that emits nothing and immediately ends
+ */
+export function createEmptyReadable<_T = Uint8Array>(options?: ReadableStreamOptions): Readable {
+  const readable = new Readable({
+    highWaterMark: options?.highWaterMark,
+    objectMode: options?.objectMode,
+    read() {
+      this.push(null);
+    }
+  });
+  return readable;
+}
+
+/**
+ * Create a writable stream that discards all data (like /dev/null)
+ */
+export function createNullWritable<_T = Uint8Array>(options?: WritableStreamOptions): Writable {
+  return new Writable({
+    highWaterMark: options?.highWaterMark,
+    objectMode: options?.objectMode,
+    write(_chunk, _encoding, callback) {
+      callback();
+    }
+  });
+}
+
+/**
+ * Promisified version of once for events
+ */
+export function once(
+  emitter: EventEmitter,
+  event: string,
+  options?: { signal?: AbortSignal }
+): Promise<any[]> {
+  return new Promise((resolve, reject) => {
+    const cleanup = (): void => {
+      emitter.off(event, onEvent);
+      emitter.off("error", onError);
+      if (options?.signal) {
+        options.signal.removeEventListener("abort", onAbort);
+      }
+    };
+
+    const onEvent = (...args: any[]): void => {
+      cleanup();
+      resolve(args);
+    };
+
+    const onError = (err: Error): void => {
+      cleanup();
+      reject(err);
+    };
+
+    const onAbort = (): void => {
+      cleanup();
+      reject(new Error("Aborted"));
+    };
+
+    emitter.once(event, onEvent);
+    emitter.once("error", onError);
+
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        onAbort();
+        return;
+      }
+      options.signal.addEventListener("abort", onAbort);
+    }
+  });
+}
+
+/**
+ * Convert a callback-based operation to a promise
+ */
+export function promisifyFn<T>(
+  fn: (callback: (error?: Error | null, result?: T) => void) => void
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    fn((error, result) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve(result as T);
+      }
+    });
+  });
 }
 
 // =============================================================================
@@ -804,3 +1021,114 @@ export function isDuplex(obj: any): obj is Duplex {
 export function isStream(obj: any): boolean {
   return isReadable(obj) || isWritable(obj);
 }
+
+// =============================================================================
+// Stream State Inspection Functions
+// =============================================================================
+
+/**
+ * Check if a stream has been destroyed
+ */
+export function isDestroyed(stream: Readable | Writable | Duplex): boolean {
+  return stream.destroyed;
+}
+
+/**
+ * Check if a readable stream has been disturbed (read from)
+ */
+export function isDisturbed(stream: Readable | Duplex): boolean {
+  return stream.readableDidRead === true;
+}
+
+/**
+ * Check if a stream has an error
+ */
+export function isErrored(stream: Readable | Writable | Duplex): boolean {
+  return stream.errored !== null && stream.errored !== undefined;
+}
+
+// =============================================================================
+// Default High Water Mark Management
+// =============================================================================
+
+/**
+ * Get the default high water mark for streams
+ */
+export function getDefaultHighWaterMark(objectMode: boolean): number {
+  // Default values from Node.js stream module
+  return objectMode ? 16 : 16 * 1024;
+}
+
+/**
+ * Set the default high water mark for streams
+ * Note: This is a no-op in this implementation as we use fixed defaults
+ */
+export function setDefaultHighWaterMark(_objectMode: boolean, _value: number): void {
+  // No-op - Node.js internal state cannot be modified safely
+}
+
+// =============================================================================
+// Duplex Pair
+// =============================================================================
+
+/**
+ * Create a pair of connected Duplex streams
+ */
+export function duplexPair<T = Buffer>(options?: DuplexOptions): [Duplex, Duplex] {
+  // Use PassThrough as the simplest implementation
+  const passthrough1 = new PassThrough(options);
+  const passthrough2 = new PassThrough(options);
+
+  const duplex1 = new Duplex({
+    ...options,
+    read(): void {
+      // Will be pushed from duplex2
+    },
+    write(chunk: T, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+      passthrough1.write(chunk, encoding, callback);
+    },
+    final(callback: (error?: Error | null) => void): void {
+      passthrough1.end(callback);
+    }
+  });
+
+  const duplex2 = new Duplex({
+    ...options,
+    read(): void {
+      // Will be pushed from duplex1
+    },
+    write(chunk: T, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+      passthrough2.write(chunk, encoding, callback);
+    },
+    final(callback: (error?: Error | null) => void): void {
+      passthrough2.end(callback);
+    }
+  });
+
+  // Connect them
+  passthrough1.on("data", chunk => duplex2.push(chunk));
+  passthrough1.on("end", () => duplex2.push(null));
+  passthrough2.on("data", chunk => duplex1.push(chunk));
+  passthrough2.on("end", () => duplex1.push(null));
+
+  return [duplex1, duplex2];
+}
+
+// =============================================================================
+// Stream Consumers
+// =============================================================================
+
+import * as nodeConsumers from "node:stream/consumers";
+
+export const consumers = nodeConsumers;
+
+// =============================================================================
+// Promises API
+// =============================================================================
+
+import { pipeline as promisePipeline, finished as promiseFinished } from "node:stream/promises";
+
+export const promises = {
+  pipeline: promisePipeline,
+  finished: promiseFinished
+};

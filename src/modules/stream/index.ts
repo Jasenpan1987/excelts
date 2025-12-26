@@ -87,26 +87,56 @@ export {
   StringChunk,
   BufferChunk,
   // Factory Functions
+  createReadable,
+  createWritable,
   createTransform,
   createCollector,
   createPassThrough,
   createPullStream,
   createBufferedStream,
   createReadableFromArray,
+  createReadableFromAsyncIterable,
+  createReadableFromGenerator,
+  createReadableFromPromise,
+  createDuplex,
+  createEmptyReadable,
+  createNullWritable,
   // Pipeline & Utilities
   pipeline,
   finished,
   streamToPromise,
   streamToUint8Array,
+  streamToBuffer,
   streamToString,
   drainStream,
+  copyStream,
   concatUint8Arrays,
+  // Utility Functions
+  addAbortSignal,
+  compose,
+  finishedAll,
+  once,
   // Type Guards
   isReadable,
   isWritable,
   isTransform,
   isDuplex,
-  isStream
+  isStream,
+  // Stream state inspection
+  isDestroyed,
+  isDisturbed,
+  isErrored,
+  // High water mark management
+  getDefaultHighWaterMark,
+  setDefaultHighWaterMark,
+  // Duplex pair
+  duplexPair,
+  // Consumers & Promises
+  consumers,
+  promises,
+  // Types
+  type PipelineOptions,
+  type FinishedOptions
 } from "./streams.js";
 
 // =============================================================================
