@@ -33,6 +33,9 @@ import type {
 
 export { Readable, Writable, Transform, Duplex, PassThrough, EventEmitter };
 
+// Cached TextDecoder instance for performance
+const textDecoder = new TextDecoder();
+
 // =============================================================================
 // Promisified utilities
 // =============================================================================
@@ -238,26 +241,38 @@ export class Collector<T = Uint8Array> extends Writable {
    * Get all collected data as a single Uint8Array (for binary mode)
    */
   toUint8Array(): Uint8Array {
-    if (this.chunks.length === 0) {
+    const chunks = this.chunks;
+    const len = chunks.length;
+    if (len === 0) {
       return new Uint8Array(0);
     }
+    if (len === 1) {
+      const first = chunks[0];
+      if (first instanceof Uint8Array) {
+        return first;
+      }
+      if (Buffer.isBuffer(first)) {
+        return new Uint8Array(first.buffer, first.byteOffset, first.byteLength);
+      }
+    }
 
-    // If chunks are Uint8Arrays, concatenate them
-    if (this.chunks[0] instanceof Uint8Array) {
-      const arrays = this.chunks as Uint8Array[];
-      const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
+    // Fast path: check first chunk type once
+    const first = chunks[0];
+    if (first instanceof Uint8Array || Buffer.isBuffer(first)) {
+      // Calculate total length with simple loop (faster than reduce)
+      let totalLength = 0;
+      for (let i = 0; i < len; i++) {
+        totalLength += (chunks[i] as Uint8Array).length;
+      }
+
       const result = new Uint8Array(totalLength);
       let offset = 0;
-      for (const arr of arrays) {
+      for (let i = 0; i < len; i++) {
+        const arr = chunks[i] as Uint8Array;
         result.set(arr, offset);
         offset += arr.length;
       }
       return result;
-    }
-
-    // If chunks are Buffers, concatenate them
-    if (Buffer.isBuffer(this.chunks[0])) {
-      return new Uint8Array(Buffer.concat(this.chunks as Buffer[]));
     }
 
     throw new Error("Collector contains non-binary data");
@@ -267,15 +282,23 @@ export class Collector<T = Uint8Array> extends Writable {
    * Get all collected data as a string
    */
   override toString(): string {
-    if (this.chunks.length === 0) {
+    const chunks = this.chunks;
+    const len = chunks.length;
+    if (len === 0) {
       return "";
     }
 
-    if (typeof this.chunks[0] === "string") {
-      return (this.chunks as string[]).join("");
+    const first = chunks[0];
+    if (typeof first === "string") {
+      // Fast path for string chunks
+      if (len === 1) {
+        return first;
+      }
+      return (chunks as string[]).join("");
     }
 
-    return new TextDecoder().decode(this.toUint8Array());
+    // Binary data - decode to string
+    return textDecoder.decode(this.toUint8Array());
   }
 }
 
@@ -294,7 +317,9 @@ export function createCollector<T = Uint8Array>(options?: WritableStreamOptions)
  * A stream that allows pulling data from internal buffer with pattern matching
  */
 export class PullStream extends Transform {
-  protected internalBuffer: Buffer;
+  // Use chunked buffer storage to avoid repeated Buffer.concat
+  protected _bufferChunks: Buffer[] = [];
+  protected _totalLength: number = 0;
   protected _finished: boolean = false;
   protected _match?: number;
   __emittedError?: Error;
@@ -305,11 +330,28 @@ export class PullStream extends Transform {
       objectMode: options?.objectMode
     });
 
-    this.internalBuffer = Buffer.alloc(0);
-
     this.on("finish", () => {
       this._finished = true;
     });
+  }
+
+  // Consolidate chunks into single buffer when needed
+  protected get internalBuffer(): Buffer {
+    if (this._bufferChunks.length === 0) {
+      return Buffer.alloc(0);
+    }
+    if (this._bufferChunks.length === 1) {
+      return this._bufferChunks[0];
+    }
+    // Consolidate multiple chunks
+    const buf = Buffer.concat(this._bufferChunks, this._totalLength);
+    this._bufferChunks = [buf];
+    return buf;
+  }
+
+  protected set internalBuffer(buf: Buffer) {
+    this._bufferChunks = buf.length > 0 ? [buf] : [];
+    this._totalLength = buf.length;
   }
 
   override _transform(
@@ -318,7 +360,8 @@ export class PullStream extends Transform {
     callback: NodeTransformCallback
   ): void {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    this.internalBuffer = Buffer.concat([this.internalBuffer, buf]);
+    this._bufferChunks.push(buf);
+    this._totalLength += buf.length;
     this.emit("chunk");
     callback();
   }
@@ -349,9 +392,11 @@ export class PullStream extends Transform {
           return;
         }
 
-        if (this.internalBuffer.length >= size) {
-          const result = this.internalBuffer.subarray(0, size);
-          this.internalBuffer = this.internalBuffer.subarray(size);
+        // Use _totalLength for fast check before consolidating
+        if (this._totalLength >= size) {
+          const buf = this.internalBuffer;
+          const result = buf.subarray(0, size);
+          this.internalBuffer = buf.subarray(size);
           resolve(result);
           return;
         }
@@ -517,7 +562,7 @@ export class PullStream extends Transform {
    * Get remaining buffer length
    */
   get length(): number {
-    return this.internalBuffer.length;
+    return this._totalLength;
   }
 
   /**
@@ -658,11 +703,25 @@ export class BufferedStream extends Duplex {
    * Get all buffered data as a single Uint8Array
    */
   toUint8Array(): Uint8Array {
-    const arrays = this._chunks.map(c => c.toUint8Array());
-    const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
+    const chunks = this._chunks;
+    const len = chunks.length;
+    if (len === 0) {
+      return new Uint8Array(0);
+    }
+    if (len === 1) {
+      return chunks[0].toUint8Array();
+    }
+
+    // Calculate total length with simple loop (faster than reduce)
+    let totalLength = 0;
+    for (let i = 0; i < len; i++) {
+      totalLength += chunks[i].length;
+    }
+
     const result = new Uint8Array(totalLength);
     let offset = 0;
-    for (const arr of arrays) {
+    for (let i = 0; i < len; i++) {
+      const arr = chunks[i].toUint8Array();
       result.set(arr, offset);
       offset += arr.length;
     }
@@ -718,10 +777,14 @@ export async function streamToPromise(
  */
 export async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
+  let totalLength = 0;
   for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string | Uint8Array);
+    chunks.push(buf);
+    totalLength += buf.length;
   }
-  return Buffer.concat(chunks);
+  // Use pre-calculated length for faster concat
+  return Buffer.concat(chunks, totalLength);
 }
 
 /**
@@ -765,20 +828,26 @@ export async function copyStream(
 /**
  * Concatenate multiple Uint8Arrays
  */
-export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
-  if (arrays.length === 0) {
+export function concatUint8Arrays(arrays: readonly Uint8Array[]): Uint8Array {
+  const len = arrays.length;
+  if (len === 0) {
     return new Uint8Array(0);
   }
-  if (arrays.length === 1) {
+  if (len === 1) {
     return arrays[0];
   }
 
-  const totalLength = arrays.reduce((sum, arr) => sum + arr.length, 0);
+  // Simple loop is faster than reduce for small arrays
+  let totalLength = 0;
+  for (let i = 0; i < len; i++) {
+    totalLength += arrays[i].length;
+  }
+
   const result = new Uint8Array(totalLength);
   let offset = 0;
-  for (const arr of arrays) {
-    result.set(arr, offset);
-    offset += arr.length;
+  for (let i = 0; i < len; i++) {
+    result.set(arrays[i], offset);
+    offset += arrays[i].length;
   }
   return result;
 }
@@ -854,50 +923,76 @@ export function createReadableFromPromise<T>(
  * Compose multiple transform streams into one
  */
 export function compose(...transforms: Transform[]): Transform {
-  if (transforms.length === 0) {
+  const len = transforms.length;
+  if (len === 0) {
     return new PassThrough();
   }
-
-  if (transforms.length === 1) {
+  if (len === 1) {
     return transforms[0];
   }
 
-  const composed = new PassThrough();
-  let current: Transform | NodeJS.WritableStream = transforms[0];
-
-  for (let i = 1; i < transforms.length; i++) {
-    current = (current as Transform).pipe(transforms[i]);
+  // Chain all transforms together
+  for (let i = 0; i < len - 1; i++) {
+    transforms[i].pipe(transforms[i + 1]);
   }
 
-  composed.pipe(transforms[0]);
-  // Return composed as the entry point
-  return Object.assign(composed, { _final: current }) as Transform;
+  // Return a proxy that writes to first and reads from last
+  const first = transforms[0];
+  const last = transforms[len - 1];
 
-  return composed;
+  return Object.assign(first, {
+    pipe<T extends NodeJS.WritableStream>(dest: T): T {
+      return last.pipe(dest);
+    }
+  }) as Transform;
 }
 
 /**
  * Wait for multiple streams to finish
  */
 export async function finishedAll(
-  streams: Array<NodeJS.ReadableStream | NodeJS.WritableStream>
+  streams: ReadonlyArray<NodeJS.ReadableStream | NodeJS.WritableStream>
 ): Promise<void> {
-  await Promise.all(streams.map(stream => finished(stream)));
+  const len = streams.length;
+  if (len === 0) {
+    return;
+  }
+  if (len === 1) {
+    await finished(streams[0]);
+    return;
+  }
+  // Create promise array in-place without intermediate allocation
+  const promises = new Array<Promise<void>>(len);
+  for (let i = 0; i < len; i++) {
+    promises[i] = finished(streams[i]);
+  }
+  await Promise.all(promises);
 }
+
+// Reusable empty read function
+const emptyRead = function (this: Readable): void {
+  this.push(null);
+};
 
 /**
  * Create a readable stream that emits nothing and immediately ends
  */
 export function createEmptyReadable<_T = Uint8Array>(options?: ReadableStreamOptions): Readable {
-  const readable = new Readable({
+  return new Readable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
-    read() {
-      this.push(null);
-    }
+    read: emptyRead
   });
-  return readable;
 }
+
+// Reusable null write function
+const nullWrite = (
+  _chunk: unknown,
+  _encoding: BufferEncoding,
+  callback: (error?: Error | null) => void
+): void => {
+  callback();
+};
 
 /**
  * Create a writable stream that discards all data (like /dev/null)
@@ -906,9 +1001,7 @@ export function createNullWritable<_T = Uint8Array>(options?: WritableStreamOpti
   return new Writable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
-    write(_chunk, _encoding, callback) {
-      callback();
-    }
+    write: nullWrite
   });
 }
 
@@ -981,45 +1074,84 @@ export function promisifyFn<T>(
 /**
  * Check if an object is a readable stream
  */
-export function isReadable(obj: any): obj is Readable {
-  return (
-    obj instanceof Readable ||
-    (obj && typeof obj.read === "function" && typeof obj.pipe === "function")
-  );
+export function isReadable(obj: unknown): obj is Readable {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Readable) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return typeof o.read === "function" && typeof o.pipe === "function";
 }
 
 /**
  * Check if an object is a writable stream
  */
-export function isWritable(obj: any): obj is Writable {
-  return (
-    obj instanceof Writable ||
-    (obj && typeof obj.write === "function" && typeof obj.end === "function")
-  );
+export function isWritable(obj: unknown): obj is Writable {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Writable) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return typeof o.write === "function" && typeof o.end === "function";
 }
 
 /**
  * Check if an object is a transform stream
  */
-export function isTransform(obj: any): obj is Transform {
+export function isTransform(obj: unknown): obj is Transform {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Transform) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
   return (
-    obj instanceof Transform ||
-    (isReadable(obj) && isWritable(obj) && typeof (obj as any)._transform === "function")
+    typeof o.read === "function" &&
+    typeof o.pipe === "function" &&
+    typeof o.write === "function" &&
+    typeof o._transform === "function"
   );
 }
 
 /**
  * Check if an object is a duplex stream
  */
-export function isDuplex(obj: any): obj is Duplex {
-  return obj instanceof Duplex || (isReadable(obj) && isWritable(obj));
+export function isDuplex(obj: unknown): obj is Duplex {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Duplex) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return (
+    typeof o.read === "function" &&
+    typeof o.pipe === "function" &&
+    typeof o.write === "function" &&
+    typeof o.end === "function"
+  );
 }
 
 /**
  * Check if an object is any kind of stream
  */
-export function isStream(obj: any): boolean {
-  return isReadable(obj) || isWritable(obj);
+export function isStream(obj: unknown): obj is Readable | Writable {
+  if (obj == null) {
+    return false;
+  }
+  if (obj instanceof Readable || obj instanceof Writable) {
+    return true;
+  }
+  const o = obj as Record<string, unknown>;
+  return (
+    (typeof o.read === "function" && typeof o.pipe === "function") ||
+    (typeof o.write === "function" && typeof o.end === "function")
+  );
 }
 
 // =============================================================================
