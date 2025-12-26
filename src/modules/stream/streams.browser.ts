@@ -1605,6 +1605,10 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   private _pushBuffer: TOutput[] = [];
   // Controller for enqueueing pushed data (set during transform execution)
   private _transformController: TransformStreamDefaultController<TOutput> | null = null;
+  // Buffer for writes that occur after end() but before writable is closed
+  private _pendingEndWrites: { chunk: TInput; callback?: (error?: Error | null) => void }[] = [];
+  // Whether end() has been called but writable not yet closed
+  private _endPending: boolean = false;
 
   /**
    * Push data to the readable side (Node.js compatibility)
@@ -1839,6 +1843,14 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
       this._readableConsuming = true;
       this._startAutoConsume();
     }
+
+    // If end() was called but writable not yet closed, buffer the write
+    // This allows writes during data event handlers to be processed
+    if (this._endPending) {
+      this._pendingEndWrites.push({ chunk, callback });
+      return true;
+    }
+
     return this._writable.write(chunk, callback);
   }
 
@@ -1871,18 +1883,31 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
 
   /**
    * End the transform stream
+   * Delays closing to allow writes during data events to complete
    */
   end(chunk?: TInput): this {
     if (this._ended) {
       return this;
     }
     this._ended = true;
+    this._endPending = true;
 
     if (chunk !== undefined) {
       this._writable.write(chunk);
     }
 
-    this._writable.end();
+    // Use setTimeout(0) instead of queueMicrotask to ensure all transform
+    // processing and data events complete before we close the writable.
+    // Microtasks run before the TransformStream processes data.
+    setTimeout(() => {
+      // Process any writes that occurred during data events
+      for (const { chunk: pendingChunk, callback } of this._pendingEndWrites) {
+        this._writable.write(pendingChunk, callback);
+      }
+      this._pendingEndWrites = [];
+      this._endPending = false;
+      this._writable.end();
+    }, 0);
     return this;
   }
 
