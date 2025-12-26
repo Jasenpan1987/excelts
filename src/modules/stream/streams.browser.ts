@@ -1248,6 +1248,24 @@ export class Writable<T = Uint8Array> extends EventEmitter {
     }
     return this._writer;
   }
+
+  // =========================================================================
+  // Static Methods (Node.js compatibility)
+  // =========================================================================
+
+  /**
+   * Convert a Web WritableStream to Node.js Writable
+   */
+  static fromWeb<T>(webStream: WritableStream<T>, options?: WritableStreamOptions): Writable<T> {
+    return new Writable<T>({ ...options, stream: webStream });
+  }
+
+  /**
+   * Convert a Node.js Writable to Web WritableStream
+   */
+  static toWeb<T>(nodeStream: Writable<T>): WritableStream<T> {
+    return nodeStream.webStream;
+  }
 }
 
 // =============================================================================
@@ -1441,6 +1459,34 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    */
   [Symbol.asyncIterator](): AsyncIterableIterator<TOutput> {
     return this._readable[Symbol.asyncIterator]();
+  }
+
+  // =========================================================================
+  // Static Methods (Node.js compatibility)
+  // =========================================================================
+
+  /**
+   * Convert a Web TransformStream to Node.js Transform
+   */
+  static fromWeb<TIn = Uint8Array, TOut = Uint8Array>(
+    webStream: TransformStream<TIn, TOut>,
+    options?: TransformStreamOptions
+  ): Transform<TIn, TOut> {
+    const transform = new Transform<TIn, TOut>(options);
+    // Connect the web stream - set the internal _stream property
+    (transform as any)._stream = webStream;
+    (transform as any)._readable = Readable.fromWeb(webStream.readable);
+    (transform as any)._writable = Writable.fromWeb(webStream.writable);
+    return transform;
+  }
+
+  /**
+   * Convert a Node.js Transform to Web TransformStream
+   */
+  static toWeb<TIn = Uint8Array, TOut = Uint8Array>(
+    nodeStream: Transform<TIn, TOut>
+  ): TransformStream<TIn, TOut> {
+    return nodeStream.webStream;
   }
 }
 
