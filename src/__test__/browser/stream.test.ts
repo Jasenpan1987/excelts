@@ -62,7 +62,7 @@ import {
 import {
   runStreamTests,
   type StreamModuleImports
-} from "../../modules/stream/__test__/stream.shared.test.js";
+} from "../../modules/stream/__test__/stream.shared.js";
 
 // =============================================================================
 // Run Shared Tests (Identical behavior for Node.js and Browser)

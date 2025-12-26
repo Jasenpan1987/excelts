@@ -17,8 +17,9 @@ export const textEncoder = new TextEncoder();
 
 /**
  * Cached TextDecoder instance for UTF-8 decoding
+ * ignoreBOM: true - preserves BOM in output to match Node.js behavior
  */
-export const textDecoder = new TextDecoder();
+export const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 // =============================================================================
 // Binary Operations

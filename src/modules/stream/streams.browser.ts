@@ -371,6 +371,10 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     if (this._flowing) {
       // In flowing mode, emit data directly without buffering or enqueueing
       this.emit("data", chunk);
+      // Check if stream was paused during emit (backpressure from consumer)
+      if (!this._flowing) {
+        return false;
+      }
       // After emitting data, call _read again if available (Node.js behavior)
       if (this._read && !this._ended) {
         queueMicrotask(() => {
@@ -379,7 +383,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
           }
         });
       }
-      // In flowing mode, always return true (no backpressure since data is immediately consumed)
+      // In flowing mode, return true (no backpressure since data is immediately consumed)
       return true;
     } else {
       // In paused mode, buffer for later
@@ -491,8 +495,13 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     if (this._ended && this._buffer.length === 0) {
       this.emit("end");
     } else if (this._read) {
-      // Call user-provided read function
-      this._read(this.readableHighWaterMark);
+      // Call user-provided read function asynchronously
+      // This allows multiple pipe() calls to register before data flows
+      queueMicrotask(() => {
+        if (this._flowing && !this._ended && !this._destroyed) {
+          this._read!(this.readableHighWaterMark);
+        }
+      });
     } else if (!this._pushMode) {
       // Only start reading from underlying stream if not in push mode
       this._startReading();
@@ -1554,6 +1563,7 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   readonly objectMode: boolean;
   private _ended: boolean = false;
   private _destroyed: boolean = false;
+  private _errored: boolean = false;
   // Buffer for Node.js style push() calls during transform
   private _pushBuffer: TOutput[] = [];
   // Controller for enqueueing pushed data (set during transform execution)
@@ -1609,11 +1619,27 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     const setController = (ctrl: TransformStreamDefaultController<TOutput> | null): void => {
       this._transformController = ctrl;
     };
-    const emitEvent = this.emit.bind(this);
+    const emitEvent = (event: string, ...args: any[]): boolean => {
+      if (event === "error") {
+        // Only emit error once to prevent duplicate events
+        if (this._errored) {
+          return false;
+        }
+        this._errored = true;
+        // Also destroy the writable to prevent further writes
+        this._writable.destroy(args[0] as Error);
+      }
+      return this.emit(event, ...args);
+    };
     const getInstance = (): Transform<TInput, TOutput> => this;
 
     this._stream = new TransformStream<TInput, TOutput>({
       transform: async (chunk, controller) => {
+        // Skip processing if already errored
+        if (this._errored) {
+          return;
+        }
+
         try {
           // Set controller for push() to use
           setController(controller);
@@ -1709,10 +1735,22 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
 
     // Forward non-data events (data forwarding is lazy to avoid premature flowing)
     this._readable.on("end", () => this.emit("end"));
-    this._readable.on("error", err => this.emit("error", err));
+    // Only forward errors if not already errored (to prevent duplicate events)
+    this._readable.on("error", err => {
+      if (!this._errored) {
+        this._errored = true;
+        this.emit("error", err);
+      }
+    });
     this._writable.on("finish", () => this.emit("finish"));
     this._writable.on("drain", () => this.emit("drain"));
-    this._writable.on("error", err => this.emit("error", err));
+    // Only forward errors if not already errored (to prevent duplicate events)
+    this._writable.on("error", err => {
+      if (!this._errored) {
+        this._errored = true;
+        this.emit("error", err);
+      }
+    });
   }
 
   // Track if we've already set up data forwarding
@@ -1748,8 +1786,10 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    * transform function to execute (Web Streams backpressure compatibility)
    */
   write(chunk: TInput, callback?: (error?: Error | null) => void): boolean {
-    if (this._destroyed) {
-      const err = new Error("Cannot write after stream destroyed");
+    if (this._destroyed || this._errored) {
+      const err = new Error(
+        this._errored ? "Cannot write after stream errored" : "Cannot write after stream destroyed"
+      );
       queueMicrotask(() => this.emit("error", err));
       callback?.(err);
       return false;
