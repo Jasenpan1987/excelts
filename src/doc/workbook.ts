@@ -9,9 +9,9 @@
 
 import { WorkbookBase } from "./workbook.base";
 import { XLSX } from "../xlsx/xlsx";
-import { CSV } from "../csv/csv";
-import { WorkbookWriter, type WorkbookWriterOptions } from "../stream/xlsx/workbook-writer";
-import { WorkbookReader, type WorkbookReaderOptions } from "../stream/xlsx/workbook-reader";
+import { CSV } from "../modules/csv/csv";
+import { WorkbookWriter, type WorkbookWriterOptions } from "../stream/workbook-writer";
+import { WorkbookReader, type WorkbookReaderOptions } from "../stream/workbook-reader";
 import type { Readable } from "stream";
 
 class Workbook extends WorkbookBase {

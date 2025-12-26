@@ -27,7 +27,11 @@ const testWorkbookReader = {
   pageSetup: fix(pageSetupJson),
 
   checkBook(filename: string): Promise<void> {
-    const wb = new WorkbookReader(filename, { entries: "emit", worksheets: "emit" });
+    const wb = new WorkbookReader(filename, {
+      entries: "emit",
+      worksheets: "emit",
+      sharedStrings: "ignore"
+    });
 
     // expectations
     const dateAccuracy = 0.00001;

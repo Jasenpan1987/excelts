@@ -1,4 +1,4 @@
-import { ZipBuilder } from "./zip/zip-builder";
+import { ZipBuilder } from "../modules/zip/zip-builder";
 import { StreamBuf } from "./stream-buf.browser";
 
 interface ZipWriterOptions {

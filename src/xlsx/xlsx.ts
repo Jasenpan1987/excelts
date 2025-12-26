@@ -12,7 +12,7 @@
 
 import fs from "fs";
 import { PassThrough } from "stream";
-import { ZipParser } from "../utils/unzip/zip-parser";
+import { ZipParser } from "../modules/unzip/zip-parser";
 import { ZipWriter } from "../utils/zip-stream";
 import { StreamBuf } from "../utils/stream-buf";
 import { fileExists, bufferToString } from "../utils/utils";

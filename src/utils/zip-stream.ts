@@ -1,5 +1,5 @@
 import events from "events";
-import { ZipBuilder } from "./zip/index";
+import { ZipBuilder } from "../modules/zip/index";
 import { StreamBuf } from "./stream-buf";
 
 interface ZipWriterOptions {

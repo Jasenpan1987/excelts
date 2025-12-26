@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { WorksheetWriter } from "../../../stream/xlsx/worksheet-writer";
+import { WorksheetWriter } from "../../../stream/worksheet-writer";
 import { StreamBuf } from "../../../utils/stream-buf";
 
 describe("Worksheet Writer", () => {

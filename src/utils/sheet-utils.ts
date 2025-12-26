@@ -901,32 +901,3 @@ export function sheetToAoa(worksheet: Worksheet): CellValue[][] {
 
   return result;
 }
-
-// =============================================================================
-// Export utils object
-// =============================================================================
-
-export const utils = {
-  // Cell encoding/decoding (camelCase)
-  decodeCol,
-  encodeCol,
-  decodeRow,
-  encodeRow,
-  decodeCell,
-  encodeCell,
-  decodeRange,
-  encodeRange,
-
-  // Sheet/JSON conversion (camelCase)
-  jsonToSheet,
-  sheetAddJson,
-  sheetToJson,
-  sheetToCsv,
-  aoaToSheet,
-  sheetAddAoa,
-  sheetToAoa,
-
-  // Workbook functions (camelCase)
-  bookNew,
-  bookAppendSheet
-};

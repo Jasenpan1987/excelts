@@ -25,10 +25,7 @@ import {
   PivotCacheDefinitionXform,
   type ParsedCacheDefinitionModel
 } from "./xform/pivot-table/pivot-cache-definition-xform";
-import {
-  PivotTableXform,
-  type ParsedPivotTableModel
-} from "./xform/pivot-table/pivot-table-xform";
+import { PivotTableXform, type ParsedPivotTableModel } from "./xform/pivot-table/pivot-table-xform";
 import { CommentsXform } from "./xform/comment/comments-xform";
 import { VmlNotesXform } from "./xform/comment/vml-notes-xform";
 import { theme1Xml } from "./xml/theme1";

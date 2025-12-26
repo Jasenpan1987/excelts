@@ -17,7 +17,7 @@ const browserAlias = {
   // Core modules with platform-specific implementations
   [path.join(srcPath, "doc/workbook")]: path.join(srcPath, "doc/workbook.browser.ts"),
   [path.join(srcPath, "xlsx/xlsx")]: path.join(srcPath, "xlsx/xlsx.browser.ts"),
-  [path.join(srcPath, "csv/csv")]: path.join(srcPath, "csv/csv.browser.ts"),
+  [path.join(srcPath, "modules/csv/csv")]: path.join(srcPath, "modules/csv/csv.browser.ts"),
 
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   [path.join(srcPath, "utils/stream-buf")]: path.join(srcPath, "utils/stream-buf.browser.ts"),
@@ -26,8 +26,8 @@ const browserAlias = {
   [path.join(srcPath, "utils/utils")]: path.join(srcPath, "utils/utils.browser.ts"),
 
   // ZIP utilities - browser versions use CompressionStream instead of Node.js zlib
-  [path.join(srcPath, "utils/zip/crc32")]: path.join(srcPath, "utils/zip/crc32.browser.ts"),
-  [path.join(srcPath, "utils/zip/compress")]: path.join(srcPath, "utils/zip/compress.browser.ts")
+  [path.join(srcPath, "modules/zip/crc32")]: path.join(srcPath, "modules/zip/crc32.browser.ts"),
+  [path.join(srcPath, "modules/zip/compress")]: path.join(srcPath, "modules/zip/compress.browser.ts")
 };
 
 // Common config shared by both builds

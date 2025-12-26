@@ -18,11 +18,10 @@ export { DataValidations } from "./doc/data-validations";
 // These can also be accessed via Workbook.createStreamWriter/createStreamReader
 // =============================================================================
 
-export { WorkbookWriter } from "./stream/xlsx/workbook-writer";
-export { WorkbookReader } from "./stream/xlsx/workbook-reader";
-export { WorksheetWriter } from "./stream/xlsx/worksheet-writer";
-export { WorksheetReader } from "./stream/xlsx/worksheet-reader";
-export { ModelContainer } from "./doc/modelcontainer";
+export { WorkbookWriter } from "./stream/workbook-writer";
+export { WorkbookReader } from "./stream/workbook-reader";
+export { WorksheetWriter } from "./stream/worksheet-writer";
+export { WorksheetReader } from "./stream/worksheet-reader";
 
 // =============================================================================
 // Enums
@@ -56,7 +55,7 @@ export type {
   SharedStringEvent,
   WorksheetReadyEvent,
   HyperlinksEvent
-} from "./stream/xlsx/workbook-reader";
+} from "./stream/workbook-reader";
 
 export type {
   WorksheetReaderOptions,
@@ -64,14 +63,10 @@ export type {
   RowEvent,
   HyperlinkEvent,
   WorksheetHyperlink
-} from "./stream/xlsx/worksheet-reader";
+} from "./stream/worksheet-reader";
 
 // Node.js Only: Streaming writer types
-export type {
-  WorkbookWriterOptions,
-  ZipOptions,
-  ZlibOptions
-} from "./stream/xlsx/workbook-writer";
+export type { WorkbookWriterOptions, ZipOptions, ZlibOptions } from "./stream/workbook-writer";
 
 // Node.js CSV types and stream classes (native implementation)
 export type {
@@ -79,8 +74,8 @@ export type {
   CsvWriteOptions,
   CsvStreamReadOptions,
   CsvStreamWriteOptions
-} from "./csv/csv";
-export { CsvParserStream, CsvFormatterStream } from "./csv/csv";
+} from "./modules/csv/csv";
+export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv";
 
 // =============================================================================
 // Utilities

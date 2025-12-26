@@ -10,7 +10,7 @@
  * - read/write (no streams)
  */
 
-import { ZipParser } from "../utils/unzip/zip-parser";
+import { ZipParser } from "../modules/unzip/zip-parser";
 import { ZipWriter } from "../utils/zip-stream.browser";
 import { StreamBuf } from "../utils/stream-buf.browser";
 import { bufferToString } from "../utils/utils";

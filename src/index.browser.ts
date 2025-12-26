@@ -52,11 +52,10 @@ export * from "./utils/sheet-utils";
 // =============================================================================
 // CSV support (using native RFC 4180 implementation)
 // =============================================================================
-export type { CsvReadOptions, CsvWriteOptions } from "./csv/csv";
+export type { CsvReadOptions, CsvWriteOptions } from "./modules/csv/csv";
 
 // =============================================================================
 // NOTE: The following are NOT exported in browser build (Node.js only):
 // - WorkbookWriter, WorkbookReader (streaming classes for file I/O)
 // - WorksheetWriter, WorksheetReader (streaming classes)
-// - ModelContainer
 // =============================================================================

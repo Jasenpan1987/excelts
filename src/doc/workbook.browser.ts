@@ -9,7 +9,7 @@
 
 import { WorkbookBase } from "./workbook.base";
 import { XLSX } from "../xlsx/xlsx.browser";
-import { CSV } from "../csv/csv.browser";
+import { CSV } from "../modules/csv/csv.browser";
 
 class Workbook extends WorkbookBase {
   private _xlsx?: XLSX;
