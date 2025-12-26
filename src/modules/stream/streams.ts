@@ -421,6 +421,15 @@ export class PullStream extends Transform {
     });
   }
 
+  /**
+   * Pull until pattern is found (alias for pull(pattern, includePattern))
+   * @param pattern The pattern to search for
+   * @param includePattern Whether to include the pattern in the result
+   */
+  pullUntil(pattern: Buffer, includePattern?: boolean): Promise<Buffer> {
+    return this._pullPattern(pattern, includePattern ?? false);
+  }
+
   private _pullPattern(pattern: Buffer, includePattern: boolean): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const tryPull = (): void => {

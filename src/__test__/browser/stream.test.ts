@@ -12,55 +12,53 @@ import {
   Writable,
   Transform,
   Duplex,
+  BufferedStream,
+  StringChunk,
+  BufferChunk,
+  ChunkedBuilder,
+  TransactionalChunkedBuilder,
+  PullStream,
+  stringToUint8Array,
+  uint8ArrayToString,
+  uint8ArrayEquals,
+  uint8ArrayIndexOf,
+  concatUint8Arrays,
+  createCollector,
+  createDuplex,
+  createEmptyReadable,
+  createNullWritable,
+  createReadableFromAsyncIterable,
+  createReadableFromGenerator,
+  createReadableFromPromise,
+  isStream,
+  isReadable,
+  isWritable,
+  isTransform,
+  isDuplex,
+  isDestroyed,
+  isDisturbed,
+  isErrored,
+  createTransform,
+  createReadableFromArray,
   pipeline,
   finished,
   streamToUint8Array,
   streamToString,
   drainStream,
   copyStream,
-  concatUint8Arrays,
   addAbortSignal,
+  compose,
   finishedAll,
   once,
-  isReadable,
-  isWritable,
-  isTransform,
-  isDuplex,
-  isStream,
-  isDestroyed,
-  isDisturbed,
-  isErrored,
   getDefaultHighWaterMark,
   setDefaultHighWaterMark,
-  createWritable,
-  createTransform,
-  createCollector,
-  createPassThrough,
-  createDuplex,
   duplexPair,
-  compose,
-  promisify,
+  consumers,
   promises,
-  createReadableFromArray,
-  createReadableFromAsyncIterable,
-  createReadableFromGenerator,
-  createReadableFromPromise,
-  createEmptyReadable,
-  createNullWritable,
-  consumers
-} from "../../modules/stream/streams.browser.js";
-import {
-  stringToUint8Array,
-  uint8ArrayToString,
-  uint8ArrayEquals,
-  uint8ArrayIndexOf
-} from "../../modules/stream/utils.js";
-import { BufferedStream, StringChunk, BufferChunk } from "../../modules/stream/buffered-stream.js";
-import { PullStream } from "../../modules/stream/pull-stream.js";
-import {
-  ChunkedBuilder,
-  TransactionalChunkedBuilder
-} from "../../modules/stream/chunked-builder.js";
+  promisify,
+  createWritable,
+  createPassThrough
+} from "../../modules/stream/index.js";
 import {
   runStreamTests,
   type StreamModuleImports
@@ -135,7 +133,7 @@ describe("Stream Module - Browser Specific", () => {
       const data = [1, 2, 3];
       let index = 0;
 
-      const readable = new Readable<number>({
+      const readable = new Readable({
         objectMode: true,
         read() {
           if (index < data.length) {
@@ -155,7 +153,7 @@ describe("Stream Module - Browser Specific", () => {
     });
 
     it("should support unshift", () => {
-      const readable = new Readable<number>({
+      const readable = new Readable({
         objectMode: true,
         read() {}
       });
@@ -181,7 +179,7 @@ describe("Stream Module - Browser Specific", () => {
     });
 
     it("should emit readable event", async () => {
-      const readable = new Readable<string>({
+      const readable = new Readable({
         objectMode: true,
         read() {}
       });
@@ -201,7 +199,7 @@ describe("Stream Module - Browser Specific", () => {
     it("should create writable from options", async () => {
       const chunks: number[] = [];
 
-      const writable = new Writable<number>({
+      const writable = new Writable({
         objectMode: true,
         write(chunk, _encoding, callback) {
           chunks.push(chunk);
@@ -227,10 +225,10 @@ describe("Stream Module - Browser Specific", () => {
 
   describe("Transform (Web Streams)", () => {
     it("should create transform from options", async () => {
-      const transform = new Transform<number, number>({
+      const transform = new Transform({
         objectMode: true,
         transform(chunk, _encoding, callback) {
-          this.push(chunk * 2);
+          this.push((chunk as number) * 2);
           callback();
         }
       });
@@ -249,7 +247,7 @@ describe("Stream Module - Browser Specific", () => {
 
   describe("Duplex (Web Streams)", () => {
     it("should create duplex from options", async () => {
-      const duplex = new Duplex<number, number>({
+      const duplex = new Duplex({
         objectMode: true,
         read() {},
         write(chunk: number, _encoding: string, callback: (error?: Error | null) => void) {

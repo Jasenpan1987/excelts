@@ -7,12 +7,12 @@ export default defineConfig({
   resolve: {
     extensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
     alias: {
-      // Use browser version of the library
-      "./excelts.nodejs": "./excelts.browser"
+      // Use browser stream implementation for browser tests
+      "./streams.js": "./streams.browser.js"
     }
   },
   define: {
-    global: "globalThis" // In browser, global equals globalThis
+    global: "globalThis"
   },
   test: {
     globals: true,

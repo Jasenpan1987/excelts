@@ -2313,6 +2313,29 @@ export class Collector<T = Uint8Array> extends Writable<T> {
     this.chunks = collectedChunks;
   }
 
+  // Override write to be synchronous - Collector doesn't need async behavior
+  // This makes behavior consistent with Node.js Collector
+  override write(chunk: T, callback?: (error?: Error | null) => void): boolean;
+  override write(chunk: T, encoding?: string, callback?: (error?: Error | null) => void): boolean;
+  override write(
+    chunk: T,
+    encodingOrCallback?: string | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void
+  ): boolean {
+    if (this.writableEnded || this.writableFinished) {
+      const err = new Error("write after end");
+      this.emit("error", err);
+      return false;
+    }
+
+    const cb = typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
+
+    // Synchronously push to chunks
+    this.chunks.push(chunk);
+    cb?.(null);
+    return true;
+  }
+
   /**
    * Get all collected data as a single Uint8Array (for binary mode)
    */
@@ -2487,6 +2510,15 @@ export class PullStream extends EventEmitter {
 
       tryPull();
     });
+  }
+
+  /**
+   * Pull until pattern is found (alias for pull(pattern, includePattern))
+   * @param pattern The pattern to search for
+   * @param includePattern Whether to include the pattern in the result
+   */
+  pullUntil(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array> {
+    return this._pullPattern(pattern, includePattern ?? false);
   }
 
   private _pullPattern(pattern: Uint8Array, includePattern: boolean): Promise<Uint8Array> {
@@ -2750,6 +2782,13 @@ export class BufferedStream extends Duplex<Uint8Array, Uint8Array | string> {
       sum += chunks[i].length;
     }
     return sum;
+  }
+
+  /**
+   * Check if stream is finished
+   */
+  get isFinished(): boolean {
+    return this.writableFinished;
   }
 }
 
