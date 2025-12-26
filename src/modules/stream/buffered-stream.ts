@@ -223,16 +223,7 @@ export class BufferedStream extends EventEmitter {
    * Get total buffered length
    */
   get bufferedLength(): number {
-    let total = 0;
-    const chunks = this._chunks;
-    const buffers = this._buffers;
-    for (let i = 0, len = chunks.length; i < len; i++) {
-      total += chunks[i].length;
-    }
-    for (let i = 0, len = buffers.length; i < len; i++) {
-      total += buffers[i].length;
-    }
-    return total;
+    return this._totalLength;
   }
 
   /**
@@ -249,7 +240,12 @@ export class BufferedStream extends EventEmitter {
       return this._getBuffer(size);
     }
 
+    // Track length reduction
+    const beforeLen = buf.length;
+
     const data = buf.read(size);
+    // Update tracked length
+    this._totalLength -= beforeLen - buf.length;
     if (buf.isEOD) {
       this._buffers.shift();
     }

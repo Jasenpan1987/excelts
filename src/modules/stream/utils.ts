@@ -23,11 +23,7 @@ export {
 } from "./shared.js";
 
 // Import for internal use
-import {
-  stringToUint8Array,
-  uint8ArrayToString,
-  concatUint8Arrays
-} from "./shared.js";
+import { stringToUint8Array, uint8ArrayToString, concatUint8Arrays } from "./shared.js";
 
 // =============================================================================
 // Stream Promise Utilities
@@ -350,10 +346,24 @@ export async function text(stream: {
   [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
 }): Promise<string> {
   const chunks: Uint8Array[] = [];
+  let totalLength = 0;
   for await (const chunk of stream) {
     chunks.push(chunk);
+    totalLength += chunk.length;
   }
-  return uint8ArrayToString(concatUint8Arrays(chunks));
+  // Fast path: single chunk
+  if (chunks.length === 1) {
+    return uint8ArrayToString(chunks[0]);
+  }
+  // Allocate exact size
+  const result = new Uint8Array(totalLength);
+  let offset = 0;
+  for (let i = 0, len = chunks.length; i < len; i++) {
+    const c = chunks[i];
+    result.set(c, offset);
+    offset += c.length;
+  }
+  return uint8ArrayToString(result);
 }
 
 /**
@@ -373,10 +383,24 @@ export async function bytes(stream: {
   [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
 }): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
+  let totalLength = 0;
   for await (const chunk of stream) {
     chunks.push(chunk);
+    totalLength += chunk.length;
   }
-  return concatUint8Arrays(chunks);
+  // Fast path: single chunk
+  if (chunks.length === 1) {
+    return chunks[0];
+  }
+  // Allocate exact size
+  const result = new Uint8Array(totalLength);
+  let offset = 0;
+  for (let i = 0, len = chunks.length; i < len; i++) {
+    const c = chunks[i];
+    result.set(c, offset);
+    offset += c.length;
+  }
+  return result;
 }
 
 // =============================================================================

@@ -60,18 +60,15 @@ export class EventEmitter {
    */
   emit(event: string, ...args: any[]): boolean {
     const listeners = this._listeners.get(event);
-    if (listeners) {
-      const len = listeners.length;
-      if (len > 0) {
-        // Copy array to allow listeners to remove themselves
-        const copy = listeners.slice();
-        for (let i = 0; i < len; i++) {
-          copy[i].apply(this, args);
-        }
-        return true;
-      }
+    if (!listeners || listeners.length === 0) {
+      return false;
     }
-    return false;
+    // Copy array to allow listeners to remove themselves
+    const copy = listeners.slice();
+    for (let i = 0, len = copy.length; i < len; i++) {
+      copy[i].apply(this, args);
+    }
+    return true;
   }
 
   /**

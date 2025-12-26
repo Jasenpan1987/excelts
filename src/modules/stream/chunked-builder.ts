@@ -22,10 +22,10 @@ export interface ChunkedBuilderOptions {
  * Browser-compatible version
  */
 export class ChunkedBuilder {
-  private _pieces: string[] = [];
-  private _chunks: string[] = [];
-  private readonly _chunkSize: number;
-  private _totalLength: number = 0;
+  protected _pieces: string[] = [];
+  protected _chunks: string[] = [];
+  protected readonly _chunkSize: number;
+  protected _totalLength: number = 0;
 
   constructor(options: ChunkedBuilderOptions = {}) {
     this._chunkSize = options.chunkSize ?? 10000;
@@ -148,6 +148,7 @@ export class ChunkedBuilder {
 export interface BuilderSnapshot {
   piecesLength: number;
   chunksLength: number;
+  totalLength: number;
 }
 
 /**
@@ -162,8 +163,9 @@ export class TransactionalChunkedBuilder extends ChunkedBuilder {
    */
   snapshot(): BuilderSnapshot {
     const snap: BuilderSnapshot = {
-      piecesLength: (this as any)._pieces.length,
-      chunksLength: (this as any)._chunks.length
+      piecesLength: this._pieces.length,
+      chunksLength: this._chunks.length,
+      totalLength: this._totalLength
     };
     this._snapshots.push(snap);
     return snap;
@@ -185,16 +187,15 @@ export class TransactionalChunkedBuilder extends ChunkedBuilder {
       throw new Error("No snapshot to rollback to");
     }
 
-    const pieces = (this as any)._pieces;
-    const chunks = (this as any)._chunks;
-
-    if (pieces.length > snap.piecesLength) {
-      pieces.splice(snap.piecesLength, pieces.length - snap.piecesLength);
+    if (this._pieces.length > snap.piecesLength) {
+      this._pieces.length = snap.piecesLength;
     }
 
-    if (chunks.length > snap.chunksLength) {
-      chunks.splice(snap.chunksLength, chunks.length - snap.chunksLength);
+    if (this._chunks.length > snap.chunksLength) {
+      this._chunks.length = snap.chunksLength;
     }
+
+    this._totalLength = snap.totalLength;
   }
 
   /**
