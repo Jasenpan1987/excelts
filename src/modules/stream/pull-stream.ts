@@ -5,8 +5,8 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { EventEmitter } from "./base-transform.js";
-import { concatUint8Arrays } from "./buffered-stream.js";
+import { EventEmitter } from "./event-emitter.js";
+import { concatUint8Arrays } from "./shared.js";
 
 export interface PullStreamOptions {
   /** Enable object mode */

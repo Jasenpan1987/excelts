@@ -5,8 +5,7 @@
  * This file provides the same API but works in browser environments.
  */
 
-// Cached TextEncoder instance
-const textEncoder = new TextEncoder();
+import { textEncoder } from "./shared.js";
 
 /**
  * Options for ChunkedBuilder

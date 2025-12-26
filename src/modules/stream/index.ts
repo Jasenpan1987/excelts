@@ -155,6 +155,9 @@ export {
 // =============================================================================
 
 export {
+  // Cached encoder/decoder
+  textEncoder,
+  textDecoder,
   // Binary conversions
   stringToUint8Array,
   uint8ArrayToString,
@@ -162,9 +165,10 @@ export {
   uint8ArrayIndexOf,
   uint8ArraySlice,
   toUint8Array,
-  bufferToString,
-  // Concatenation
-  concatUint8Arrays as concatArrays,
+  bufferToString
+} from "./shared.js";
+
+export {
   // High-level stream consumers
   collect,
   text,
@@ -177,6 +181,9 @@ export {
   transform,
   filter
 } from "./utils.js";
+
+// Re-export concatArrays alias from shared
+export { concatUint8Arrays as concatArrays } from "./shared.js";
 
 // =============================================================================
 // Legacy exports for backward compatibility

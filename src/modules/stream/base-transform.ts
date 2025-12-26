@@ -5,6 +5,11 @@
  * Works identically in both browser and Node.js environments.
  */
 
+import { EventEmitter } from "./event-emitter.js";
+
+// Re-export EventEmitter for backward compatibility
+export { EventEmitter } from "./event-emitter.js";
+
 export interface BaseTransformOptions {
   /** High water mark for backpressure */
   highWaterMark?: number;
@@ -13,66 +18,6 @@ export interface BaseTransformOptions {
 }
 
 export type TransformCallback<T = Uint8Array> = (error?: Error | null, data?: T) => void;
-
-/**
- * Event emitter mixin for browser compatibility
- */
-export class EventEmitter {
-  private _listeners: Map<string, Array<(...args: any[]) => void>> = new Map();
-
-  on(event: string, listener: (...args: any[]) => void): this {
-    if (!this._listeners.has(event)) {
-      this._listeners.set(event, []);
-    }
-    this._listeners.get(event)!.push(listener);
-    return this;
-  }
-
-  once(event: string, listener: (...args: any[]) => void): this {
-    const onceWrapper = (...args: any[]): void => {
-      this.off(event, onceWrapper);
-      listener(...args);
-    };
-    return this.on(event, onceWrapper);
-  }
-
-  off(event: string, listener: (...args: any[]) => void): this {
-    const listeners = this._listeners.get(event);
-    if (listeners) {
-      // Use lastIndexOf - recently added listeners are more likely to be removed
-      const index = listeners.lastIndexOf(listener);
-      if (index !== -1) {
-        listeners.splice(index, 1);
-      }
-    }
-    return this;
-  }
-
-  emit(event: string, ...args: any[]): boolean {
-    const listeners = this._listeners.get(event);
-    if (listeners) {
-      const len = listeners.length;
-      if (len > 0) {
-        // Copy array to allow listeners to remove themselves
-        const copy = listeners.slice();
-        for (let i = 0; i < len; i++) {
-          copy[i].apply(this, args);
-        }
-        return true;
-      }
-    }
-    return false;
-  }
-
-  removeAllListeners(event?: string): this {
-    if (event) {
-      this._listeners.delete(event);
-    } else {
-      this._listeners.clear();
-    }
-    return this;
-  }
-}
 
 /**
  * Browser-compatible Base Transform stream

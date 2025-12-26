@@ -21,9 +21,11 @@ import type {
   DataChunk
 } from "./types.js";
 
-// Cached encoder/decoder instances for performance
-const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder();
+import {
+  textEncoder,
+  textDecoder,
+  concatUint8Arrays as sharedConcatUint8Arrays
+} from "./shared.js";
 
 // =============================================================================
 // EventEmitter Implementation for Browser
@@ -2828,30 +2830,9 @@ export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, star
 
 /**
  * Concatenate multiple Uint8Arrays
+ * Re-exported from shared.ts for convenience
  */
-export function concatUint8Arrays(arrays: readonly Uint8Array[]): Uint8Array {
-  const len = arrays.length;
-  if (len === 0) {
-    return new Uint8Array(0);
-  }
-  if (len === 1) {
-    return arrays[0];
-  }
-
-  // Simple loop is faster than reduce
-  let totalLength = 0;
-  for (let i = 0; i < len; i++) {
-    totalLength += arrays[i].length;
-  }
-
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (let i = 0; i < len; i++) {
-    result.set(arrays[i], offset);
-    offset += arrays[i].length;
-  }
-  return result;
-}
+export const concatUint8Arrays = sharedConcatUint8Arrays;
 
 // =============================================================================
 // Type Guards

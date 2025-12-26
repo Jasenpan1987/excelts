@@ -5,10 +5,8 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { EventEmitter } from "./base-transform.js";
-
-// Cached TextEncoder instance
-const textEncoder = new TextEncoder();
+import { EventEmitter } from "./event-emitter.js";
+import { textEncoder, concatUint8Arrays } from "./shared.js";
 
 /**
  * Represents a chunk of data with copy capabilities
@@ -311,33 +309,4 @@ export class BufferedStream extends EventEmitter {
   get isFinished(): boolean {
     return this._finished;
   }
-}
-
-/**
- * Concatenate multiple Uint8Arrays
- */
-export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
-  const len = arrays.length;
-  if (len === 0) {
-    return new Uint8Array(0);
-  }
-  if (len === 1) {
-    return arrays[0];
-  }
-
-  // Use for loop instead of reduce for better performance
-  let totalLength = 0;
-  for (let i = 0; i < len; i++) {
-    totalLength += arrays[i].length;
-  }
-
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (let i = 0; i < len; i++) {
-    const arr = arrays[i];
-    result.set(arr, offset);
-    offset += arr.length;
-  }
-
-  return result;
 }

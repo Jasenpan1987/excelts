@@ -5,82 +5,33 @@
  * Works identically in both browser and Node.js environments.
  */
 
-import { BaseTransform, EventEmitter, type TransformCallback } from "./base-transform.js";
+import { EventEmitter } from "./event-emitter.js";
+import { BaseTransform, type TransformCallback } from "./base-transform.js";
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+// Re-export shared utilities
+export {
+  textEncoder,
+  textDecoder,
+  stringToUint8Array,
+  uint8ArrayToString,
+  uint8ArrayEquals,
+  uint8ArrayIndexOf,
+  uint8ArraySlice,
+  toUint8Array,
+  bufferToString,
+  concatUint8Arrays
+} from "./shared.js";
 
-/**
- * Convert string to Uint8Array
- */
-export function stringToUint8Array(str: string): Uint8Array {
-  return encoder.encode(str);
-}
+// Import for internal use
+import {
+  stringToUint8Array,
+  uint8ArrayToString,
+  concatUint8Arrays
+} from "./shared.js";
 
-/**
- * Convert Uint8Array to string
- */
-export function uint8ArrayToString(arr: Uint8Array, encoding?: string): string {
-  const dec = encoding ? new TextDecoder(encoding) : decoder;
-  return dec.decode(arr);
-}
-
-/**
- * Compare two Uint8Arrays for equality
- */
-export function uint8ArrayEquals(a: Uint8Array, b: Uint8Array): boolean {
-  const len = a.length;
-  if (len !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < len; i++) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Find pattern in Uint8Array
- */
-export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, start = 0): number {
-  const needleLen = needle.length;
-  if (needleLen === 0) {
-    return start;
-  }
-
-  const haystackLen = haystack.length;
-  if (needleLen > haystackLen) {
-    return -1;
-  }
-
-  const firstByte = needle[0];
-  const end = haystackLen - needleLen;
-
-  outer: for (let i = start; i <= end; i++) {
-    // Quick check first byte
-    if (haystack[i] !== firstByte) {
-      continue;
-    }
-    // Check rest of pattern
-    for (let j = 1; j < needleLen; j++) {
-      if (haystack[i + j] !== needle[j]) {
-        continue outer;
-      }
-    }
-    return i;
-  }
-
-  return -1;
-}
-
-/**
- * Slice Uint8Array (returns a copy)
- */
-export function uint8ArraySlice(arr: Uint8Array, start?: number, end?: number): Uint8Array {
-  return arr.slice(start, end);
-}
+// =============================================================================
+// Stream Promise Utilities
+// =============================================================================
 
 /**
  * Convert a transform stream to a Promise that resolves when finished
@@ -135,6 +86,10 @@ export async function streamToString(stream: EventEmitter, encoding?: string): P
   return uint8ArrayToString(buffer, encoding);
 }
 
+// =============================================================================
+// Transform Factory
+// =============================================================================
+
 /**
  * Create a transform stream from a simple transform function
  */
@@ -161,6 +116,10 @@ export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
     }
   })();
 }
+
+// =============================================================================
+// Stream Classes
+// =============================================================================
 
 /**
  * Writable stream that collects all chunks
@@ -196,7 +155,7 @@ export class Collector<T = Uint8Array> extends EventEmitter {
 /**
  * Create a collector that collects all stream chunks
  */
-export function createCollector<T = Uint8Array>(options?: { objectMode?: boolean }): Collector<T> {
+export function createCollector<T = Uint8Array>(_options?: { objectMode?: boolean }): Collector<T> {
   return new Collector<T>();
 }
 
@@ -270,6 +229,10 @@ export function createReadableFromArray<T = Uint8Array>(
   return new ReadableFromArray<T>(data, options);
 }
 
+// =============================================================================
+// Pipeline Utilities
+// =============================================================================
+
 /**
  * Pipe multiple streams together
  */
@@ -310,6 +273,10 @@ export async function drainStream(stream: EventEmitter): Promise<void> {
     stream.once("error", reject);
   });
 }
+
+// =============================================================================
+// Type Guards
+// =============================================================================
 
 /**
  * Check if an object is a stream-like object
@@ -360,105 +327,11 @@ export function isTransform(stream: any): boolean {
 }
 
 // =============================================================================
-// Buffer Compatibility Layer
-// =============================================================================
-
-/**
- * Convert any buffer-like input to Uint8Array
- * Accepts: string, Uint8Array, ArrayBuffer, number[]
- *
- * @example
- * ```typescript
- * const data = toUint8Array("hello");           // from string
- * const data = toUint8Array([1, 2, 3]);         // from array
- * const data = toUint8Array(arrayBuffer);       // from ArrayBuffer
- * const data = toUint8Array(existingUint8);     // passthrough
- * ```
- */
-export function toUint8Array(input: string | Uint8Array | ArrayBuffer | number[]): Uint8Array {
-  if (input instanceof Uint8Array) {
-    return input;
-  }
-  if (typeof input === "string") {
-    return encoder.encode(input);
-  }
-  if (input instanceof ArrayBuffer) {
-    return new Uint8Array(input);
-  }
-  if (Array.isArray(input)) {
-    return new Uint8Array(input);
-  }
-  throw new Error("Cannot convert to Uint8Array: unsupported input type");
-}
-
-/**
- * Convert any input to string
- * Accepts: string, Uint8Array, ArrayBuffer, number[]
- *
- * @example
- * ```typescript
- * const str = bufferToString(uint8Array);
- * const str = bufferToString(arrayBuffer);
- * const str = bufferToString("already a string");
- * ```
- */
-export function bufferToString(
-  input: string | Uint8Array | ArrayBuffer | number[],
-  encoding?: string
-): string {
-  if (typeof input === "string") {
-    return input;
-  }
-  const arr = toUint8Array(input);
-  const dec = encoding ? new TextDecoder(encoding) : decoder;
-  return dec.decode(arr);
-}
-
-// =============================================================================
-// Concatenation Utilities
-// =============================================================================
-
-/**
- * Concatenate multiple Uint8Arrays
- */
-export function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
-  const len = arrays.length;
-  if (len === 0) {
-    return new Uint8Array(0);
-  }
-  if (len === 1) {
-    return arrays[0];
-  }
-
-  // Use for loop instead of reduce for better performance
-  let totalLength = 0;
-  for (let i = 0; i < len; i++) {
-    totalLength += arrays[i].length;
-  }
-
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (let i = 0; i < len; i++) {
-    const arr = arrays[i];
-    result.set(arr, offset);
-    offset += arr.length;
-  }
-
-  return result;
-}
-
-// =============================================================================
 // High-Level Stream Consumers
 // =============================================================================
 
 /**
  * Collect all data from a readable stream into an array
- * Works with both object mode and binary streams
- *
- * @example
- * ```typescript
- * const data = await collect(readable);
- * ```
  */
 export async function collect<T>(stream: {
   [Symbol.asyncIterator](): AsyncIterator<T>;
@@ -472,11 +345,6 @@ export async function collect<T>(stream: {
 
 /**
  * Read entire stream as text (UTF-8)
- *
- * @example
- * ```typescript
- * const str = await text(readable);
- * ```
  */
 export async function text(stream: {
   [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
@@ -490,11 +358,6 @@ export async function text(stream: {
 
 /**
  * Read entire stream and parse as JSON
- *
- * @example
- * ```typescript
- * const data = await json<MyType>(readable);
- * ```
  */
 export async function json<T = unknown>(stream: {
   [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
@@ -505,11 +368,6 @@ export async function json<T = unknown>(stream: {
 
 /**
  * Read entire stream as Uint8Array
- *
- * @example
- * ```typescript
- * const data = await bytes(readable);
- * ```
  */
 export async function bytes(stream: {
   [Symbol.asyncIterator](): AsyncIterator<Uint8Array>;
@@ -527,11 +385,6 @@ export async function bytes(stream: {
 
 /**
  * Create a readable stream from a string
- *
- * @example
- * ```typescript
- * const stream = fromString("Hello World");
- * ```
  */
 export function fromString(str: string): ReadableFromArray<Uint8Array> {
   return createReadableFromArray([stringToUint8Array(str)]);
@@ -539,11 +392,6 @@ export function fromString(str: string): ReadableFromArray<Uint8Array> {
 
 /**
  * Create a readable stream from JSON data
- *
- * @example
- * ```typescript
- * const stream = fromJSON({ hello: "world" });
- * ```
  */
 export function fromJSON(data: unknown): ReadableFromArray<Uint8Array> {
   return fromString(JSON.stringify(data));
@@ -551,11 +399,6 @@ export function fromJSON(data: unknown): ReadableFromArray<Uint8Array> {
 
 /**
  * Create a readable stream from a Uint8Array
- *
- * @example
- * ```typescript
- * const stream = fromBytes(new Uint8Array([1, 2, 3]));
- * ```
  */
 export function fromBytes(data: Uint8Array): ReadableFromArray<Uint8Array> {
   return createReadableFromArray([data]);
@@ -563,12 +406,6 @@ export function fromBytes(data: Uint8Array): ReadableFromArray<Uint8Array> {
 
 /**
  * Transform stream with a simple mapping function
- *
- * @example
- * ```typescript
- * const upper = transform(chunk => chunk.toUpperCase());
- * await pipeline(source, upper, destination);
- * ```
  */
 export function transform<TIn = Uint8Array, TOut = TIn>(
   fn: (chunk: TIn) => TOut | Promise<TOut>
@@ -578,11 +415,6 @@ export function transform<TIn = Uint8Array, TOut = TIn>(
 
 /**
  * Filter stream chunks based on a predicate
- *
- * @example
- * ```typescript
- * const evenOnly = filter<number>(n => n % 2 === 0);
- * ```
  */
 export function filter<T>(
   predicate: (chunk: T) => boolean | Promise<boolean>
@@ -592,7 +424,6 @@ export function filter<T>(
       if (await predicate(chunk)) {
         return chunk;
       }
-      // Return undefined to skip this chunk (transform will not emit it)
       return undefined as T;
     },
     { objectMode: true }
