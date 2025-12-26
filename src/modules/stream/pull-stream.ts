@@ -195,6 +195,13 @@ export class PullStream extends EventEmitter {
   }
 
   /**
+   * Check if stream is destroyed
+   */
+  get destroyed(): boolean {
+    return this._destroyed;
+  }
+
+  /**
    * Find pattern in Uint8Array (like Buffer.indexOf)
    */
   private _indexOf(haystack: Uint8Array, needle: Uint8Array, start = 0): number {

@@ -2255,6 +2255,13 @@ export class PullStream extends EventEmitter {
   get isFinished(): boolean {
     return this._finished;
   }
+
+  /**
+   * Check if stream is destroyed
+   */
+  get destroyed(): boolean {
+    return this._destroyed;
+  }
 }
 
 // =============================================================================
@@ -2332,6 +2339,12 @@ export class BufferedStream extends Duplex<Uint8Array, Uint8Array | string> {
   }
 
   override write(chunk: Uint8Array | string, callback?: (error?: Error | null) => void): boolean {
+    if (this.destroyed) {
+      const err = new Error("Cannot write after stream destroyed");
+      callback?.(err);
+      return false;
+    }
+
     const dataChunk = typeof chunk === "string" ? new StringChunk(chunk) : new BufferChunk(chunk);
 
     this._chunks.push(dataChunk);

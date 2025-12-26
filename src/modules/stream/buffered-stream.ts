@@ -305,4 +305,11 @@ export class BufferedStream extends EventEmitter {
   get isFinished(): boolean {
     return this._finished;
   }
+
+  /**
+   * Check if stream is destroyed
+   */
+  get destroyed(): boolean {
+    return this._destroyed;
+  }
 }

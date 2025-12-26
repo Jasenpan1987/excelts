@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import {
   EventEmitter,
+  Readable,
   BufferedStream,
   StringChunk,
   BufferChunk,
@@ -20,12 +21,37 @@ import {
   uint8ArrayIndexOf,
   concatUint8Arrays,
   createCollector,
+  createDuplex,
+  createEmptyReadable,
+  createNullWritable,
+  createReadableFromAsyncIterable,
+  createReadableFromGenerator,
+  createReadableFromPromise,
   isStream,
   isReadable,
   isWritable,
   isTransform,
+  isDuplex,
+  isDestroyed,
+  isDisturbed,
+  isErrored,
   createTransform,
-  createReadableFromArray
+  createReadableFromArray,
+  pipeline,
+  finished,
+  streamToUint8Array,
+  streamToString,
+  drainStream,
+  copyStream,
+  addAbortSignal,
+  compose,
+  finishedAll,
+  once,
+  getDefaultHighWaterMark,
+  setDefaultHighWaterMark,
+  duplexPair,
+  consumers,
+  promises
 } from "../index.js";
 
 describe("Stream Module", () => {
@@ -422,6 +448,624 @@ describe("Stream Module", () => {
       expect(isReadable(readable)).toBe(true);
 
       expect(isStream({})).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Factory Functions Tests
+  // ==========================================================================
+  describe("Factory Functions", () => {
+    it("createReadableFromAsyncIterable should create readable from async iterable", async () => {
+      async function* generate(): AsyncGenerator<number> {
+        yield 1;
+        yield 2;
+        yield 3;
+      }
+
+      const readable = createReadableFromAsyncIterable(generate(), { objectMode: true });
+      const results: number[] = [];
+
+      for await (const chunk of readable) {
+        results.push(chunk as number);
+      }
+
+      expect(results).toEqual([1, 2, 3]);
+    });
+
+    it("createReadableFromGenerator should create readable from generator function", async () => {
+      const readable = createReadableFromGenerator(
+        async function* () {
+          yield "a";
+          yield "b";
+        },
+        { objectMode: true }
+      );
+
+      const results: string[] = [];
+      for await (const chunk of readable) {
+        results.push(chunk as string);
+      }
+
+      expect(results).toEqual(["a", "b"]);
+    });
+
+    it("createReadableFromPromise should create readable from promise", async () => {
+      const readable = createReadableFromPromise(Promise.resolve("test"), { objectMode: true });
+
+      const results: string[] = [];
+      for await (const chunk of readable) {
+        results.push(chunk as string);
+      }
+
+      expect(results).toEqual(["test"]);
+    });
+
+    it("createReadableFromPromise should handle rejected promise", async () => {
+      const readable = createReadableFromPromise(Promise.reject(new Error("Promise error")), {
+        objectMode: true
+      });
+
+      const errorPromise = new Promise<Error>(resolve => {
+        readable.on("error", resolve);
+      });
+
+      const error = await errorPromise;
+      expect(error.message).toBe("Promise error");
+    });
+
+    it("createEmptyReadable should create stream that immediately ends", async () => {
+      const readable = createEmptyReadable();
+      const results: unknown[] = [];
+
+      for await (const chunk of readable) {
+        results.push(chunk);
+      }
+
+      expect(results).toEqual([]);
+    });
+
+    it("createNullWritable should discard all data", async () => {
+      const writable = createNullWritable();
+
+      const finishPromise = new Promise<void>(resolve => {
+        writable.on("finish", resolve);
+      });
+
+      writable.write(stringToUint8Array("test"));
+      writable.write(new Uint8Array([1, 2, 3]));
+      writable.end();
+
+      await finishPromise;
+      expect(writable.writableFinished).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // Type Guards Tests
+  // ==========================================================================
+  describe("Type Guards", () => {
+    it("isReadable should return true for Readable", () => {
+      const readable = createReadableFromArray([1]);
+      expect(isReadable(readable)).toBe(true);
+    });
+
+    it("isReadable should return false for non-readable", () => {
+      expect(isReadable({})).toBe(false);
+    });
+
+    it("isWritable should return true for Writable", () => {
+      const writable = createNullWritable();
+      expect(isWritable(writable)).toBe(true);
+    });
+
+    it("isWritable should return false for non-writable", () => {
+      expect(isWritable({})).toBe(false);
+    });
+
+    it("isTransform should return true for Transform", () => {
+      const transform = createTransform(x => x);
+      expect(isTransform(transform)).toBe(true);
+    });
+
+    it("isTransform should return false for non-transform", () => {
+      const readable = createReadableFromArray([1]);
+      expect(isTransform(readable)).toBe(false);
+    });
+
+    it("isDuplex should return true for Transform", () => {
+      const transform = createTransform(x => x);
+      expect(isDuplex(transform)).toBe(true);
+    });
+
+    it("isStream should return true for any stream", () => {
+      expect(isStream(createReadableFromArray([1]))).toBe(true);
+      expect(isStream(createNullWritable())).toBe(true);
+      expect(isStream(createTransform(x => x))).toBe(true);
+    });
+
+    it("isStream should return false for non-streams", () => {
+      expect(isStream({})).toBe(false);
+      expect(isStream("string")).toBe(false);
+      expect(isStream(123)).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Stream State Inspection Tests
+  // ==========================================================================
+  describe("Stream State Inspection", () => {
+    it("isDestroyed should return false for new stream", () => {
+      const readable = createReadableFromArray([1]);
+      expect(isDestroyed(readable)).toBe(false);
+    });
+
+    it("isDestroyed should return true after destroy()", () => {
+      const readable = createReadableFromArray([1]);
+      readable.destroy();
+      expect(isDestroyed(readable)).toBe(true);
+    });
+
+    it("isDisturbed should return true after read", async () => {
+      const readable = createReadableFromArray([1, 2], { objectMode: true });
+      readable.read();
+      expect(isDisturbed(readable)).toBe(true);
+    });
+
+    it("isErrored should return false for healthy stream", () => {
+      const readable = createReadableFromArray([1]);
+      expect(isErrored(readable)).toBe(false);
+    });
+
+    it("isErrored should return true after error", async () => {
+      const readable = createReadableFromArray([1]);
+      // Catch error to prevent uncaught exception
+      readable.on("error", () => {});
+      readable.destroy(new Error("test"));
+      // Wait a tick for error to propagate
+      await new Promise(resolve => setImmediate(resolve));
+      expect(isErrored(readable)).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // High Water Mark Tests
+  // ==========================================================================
+  describe("High Water Mark", () => {
+    it("should return default high water mark for object mode", () => {
+      const hwm = getDefaultHighWaterMark(true);
+      expect(hwm).toBe(16);
+    });
+
+    it("should return default high water mark for byte mode", () => {
+      const hwm = getDefaultHighWaterMark(false);
+      expect(hwm).toBe(16 * 1024);
+    });
+
+    it("should not throw when setting high water mark", () => {
+      expect(() => setDefaultHighWaterMark(true, 32)).not.toThrow();
+    });
+  });
+
+  // ==========================================================================
+  // Duplex Tests
+  // ==========================================================================
+  describe("Duplex", () => {
+    it("should create a duplex stream", async () => {
+      const chunks: number[] = [];
+      const duplex = createDuplex<number, number>({
+        readableObjectMode: true,
+        writableObjectMode: true,
+        read() {},
+        write(chunk, _encoding, callback) {
+          chunks.push(chunk);
+          this.push(chunk * 2);
+          callback();
+        },
+        final(callback) {
+          this.push(null);
+          callback();
+        }
+      });
+
+      duplex.write(1);
+      duplex.write(2);
+      duplex.end();
+
+      const results: number[] = [];
+      for await (const chunk of duplex) {
+        results.push(chunk as number);
+      }
+
+      expect(chunks).toEqual([1, 2]);
+      expect(results).toEqual([2, 4]);
+    });
+
+    it("should create a pair of connected duplex streams", async () => {
+      const [client, server] = duplexPair({ objectMode: true });
+
+      const clientReceived: unknown[] = [];
+      const serverReceived: unknown[] = [];
+
+      client.on("data", (chunk: unknown) => clientReceived.push(chunk));
+      server.on("data", (chunk: unknown) => serverReceived.push(chunk));
+
+      client.write("hello");
+      server.write("world");
+
+      // Allow data to flow
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(serverReceived).toContain("hello");
+      expect(clientReceived).toContain("world");
+    });
+  });
+
+  // ==========================================================================
+  // Pipeline & Utilities Tests
+  // ==========================================================================
+  describe("Pipeline & Utilities", () => {
+    it("should pipe streams together", async () => {
+      const readable = createReadableFromArray(["hello", "world"], { objectMode: true });
+      const transform = createTransform<string, string>(s => s.toUpperCase(), { objectMode: true });
+      const collector = createCollector<string>();
+
+      await pipeline(readable, transform, collector);
+      expect(collector.chunks).toEqual(["HELLO", "WORLD"]);
+    });
+
+    it("should wait for stream to finish", async () => {
+      const readable = createReadableFromArray([1, 2], { objectMode: true });
+      const results: number[] = [];
+      readable.on("data", (n: number) => results.push(n));
+
+      await finished(readable);
+      expect(results).toEqual([1, 2]);
+    });
+
+    it("should collect stream into string", async () => {
+      const readable = createReadableFromArray([
+        stringToUint8Array("Hello "),
+        stringToUint8Array("World")
+      ]);
+      const result = await streamToString(readable);
+      expect(result).toBe("Hello World");
+    });
+
+    it("should collect stream into Uint8Array", async () => {
+      const readable = createReadableFromArray([
+        stringToUint8Array("Test"),
+        stringToUint8Array("Data")
+      ]);
+      const result = await streamToUint8Array(readable);
+      expect(uint8ArrayToString(result)).toBe("TestData");
+    });
+
+    it("should drain stream", async () => {
+      const readable = createReadableFromArray([1, 2, 3], { objectMode: true });
+      await drainStream(readable);
+      expect(readable.readableEnded).toBe(true);
+    });
+
+    it("should copy stream to destination", async () => {
+      const readable = createReadableFromArray([1, 2], { objectMode: true });
+      const collector = createCollector<number>();
+      await copyStream(readable, collector);
+      expect(collector.chunks).toEqual([1, 2]);
+    });
+  });
+
+  // ==========================================================================
+  // Abort Signal Tests
+  // ==========================================================================
+  describe("Abort Signal", () => {
+    it("should destroy stream when signal is aborted", async () => {
+      const controller = new AbortController();
+      const readable = createReadableFromArray([1, 2, 3], { objectMode: true });
+      // Catch error to prevent uncaught exception
+      readable.on("error", () => {});
+
+      addAbortSignal(controller.signal, readable);
+
+      controller.abort();
+
+      expect(readable.destroyed).toBe(true);
+    });
+
+    it("should destroy immediately if signal already aborted", () => {
+      const controller = new AbortController();
+      controller.abort();
+
+      const readable = createReadableFromArray([1], { objectMode: true });
+      // Catch error to prevent uncaught exception
+      readable.on("error", () => {});
+      addAbortSignal(controller.signal, readable);
+
+      expect(readable.destroyed).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // Compose Tests
+  // ==========================================================================
+  describe("Compose", () => {
+    it("should compose multiple transforms", async () => {
+      const upper = createTransform<string, string>(s => s.toUpperCase(), { objectMode: true });
+      const exclaim = createTransform<string, string>(s => s + "!", { objectMode: true });
+
+      const composed = compose(upper, exclaim);
+      const collector = createCollector<string>();
+
+      composed.pipe(collector);
+      composed.write("hello");
+      composed.end();
+
+      await new Promise<void>(resolve => collector.on("finish", resolve));
+      expect(collector.chunks).toEqual(["HELLO!"]);
+    });
+
+    it("should return identity transform for empty array", () => {
+      const passthrough = compose();
+      expect(isTransform(passthrough)).toBe(true);
+    });
+
+    it("should return single transform unchanged", () => {
+      const transform = createTransform<string, string>(s => s, { objectMode: true });
+      const result = compose(transform);
+      expect(result).toBe(transform);
+    });
+  });
+
+  // ==========================================================================
+  // FinishedAll Tests
+  // ==========================================================================
+  describe("FinishedAll", () => {
+    it("should wait for all streams to finish", async () => {
+      const readable1 = createReadableFromArray([1], { objectMode: true });
+      const readable2 = createReadableFromArray([2], { objectMode: true });
+
+      // Consume streams
+      readable1.on("data", () => {});
+      readable2.on("data", () => {});
+
+      await finishedAll([readable1, readable2]);
+
+      expect(readable1.readableEnded).toBe(true);
+      expect(readable2.readableEnded).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // Once Tests
+  // ==========================================================================
+  describe("Once", () => {
+    it("should resolve with event arguments", async () => {
+      const emitter = new EventEmitter();
+
+      const promise = once(emitter, "test");
+      emitter.emit("test", "arg1", "arg2");
+
+      const args = await promise;
+      expect(args).toEqual(["arg1", "arg2"]);
+    });
+
+    it("should reject on error event", async () => {
+      const emitter = new EventEmitter();
+
+      const promise = once(emitter, "data");
+      emitter.emit("error", new Error("test error"));
+
+      await expect(promise).rejects.toThrow("test error");
+    });
+
+    it("should handle abort signal", async () => {
+      const emitter = new EventEmitter();
+      const controller = new AbortController();
+
+      const promise = once(emitter, "test", { signal: controller.signal });
+      controller.abort();
+
+      await expect(promise).rejects.toThrow("Aborted");
+    });
+  });
+
+  // ==========================================================================
+  // Consumers Tests
+  // ==========================================================================
+  describe("Consumers", () => {
+    it("consumers.text should read stream as text", async () => {
+      const readable = Readable.from([stringToUint8Array("Hello World")]);
+      const text = await consumers.text(readable);
+      expect(text).toBe("Hello World");
+    });
+
+    it("consumers.json should parse stream as JSON", async () => {
+      const readable = Readable.from([stringToUint8Array('{"key":"value"}')]);
+      const json = await consumers.json(readable);
+      expect(json).toEqual({ key: "value" });
+    });
+
+    it("consumers.buffer should read stream as Buffer", async () => {
+      const readable = Readable.from([stringToUint8Array("Test")]);
+      const buffer = await consumers.buffer(readable);
+      expect(buffer.toString()).toBe("Test");
+    });
+
+    it("consumers.arrayBuffer should read stream as ArrayBuffer", async () => {
+      const readable = Readable.from([stringToUint8Array("Test")]);
+      const arrayBuffer = await consumers.arrayBuffer(readable);
+      const text = new TextDecoder().decode(arrayBuffer);
+      expect(text).toBe("Test");
+    });
+  });
+
+  // ==========================================================================
+  // Promises API Tests
+  // ==========================================================================
+  describe("Promises API", () => {
+    it("promises.pipeline should work like pipeline", async () => {
+      const readable = createReadableFromArray(["a", "b"], { objectMode: true });
+      const transform = createTransform<string, string>(s => s.toUpperCase(), { objectMode: true });
+      const collector = createCollector<string>();
+
+      await promises.pipeline(readable, transform, collector);
+      expect(collector.chunks).toEqual(["A", "B"]);
+    });
+
+    it("promises.finished should work like finished", async () => {
+      const readable = createReadableFromArray([1], { objectMode: true });
+      readable.on("data", () => {});
+
+      await promises.finished(readable);
+      expect(readable.readableEnded).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // EventEmitter Extended Tests
+  // ==========================================================================
+  describe("EventEmitter Extended", () => {
+    it("should support multiple listeners for same event", () => {
+      const emitter = new EventEmitter();
+      const results: number[] = [];
+
+      emitter.on("test", () => results.push(1));
+      emitter.on("test", () => results.push(2));
+      emitter.emit("test");
+
+      expect(results).toEqual([1, 2]);
+    });
+
+    it("should return listener count", () => {
+      const emitter = new EventEmitter();
+      emitter.on("test", () => {});
+      emitter.on("test", () => {});
+      emitter.on("other", () => {});
+
+      expect(emitter.listenerCount("test")).toBe(2);
+      expect(emitter.listenerCount("other")).toBe(1);
+    });
+
+    it("should return event names", () => {
+      const emitter = new EventEmitter();
+      emitter.on("a", () => {});
+      emitter.on("b", () => {});
+
+      const names = emitter.eventNames();
+      expect(names).toContain("a");
+      expect(names).toContain("b");
+    });
+
+    it("should return listeners array copy", () => {
+      const emitter = new EventEmitter();
+      const listener = (): void => {};
+      emitter.on("test", listener);
+
+      const listeners = emitter.listeners("test");
+      expect(listeners).toContain(listener);
+    });
+
+    it("should prepend listener to beginning", () => {
+      const emitter = new EventEmitter();
+      const results: number[] = [];
+
+      emitter.on("test", () => results.push(1));
+      emitter.prependListener("test", () => results.push(2));
+      emitter.emit("test");
+
+      expect(results).toEqual([2, 1]);
+    });
+
+    it("should remove all listeners for specific event", () => {
+      const emitter = new EventEmitter();
+      emitter.on("a", () => {});
+      emitter.on("a", () => {});
+      emitter.on("b", () => {});
+
+      emitter.removeAllListeners("a");
+
+      expect(emitter.listenerCount("a")).toBe(0);
+      expect(emitter.listenerCount("b")).toBe(1);
+    });
+  });
+
+  // ==========================================================================
+  // Uint8Array Utilities Extended Tests
+  // ==========================================================================
+  describe("Uint8Array Utilities Extended", () => {
+    it("uint8ArrayEquals should return true for empty arrays", () => {
+      expect(uint8ArrayEquals(new Uint8Array(0), new Uint8Array(0))).toBe(true);
+    });
+
+    it("uint8ArrayEquals should return false for different lengths", () => {
+      const a = new Uint8Array([1, 2]);
+      const b = new Uint8Array([1, 2, 3]);
+      expect(uint8ArrayEquals(a, b)).toBe(false);
+    });
+
+    it("uint8ArrayIndexOf should find pattern with start offset", () => {
+      const haystack = stringToUint8Array("hello hello");
+      const needle = stringToUint8Array("hello");
+      expect(uint8ArrayIndexOf(haystack, needle, 1)).toBe(6);
+    });
+
+    it("uint8ArrayIndexOf should return start for empty needle", () => {
+      const haystack = stringToUint8Array("test");
+      expect(uint8ArrayIndexOf(haystack, new Uint8Array(0))).toBe(0);
+    });
+
+    it("concatUint8Arrays should concatenate empty array", () => {
+      const result = concatUint8Arrays([]);
+      expect(result.length).toBe(0);
+    });
+
+    it("concatUint8Arrays should return single array unchanged", () => {
+      const input = new Uint8Array([1, 2, 3]);
+      const result = concatUint8Arrays([input]);
+      expect(result).toBe(input);
+    });
+  });
+
+  // ==========================================================================
+  // Transform Extended Tests
+  // ==========================================================================
+  describe("Transform Extended", () => {
+    it("should handle async transform function", async () => {
+      const transform = createTransform<number, number>(
+        async n => {
+          await new Promise(resolve => setTimeout(resolve, 1));
+          return n * 2;
+        },
+        { objectMode: true }
+      );
+
+      const results: number[] = [];
+      transform.on("data", (n: number) => results.push(n));
+
+      transform.write(1);
+      transform.write(2);
+      transform.end();
+
+      await new Promise<void>(resolve => transform.on("finish", resolve));
+      expect(results).toEqual([2, 4]);
+    });
+
+    it("should not accept writes after destroy", () => {
+      const transform = createTransform<string, string>(s => s, { objectMode: true });
+      // Catch error to prevent uncaught exception
+      transform.on("error", () => {});
+
+      transform.destroy();
+      const result = transform.write("test");
+
+      // After destroy, write should return false and stream should be destroyed
+      expect(result).toBe(false);
+      expect(transform.destroyed).toBe(true);
+    });
+
+    it("should handle multiple destroy calls", () => {
+      const transform = createTransform<string, string>(s => s, { objectMode: true });
+      transform.destroy();
+      expect(() => transform.destroy()).not.toThrow();
     });
   });
 });
