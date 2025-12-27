@@ -387,6 +387,18 @@ class StreamBuf extends EventEmitter {
   }
 
   /**
+   * Read from the stream and return as string.
+   * Cross-platform compatible - works identically in Node.js and Browser.
+   */
+  readString(encoding: BufferEncoding = "utf-8"): string {
+    const buf = this.read();
+    if (typeof Buffer !== "undefined" && buf instanceof Buffer) {
+      return buf.toString(encoding);
+    }
+    return new TextDecoder(encoding).decode(buf);
+  }
+
+  /**
    * Set encoding for string reads
    */
   setEncoding(encoding: string): void {
