@@ -36,7 +36,6 @@ describe("ZIP Streaming - Browser", () => {
         typeof CompressionStream !== "undefined" &&
         (() => {
           try {
-            // @ts-expect-error - deflate-raw may not be typed
             new CompressionStream("deflate-raw");
             return true;
           } catch {

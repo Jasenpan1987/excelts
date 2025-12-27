@@ -148,7 +148,7 @@ export interface WorkbookReaderOptions {
 }
 
 // Input can be Uint8Array, ArrayBuffer, or a Readable stream
-type WorkbookInput = Uint8Array | ArrayBuffer | Readable;
+export type WorkbookInput = Uint8Array | ArrayBuffer | Readable;
 
 class WorkbookReader extends EventEmitter {
   input: WorkbookInput;
@@ -325,12 +325,12 @@ class WorkbookReader extends EventEmitter {
     }
   }
 
-  async _parseRels(entry: { pipe?: any } & AsyncIterable<any>): Promise<void> {
+  async _parseRels(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
     const xform = new RelationshipsXform();
     this.workbookRels = await xform.parseStream(iterateStream(entry));
   }
 
-  async _parseWorkbook(entry: { pipe?: any } & AsyncIterable<any>): Promise<void> {
+  async _parseWorkbook(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
     this._emitEntry({ type: "workbook" });
 
     const workbook = new WorkbookXform();
@@ -340,7 +340,7 @@ class WorkbookReader extends EventEmitter {
   }
 
   async *_parseSharedStrings(
-    entry: { pipe?: any } & AsyncIterable<any>
+    entry: Parameters<typeof iterateStream>[0]
   ): AsyncIterableIterator<{ index: number; text: SharedStringValue }> {
     this._emitEntry({ type: "shared-strings" });
     switch (this.options.sharedStrings) {
@@ -462,7 +462,7 @@ class WorkbookReader extends EventEmitter {
     }
   }
 
-  async _parseStyles(entry: { pipe?: any } & AsyncIterable<any>): Promise<void> {
+  async _parseStyles(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
     this._emitEntry({ type: "styles" });
     if (this.options.styles === "cache") {
       this.styles = new StylesXform();
@@ -516,7 +516,7 @@ class WorkbookReader extends EventEmitter {
   }
 }
 
-const WorkbookReaderOptions = {
+const WorkbookReaderOptionsSchema = {
   worksheets: ["emit", "ignore"],
   sharedStrings: ["cache", "emit", "ignore"],
   hyperlinks: ["cache", "emit", "ignore"],
@@ -524,4 +524,4 @@ const WorkbookReaderOptions = {
   entries: ["emit", "ignore"]
 } as const;
 
-export { WorkbookReader, WorkbookReaderOptions };
+export { WorkbookReader, WorkbookReaderOptionsSchema };

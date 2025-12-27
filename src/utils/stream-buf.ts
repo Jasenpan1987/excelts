@@ -22,12 +22,10 @@ type TextEncoding = "utf-8" | "utf8" | BufferEncoding;
 
 class StringChunk {
   private _data: string;
-  private _encoding: TextEncoding;
   private _buffer?: Uint8Array;
 
-  constructor(data: string, encoding: TextEncoding) {
+  constructor(data: string) {
     this._data = data;
-    this._encoding = encoding;
   }
 
   get length(): number {
@@ -188,6 +186,7 @@ class StreamBuf extends EventEmitter {
   private paused: boolean;
   private encoding: string | null;
   private pipes: any[];
+  private _ended: boolean;
 
   constructor(options?: StreamBufOptions) {
     super();
@@ -198,6 +197,15 @@ class StreamBuf extends EventEmitter {
     this.paused = false;
     this.encoding = null;
     this.pipes = [];
+    this._ended = false;
+  }
+
+  /**
+   * Returns true if the stream is writable (not ended)
+   * Required for compatibility with Node.js pipe()
+   */
+  get writable(): boolean {
+    return !this._ended;
   }
 
   /**
@@ -280,7 +288,7 @@ class StreamBuf extends EventEmitter {
     } else if (data instanceof ArrayBuffer) {
       chunk = new BufferChunk(new Uint8Array(data));
     } else if (typeof data === "string") {
-      chunk = new StringChunk(data, encoding as TextEncoding);
+      chunk = new StringChunk(data);
     } else {
       throw new Error("Chunk must be one of type String, Uint8Array, ArrayBuffer or StringBuf.");
     }
@@ -303,6 +311,9 @@ class StreamBuf extends EventEmitter {
     } else {
       if (!this.paused) {
         this.emit("data", chunk.toBuffer());
+        // Yield to event loop to allow async listeners (like compression streams) to process
+        // This enables true streaming in browsers where CompressionStream is async
+        await Promise.resolve();
       }
       this._writeToBuffers(chunk);
       this.emit("readable");
@@ -346,6 +357,7 @@ class StreamBuf extends EventEmitter {
       if (error) {
         callback?.(error);
       } else {
+        this._ended = true;
         this._flush();
         this.pipes.forEach((pipe: any) => {
           if (typeof pipe.end === "function") {
@@ -393,12 +405,13 @@ class StreamBuf extends EventEmitter {
    * Read from the stream and return as string.
    * Cross-platform compatible - works identically in Node.js and Browser.
    */
-  readString(encoding: TextEncoding = "utf-8"): string {
+  readString(encoding?: TextEncoding): string {
+    const enc = encoding || (this.encoding as TextEncoding) || "utf-8";
     const buf = this.read();
     if (typeof Buffer !== "undefined" && buf instanceof Buffer) {
-      return buf.toString(encoding);
+      return buf.toString(enc);
     }
-    return new TextDecoder(encoding).decode(buf);
+    return new TextDecoder(enc).decode(buf);
   }
 
   /**

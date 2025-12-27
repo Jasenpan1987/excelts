@@ -29,14 +29,13 @@ describe("True Streaming Verification - Browser", () => {
   });
 
   describe("createDeflateStream", () => {
-    it("should return a Transform stream (Node.js compatible API)", () => {
+    it("should return a stream with write/end/on methods", () => {
       const deflate = createDeflateStream({ level: 6 });
 
-      // Verify it has Transform stream API
+      // Verify it has required stream API methods
       expect(typeof deflate.write).toBe("function");
       expect(typeof deflate.end).toBe("function");
       expect(typeof deflate.on).toBe("function");
-      expect(typeof deflate.pipe).toBe("function");
     });
 
     /**

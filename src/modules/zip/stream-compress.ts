@@ -43,8 +43,8 @@ class TrueStreamingDeflate extends Transform {
       }
 
       // Explicitly flush to ensure data is emitted NOW, not later
-      this.deflate.flush(constants.Z_SYNC_FLUSH, flushErr => {
-        callback(flushErr || null);
+      this.deflate.flush(constants.Z_SYNC_FLUSH, () => {
+        callback();
       });
     });
   }

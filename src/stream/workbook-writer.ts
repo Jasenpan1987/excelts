@@ -78,6 +78,15 @@ export interface WorkbookWriterOptions {
   filename?: string;
 }
 
+// Interface for output stream - common subset of Stream, WriteStream and StreamBuf
+interface OutputStreamLike {
+  emit(eventName: string | symbol, ...args: any[]): boolean;
+  write(chunk: any): boolean | Promise<boolean>;
+  end(): void;
+  once(eventName: string | symbol, listener: (...args: any[]) => void): this;
+  removeListener(eventName: string | symbol, listener: (...args: any[]) => void): this;
+}
+
 class WorkbookWriter {
   /** The date the workbook was created */
   created: Date;
@@ -112,7 +121,7 @@ class WorkbookWriter {
   /** Zip instance - internal use */
   zip: Zip;
   /** Output stream - internal use */
-  stream: Stream | fs.WriteStream | InstanceType<typeof StreamBuf>;
+  stream: OutputStreamLike;
   /** Internal promise for async operations */
   promise: Promise<void[]>;
 
@@ -169,7 +178,8 @@ class WorkbookWriter {
     });
 
     if (options.stream) {
-      this.stream = options.stream;
+      // Cast to OutputStreamLike - caller is responsible for providing a writable stream
+      this.stream = options.stream as unknown as OutputStreamLike;
     } else if (options.filename) {
       this.stream = fs.createWriteStream(options.filename);
     } else {

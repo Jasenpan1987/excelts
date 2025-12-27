@@ -9,7 +9,8 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import type { Workbook, Worksheet } from "../../../doc/workbook";
+import type { Workbook } from "../../../doc/workbook";
+import type { Worksheet } from "../../../doc/worksheet";
 import type { CsvReadOptions, CsvWriteOptions } from "../csv.browser";
 
 /**

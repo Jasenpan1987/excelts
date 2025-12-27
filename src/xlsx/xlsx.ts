@@ -221,7 +221,9 @@ class XLSX extends XLSXBase {
   async writeBuffer(options?: any): Promise<Buffer> {
     const stream = new StreamBuf();
     await this.write(stream, options);
-    return stream.read();
+    // StreamBuf.read() returns Uint8Array, convert to Buffer for Node.js API
+    const data = stream.read();
+    return data ? Buffer.from(data) : Buffer.alloc(0);
   }
 
   // ===========================================================================

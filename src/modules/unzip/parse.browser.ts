@@ -28,7 +28,8 @@ class BrowserInflateRawStream extends Transform {
   constructor() {
     super();
     this.decompressionStream = new DecompressionStream("deflate-raw");
-    this.writer = this.decompressionStream.writable.getWriter();
+    this.writer =
+      this.decompressionStream.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
     this.reader = this.decompressionStream.readable.getReader();
 
     // Start reading from decompression stream

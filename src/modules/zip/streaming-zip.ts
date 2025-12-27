@@ -168,10 +168,11 @@ export class ZipDeflateFile {
 
   /**
    * Push data - immediately compresses and outputs
+   * Returns a Promise that resolves when the write is complete (for async streaming)
    */
-  push(data: Uint8Array, final = false): void {
+  push(data: Uint8Array, final = false): Promise<void> {
     if (this._finalized) {
-      throw new Error("Cannot push to finalized ZipDeflateFile");
+      return Promise.reject(new Error("Cannot push to finalized ZipDeflateFile"));
     }
 
     // Emit header before first data
@@ -180,14 +181,24 @@ export class ZipDeflateFile {
       this._headerEmitted = true;
     }
 
+    let writePromise: Promise<void> = Promise.resolve();
+
     if (data.length > 0) {
       // Update CRC32 on uncompressed data
       this._crc = crc32Update(this._crc, data);
       this._uncompressedSize += data.length;
 
       if (this._deflate) {
-        // Write to deflate stream - triggers 'data' events
-        this._deflate.write(data);
+        // Write to deflate stream - returns Promise for async streaming
+        writePromise = new Promise<void>((resolve, reject) => {
+          this._deflate!.write(data, (err?: Error | null) => {
+            if (err) {
+              reject(err);
+            } else {
+              resolve();
+            }
+          });
+        });
       } else {
         // STORE mode - pass through
         this._compressedSize += data.length;
@@ -200,13 +211,20 @@ export class ZipDeflateFile {
       this._pendingEnd = true;
       if (this._deflate) {
         // End deflate - wait for 'end' event
-        this._deflate.end();
+        return writePromise.then(
+          () =>
+            new Promise<void>(resolve => {
+              this._deflate!.end(() => resolve());
+            })
+        );
       } else {
         // STORE mode - emit data descriptor directly
         this._emittedDataDescriptor = true;
         this._emitDataDescriptor();
       }
     }
+
+    return writePromise;
   }
 
   /**

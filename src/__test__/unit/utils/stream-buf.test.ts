@@ -64,7 +64,8 @@ describe("StreamBuf", () => {
         resolve(undefined);
       });
       sb.on("error", reject);
-      s.pipe(sb);
+      // Cast to any because StreamBuf is compatible but types differ slightly
+      s.pipe(sb as any);
     }));
 
   it("handle unsupported type of chunk", async () => {

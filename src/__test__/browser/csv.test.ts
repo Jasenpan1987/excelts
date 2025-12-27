@@ -21,8 +21,10 @@ import {
 // Run Shared Tests
 // =============================================================================
 describe("CSV Worksheet - Browser", () => {
+  // Type cast is needed because browser Workbook has different private property types
+  // than Node.js Workbook, but the public API is identical
   const imports: CsvWorksheetModuleImports = {
-    Workbook,
+    Workbook: Workbook as unknown as CsvWorksheetModuleImports["Workbook"],
     parseCsvToWorksheet,
     formatWorksheetToCsv,
     createDefaultValueMapper,

@@ -24,7 +24,8 @@ import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { WorksheetWriter } from "./worksheet-writer";
 import { theme1Xml } from "../xlsx/xml/theme1";
-import { Writable, stringToUint8Array } from "../modules/stream/streams";
+import type { Writable } from "../modules/stream/streams";
+import { stringToUint8Array } from "../modules/stream/streams";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 
 /** Internal medium type for storing images in workbook */
@@ -84,11 +85,21 @@ export interface WorkbookWriterOptions {
   /** Zip compression options */
   zip?: Partial<ZipOptions>;
   /** Specifies a writable stream to write the XLSX workbook to */
-  stream?: Writable<Uint8Array> | WritableStream<Uint8Array>;
+  stream?: Writable | WritableStream<Uint8Array>;
+}
+
+// Interface for output stream - common subset of Writable and StreamBuf
+interface OutputStreamLike {
+  emit(eventName: string | symbol, ...args: any[]): boolean;
+  write(chunk: Uint8Array): boolean | Promise<boolean>;
+  end(): void;
+  once(eventName: string | symbol, listener: (...args: any[]) => void): this;
+  removeListener(eventName: string | symbol, listener: (...args: any[]) => void): this;
+  on?(eventName: string | symbol, listener: (...args: any[]) => void): this;
 }
 
 // Type for output stream - can be our Writable or StreamBuf
-type OutputStream = Writable<Uint8Array> | InstanceType<typeof StreamBuf>;
+type OutputStream = OutputStreamLike;
 
 class WorkbookWriter {
   /** The date the workbook was created */
@@ -181,9 +192,21 @@ class WorkbookWriter {
     });
 
     if (options.stream) {
-      // Wrap browser native WritableStream with our Writable class for Node.js API compatibility
+      // Wrap browser native WritableStream with our StreamBuf that pipes to it
       if (options.stream instanceof WritableStream) {
-        this.stream = new Writable({ stream: options.stream });
+        const browserStream = options.stream;
+        const writer = browserStream.getWriter();
+        this.stream = new StreamBuf();
+        // Pipe data to the browser WritableStream
+        this.stream.on("data", (chunk: Uint8Array) => {
+          writer.write(chunk);
+        });
+        this.stream.once("finish", () => {
+          writer.close();
+        });
+        this.stream.once("error", (err: Error) => {
+          writer.abort(err);
+        });
       } else {
         this.stream = options.stream;
       }
@@ -210,9 +233,14 @@ class WorkbookWriter {
     // The original implementation used archiver which consumed the stream internally
     // Now we need to manually pipe data to fflate
 
+    // Queue for async push operations to maintain order
+    let pushQueue: Promise<void> = Promise.resolve();
+
     // Pipe stream data to zipFile with cleanup
+    // Push returns a Promise now for true async streaming
     const onData = (chunk: Uint8Array) => {
-      zipFile.push(chunk);
+      // Chain pushes to maintain order
+      pushQueue = pushQueue.then(() => zipFile.push(chunk));
     };
 
     stream.on("data", onData);
@@ -220,8 +248,11 @@ class WorkbookWriter {
     // Use once for automatic cleanup and also clean up data listener
     stream.once("finish", () => {
       stream.removeListener("data", onData);
-      zipFile.push(new Uint8Array(0), true); // Signal end
-      stream.emit("zipped");
+      // Wait for all pending pushes before signaling end
+      pushQueue.then(() => {
+        zipFile.push(new Uint8Array(0), true); // Signal end
+        stream.emit("zipped");
+      });
     });
 
     return stream;
