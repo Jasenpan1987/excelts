@@ -24,8 +24,7 @@ import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { WorksheetWriter } from "./worksheet-writer";
 import { theme1Xml } from "../xlsx/xml/theme1";
-import type { Writable } from "../modules/stream/streams";
-import { stringToUint8Array } from "../modules/stream/streams";
+import { Writable, stringToUint8Array } from "../modules/stream/streams";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 
 /** Internal medium type for storing images in workbook */
@@ -85,7 +84,7 @@ export interface WorkbookWriterOptions {
   /** Zip compression options */
   zip?: Partial<ZipOptions>;
   /** Specifies a writable stream to write the XLSX workbook to */
-  stream?: Writable<Uint8Array>;
+  stream?: Writable<Uint8Array> | WritableStream<Uint8Array>;
 }
 
 // Type for output stream - can be our Writable or StreamBuf
@@ -182,7 +181,12 @@ class WorkbookWriter {
     });
 
     if (options.stream) {
-      this.stream = options.stream;
+      // Wrap browser native WritableStream with our Writable class for Node.js API compatibility
+      if (options.stream instanceof WritableStream) {
+        this.stream = new Writable({ stream: options.stream });
+      } else {
+        this.stream = options.stream;
+      }
     } else {
       this.stream = new StreamBuf();
     }
