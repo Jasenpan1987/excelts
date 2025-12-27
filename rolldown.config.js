@@ -20,6 +20,7 @@ const browserAlias = {
   [path.join(srcPath, "modules/csv/csv")]: path.join(srcPath, "modules/csv/csv.browser.ts"),
 
   // Stream module - browser version uses our custom stream implementation
+  // Note: index.ts imports from ./streams, which gets aliased to ./streams.browser.ts
   [path.join(srcPath, "modules/stream/streams")]: path.join(
     srcPath,
     "modules/stream/streams.browser.ts"

@@ -1,14 +1,17 @@
 import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { playwright } from "@vitest/browser-playwright";
+import path from "path";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
   resolve: {
     extensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
     alias: {
-      // Use browser stream implementation for browser tests
-      "./streams.js": "./streams.browser.js"
+      // Stream module - browser version uses Web Streams API
+      // Use relative path matching for Vite
+      "@modules/stream/streams": path.resolve("./src/modules/stream/streams.browser.ts"),
+      "./streams": path.resolve("./src/modules/stream/streams.browser.ts")
     }
   },
   define: {

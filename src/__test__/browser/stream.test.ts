@@ -58,7 +58,7 @@ import {
   promisify,
   createWritable,
   createPassThrough
-} from "../../modules/stream/index.browser";
+} from "../../modules/stream";
 import {
   runStreamTests,
   type StreamModuleImports
