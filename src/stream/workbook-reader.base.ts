@@ -284,6 +284,8 @@ class WorkbookReader extends EventEmitter {
             sheetNo = match![1];
             if (this.sharedStrings && this.workbookRels) {
               yield* this._parseWorksheet(iterateStream(entry), sheetNo);
+              // Skip autodrain - entry already consumed by _parseWorksheet
+              continue;
             } else {
               // Worksheet arrives before sharedStrings - buffer in memory
               const chunks: Uint8Array[] = [];
@@ -291,7 +293,8 @@ class WorkbookReader extends EventEmitter {
                 if (chunk instanceof Uint8Array) {
                   chunks.push(chunk);
                 } else if (typeof chunk === "string") {
-                  chunks.push(new TextEncoder().encode(chunk));
+                  const encoded = new TextEncoder().encode(chunk);
+                  chunks.push(encoded);
                 }
               }
               waitingWorkSheets.push({ sheetNo, data: chunks });
@@ -301,6 +304,8 @@ class WorkbookReader extends EventEmitter {
             match = normalizedPath.match(/xl\/worksheets\/_rels\/sheet(\d+)[.]xml.rels/);
             sheetNo = match![1];
             yield* this._parseHyperlinks(iterateStream(entry), sheetNo);
+            // Skip autodrain - entry already consumed by _parseHyperlinks
+            continue;
           }
           break;
       }

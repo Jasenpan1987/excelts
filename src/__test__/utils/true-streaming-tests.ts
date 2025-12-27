@@ -164,10 +164,6 @@ export function createTrueStreamingTests(getContext: () => TestContext) {
 
         printAnalysis("ZIP Decompression Streaming", logs, metrics.totalBytes, metrics.totalBytes);
 
-        // For decompression, check that data arrived in multiple chunks per file
-        const chunksPerEntry = metrics.chunks.length / fileCount;
-        console.log(`Average chunks per entry: ${chunksPerEntry.toFixed(1)}`);
-
         expect(metrics.chunks.length).toBeGreaterThan(fileCount);
         expect(metrics.totalBytes).toBeGreaterThan(bytesPerFile * fileCount * 0.9);
       }, 60000);
@@ -253,43 +249,16 @@ export function createTrueStreamingTests(getContext: () => TestContext) {
           offset += chunk.length;
         }
 
-        console.log(`Test Excel size: ${(totalLength / 1024).toFixed(1)} KB`);
-
         // Now test read streaming
-        const rowsReceived: { time: number; sheetName: string; rowNumber: number }[] = [];
-        const startTime = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const rowsReceived: { sheetName: string; rowNumber: number }[] = [];
 
         await ctx.createWorkbookReader(excelData, (sheetName, rowNumber, _values) => {
-          const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-          rowsReceived.push({
-            time: Math.round(now - startTime),
-            sheetName,
-            rowNumber
-          });
+          rowsReceived.push({ sheetName, rowNumber });
         });
 
-        console.log(`\n=== Excel Read Streaming Analysis ===`);
-        console.log(`Total rows received: ${rowsReceived.length}`);
-
-        if (rowsReceived.length > 0) {
-          const first = rowsReceived[0];
-          const mid = rowsReceived[Math.floor(rowsReceived.length / 2)];
-          const last = rowsReceived[rowsReceived.length - 1];
-
-          console.log(`First row at: ${first.time}ms`);
-          console.log(`Mid row at: ${mid.time}ms (row ${mid.rowNumber})`);
-          console.log(`Last row at: ${last.time}ms (row ${last.rowNumber})`);
-
-          const timeSpread = last.time - first.time;
-          console.log(`Time spread: ${timeSpread}ms`);
-
-          if (timeSpread > 10) {
-            console.log("\n✅ TRUE STREAMING: Rows arrived progressively over time");
-          } else {
-            console.log("\n⚠️ Rows arrived very quickly (may still be streaming internally)");
-          }
-        }
-
+        // Verify we received all rows - check the last row number
+        const lastRow = rowsReceived[rowsReceived.length - 1];
+        expect(lastRow.rowNumber).toBe(50000);
         expect(rowsReceived.length).toBe(50000);
       }, 120000);
     });

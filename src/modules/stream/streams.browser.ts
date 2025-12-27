@@ -267,6 +267,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _aborted: boolean = false;
   // Whether this stream uses push() mode (true) or Web Stream mode (false)
   private _pushMode: boolean = false;
+  // Whether this stream was created from an external Web Stream (true) or is controllable (false)
+  private _webStreamMode: boolean = false;
   readonly objectMode: boolean;
   readonly readableHighWaterMark: number;
   readonly autoDestroy: boolean;
@@ -296,6 +298,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
     if (options?.stream) {
       this._stream = options.stream;
+      this._webStreamMode = true; // Created from external Web Stream
     } else {
       // Create a controllable stream
       let controller: ReadableStreamDefaultController<T>;
@@ -402,6 +405,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
     if (this._flowing) {
       // In flowing mode, emit data directly without buffering or enqueueing
+      // const chunkStr = chunk instanceof Uint8Array ? new TextDecoder().decode(chunk.slice(0, 50)) : String(chunk).slice(0, 50);
+      // console.log(`[Readable#${this._id}.push FLOWING] emit data size:${(chunk as any).length || (chunk as any).byteLength} start:"${chunkStr}"`);
       this.emit("data", chunk);
       // Check if stream was paused during emit (backpressure from consumer)
       if (!this._flowing) {
@@ -420,11 +425,14 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     } else {
       // In paused mode, buffer for later
       const wasEmpty = this._buffer.length === 0;
+      // const chunkStrBuf = chunk instanceof Uint8Array ? new TextDecoder().decode((chunk as Uint8Array).slice(0, 50)) : String(chunk).slice(0, 50);
+      // console.log(`[Readable#${this._id}.push PAUSED->BUFFER] buffer len:${this._buffer.length}->${this._buffer.length + 1} start:"${chunkStrBuf}"`);
       this._buffer.push(chunk);
-      // Also enqueue to Web Stream for async iteration
-      if (controller) {
-        controller.enqueue(chunk);
-      }
+      // NOTE: Do NOT enqueue to Web Stream controller here!
+      // In push mode, _buffer is the only source of data for data events.
+      // Web Stream is only used for async iteration when not in push mode.
+      // Enqueueing here would cause data duplication when _startReading is also running.
+
       // Emit readable event when buffer goes from empty to having data
       if (wasEmpty) {
         queueMicrotask(() => this.emit("readable"));
@@ -542,8 +550,10 @@ export class Readable<T = Uint8Array> extends EventEmitter {
           this._read!(this.readableHighWaterMark);
         }
       });
-    } else if (!this._pushMode) {
-      // Only start reading from underlying stream if not in push mode
+    } else if (this._webStreamMode && !this._pushMode) {
+      // Only start reading from underlying Web Stream if:
+      // 1. Stream was created from external Web Stream (_webStreamMode)
+      // 2. Not in push mode (no one called push() yet)
       this._startReading();
     }
 
@@ -574,12 +584,18 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   }
 
   /**
-   * Pipe to a writable stream or transform stream
+   * Pipe to a writable stream, transform stream, or duplex stream
    */
-  pipe<W extends Writable<T> | Transform<T, any>>(destination: W): W {
+  pipe<W extends Writable<T> | Transform<T, any> | Duplex<any, T>>(destination: W): W {
     // Get the actual writable target
-    const target: Writable<T> =
-      destination instanceof Transform ? destination._writable : (destination as Writable<T>);
+    let target: Writable<T>;
+    if (destination instanceof Transform) {
+      target = destination._writable;
+    } else if (destination instanceof Duplex) {
+      target = destination._writable as unknown as Writable<T>;
+    } else {
+      target = destination as Writable<T>;
+    }
 
     this._pipeTo.push(target);
 
@@ -763,8 +779,13 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         this._reader = this._stream.getReader();
       }
 
-      while (this._flowing && !this._destroyed) {
+      while (this._flowing && !this._destroyed && !this._pushMode) {
         const { done, value } = await this._reader.read();
+
+        // Check _pushMode again after async read - if push() was called, stop reading
+        if (this._pushMode) {
+          break;
+        }
 
         if (done) {
           this._ended = true;
@@ -773,9 +794,13 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         }
 
         if (value !== undefined) {
-          this._buffer.push(value);
-          // Emit data event - pipe destinations are handled via on("data") callbacks
-          this.emit("data", value);
+          // In flowing mode, emit data directly without buffering
+          // Only buffer if not flowing (paused mode)
+          if (this._flowing) {
+            this.emit("data", value);
+          } else {
+            this._buffer.push(value);
+          }
         }
       }
     } catch (err) {
@@ -800,17 +825,21 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return;
     }
 
-    // For push-mode streams, use event-based iteration
-    if (this._pushMode) {
+    // For controllable streams (not created from external Web Stream),
+    // use event-based iteration since data comes from push() calls
+    if (!this._webStreamMode) {
       // Create a promise-based queue for incoming data
       const dataQueue: T[] = [];
       let resolveNext: ((value: T | null) => void) | null = null;
+      let rejectNext: ((error: Error) => void) | null = null;
       let done = false;
+      let streamError: Error | null = null;
 
       const dataHandler = (chunk: T): void => {
         if (resolveNext) {
           resolveNext(chunk);
           resolveNext = null;
+          rejectNext = null;
         } else {
           dataQueue.push(chunk);
         }
@@ -821,31 +850,66 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         if (resolveNext) {
           resolveNext(null);
           resolveNext = null;
+          rejectNext = null;
+        }
+      };
+
+      const errorHandler = (err: Error): void => {
+        done = true;
+        streamError = err;
+        if (rejectNext) {
+          rejectNext(err);
+          resolveNext = null;
+          rejectNext = null;
+        }
+      };
+
+      const closeHandler = (): void => {
+        // If stream closed without end event (e.g., after destroy()),
+        // treat it as done
+        done = true;
+        if (resolveNext) {
+          resolveNext(null);
+          resolveNext = null;
+          rejectNext = null;
         }
       };
 
       this.on("data", dataHandler);
       this.on("end", endHandler);
+      this.on("error", errorHandler);
+      this.on("close", closeHandler);
 
       try {
         // Enter flowing mode
         this.resume();
 
         while (!done || dataQueue.length > 0) {
+          // Check for error before processing
+          if (streamError) {
+            throw streamError;
+          }
           if (dataQueue.length > 0) {
             yield dataQueue.shift()!;
           } else if (!done) {
-            const chunk = await new Promise<T | null>(resolve => {
+            const chunk = await new Promise<T | null>((resolve, reject) => {
               resolveNext = resolve;
+              rejectNext = reject;
             });
             if (chunk !== null) {
               yield chunk;
             }
           }
         }
+        // Check for error after loop
+        if (streamError) {
+          throw streamError;
+        }
       } finally {
         this.off("data", dataHandler);
         this.off("end", endHandler);
+        this.off("error", errorHandler);
+        this.off("close", closeHandler);
       }
       return;
     }
@@ -1970,12 +2034,30 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   }
 
   /**
-   * Pipe to another stream
+   * Pipe to another stream (writable, transform, or duplex)
    */
-  pipe<W extends Writable<TOutput>>(destination: W): W {
+  pipe<W extends Writable<TOutput> | Transform<TOutput, any> | Duplex<any, TOutput>>(
+    destination: W
+  ): W {
     // Mark as having consumer to prevent auto-consume conflict
     this._hasDataConsumer = true;
-    return this._readable.pipe(destination);
+    return this._readable.pipe(destination as any) as W;
+  }
+
+  /**
+   * Resume reading from the readable side
+   */
+  resume(): this {
+    this._readable.resume();
+    return this;
+  }
+
+  /**
+   * Pause reading from the readable side
+   */
+  pause(): this {
+    this._readable.pause();
+    return this;
   }
 
   /**
@@ -2109,8 +2191,10 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
  * A duplex stream that combines readable and writable
  */
 export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitter {
-  protected _readable: Readable<TRead>;
-  protected _writable: Writable<TWrite>;
+  /** @internal - for pipe() support */
+  readonly _readable: Readable<TRead>;
+  /** @internal - for pipe() support */
+  readonly _writable: Writable<TWrite>;
   readonly allowHalfOpen: boolean;
   readonly readableObjectMode: boolean;
   readonly writableObjectMode: boolean;
