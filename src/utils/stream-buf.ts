@@ -463,8 +463,14 @@ class StreamBuf extends EventEmitter {
 
 /**
  * Concatenate multiple Uint8Arrays into one
+ * Returns Buffer in Node.js for better toString() compatibility
  */
 function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
+  // In Node.js, use Buffer.concat for better compatibility (Buffer.toString() works)
+  if (typeof Buffer !== "undefined" && typeof Buffer.concat === "function") {
+    return Buffer.concat(arrays);
+  }
+
   if (arrays.length === 0) {
     return new Uint8Array(0);
   }
