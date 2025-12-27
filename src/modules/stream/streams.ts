@@ -7,7 +7,7 @@
 
 import {
   Readable,
-  Writable,
+  Writable as NodeWritable,
   Transform,
   Duplex,
   PassThrough,
@@ -28,10 +28,68 @@ import type {
 } from "./types";
 
 // =============================================================================
+// Unified Writable class (compatible with browser API)
+// =============================================================================
+
+/**
+ * Extended Writable options that match browser API
+ * Supports wrapping an existing Node.js stream
+ */
+export interface WritableOptions<T = Uint8Array> extends WritableStreamOptions {
+  /** Existing Node.js Writable stream to wrap (for API compatibility with browser) */
+  stream?: NodeWritable;
+  autoDestroy?: boolean;
+  emitClose?: boolean;
+  defaultEncoding?: BufferEncoding;
+  write?: (
+    this: Writable<T>,
+    chunk: T,
+    encoding: BufferEncoding,
+    callback: (error?: Error | null) => void
+  ) => void;
+  final?: (this: Writable<T>, callback: (error?: Error | null) => void) => void;
+}
+
+/**
+ * Unified Writable class - wraps Node.js Writable with browser-compatible API
+ *
+ * Supports the same `{ stream }` option as browser version for wrapping existing streams.
+ */
+export class Writable<T = Uint8Array> extends NodeWritable {
+  constructor(options?: WritableOptions<T>) {
+    // If wrapping an existing stream, proxy to it
+    if (options?.stream) {
+      // Create a pass-through wrapper that proxies to the underlying stream
+      super({
+        highWaterMark: options?.highWaterMark,
+        objectMode: options?.objectMode,
+        write(chunk, encoding, callback) {
+          options.stream!.write(chunk, encoding, callback);
+        },
+        final(callback) {
+          options.stream!.end(callback);
+        }
+      });
+
+      // Proxy events from underlying stream
+      options.stream.on("error", err => this.emit("error", err));
+      options.stream.on("close", () => this.emit("close"));
+    } else {
+      super({
+        highWaterMark: options?.highWaterMark,
+        objectMode: options?.objectMode,
+        write: options?.write as any,
+        final: options?.final as any
+      });
+    }
+  }
+}
+
+// =============================================================================
 // Re-export native classes with our interfaces
 // =============================================================================
 
-export { Readable, Writable, Transform, Duplex, PassThrough, EventEmitter };
+export { Readable, Transform, Duplex, PassThrough, EventEmitter };
 
 // Re-export shared utilities
 export { textDecoder, concatUint8Arrays, stringToUint8Array } from "./shared";
@@ -132,9 +190,8 @@ export function createWritable<T = Uint8Array>(
   return new Writable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
-    write: options?.write,
-    final: options?.final,
-    destroy: options?.destroy
+    write: options?.write as any,
+    final: options?.final as any
   });
 }
 
@@ -233,10 +290,10 @@ export class Collector<T = Uint8Array> extends Writable {
     super({
       highWaterMark: options?.highWaterMark,
       objectMode: options?.objectMode ?? true,
-      write: (chunk: T, _encoding: BufferEncoding, callback: (error?: Error | null) => void) => {
+      write: ((chunk: T, _encoding: BufferEncoding, callback: (error?: Error | null) => void) => {
         this.chunks.push(chunk);
         callback();
-      }
+      }) as any
     });
   }
 

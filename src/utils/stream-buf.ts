@@ -187,6 +187,10 @@ class StreamBuf extends EventEmitter {
   private encoding: string | null;
   private pipes: any[];
   private _ended: boolean;
+  // Native WritableStream support
+  private _writableStream: WritableStream<Uint8Array> | null = null;
+  private _writableStreamWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private _asyncWriteQueue: Promise<void> = Promise.resolve();
 
   constructor(options?: StreamBufOptions) {
     super();
@@ -309,9 +313,19 @@ class StreamBuf extends EventEmitter {
         queueMicrotask(() => callback!());
       }
     } else {
+      const chunkBuffer = chunk.toBuffer();
+
       if (!this.paused) {
-        this.emit("data", chunk.toBuffer());
+        this.emit("data", chunkBuffer);
       }
+
+      // Also write to native WritableStream if connected
+      if (this._writableStreamWriter) {
+        this._asyncWriteQueue = this._asyncWriteQueue.then(() =>
+          this._writableStreamWriter!.write(chunkBuffer)
+        );
+      }
+
       this._writeToBuffers(chunk);
       this.emit("readable");
     }
@@ -353,14 +367,28 @@ class StreamBuf extends EventEmitter {
     const writeComplete = (error?: Error) => {
       if (error) {
         callback?.(error);
+        return;
+      }
+
+      this._ended = true;
+      this._flush();
+      this.pipes.forEach((pipe: any) => {
+        if (typeof pipe.end === "function") {
+          pipe.end();
+        }
+      });
+
+      // If we have a native WritableStream, wait for all async writes to complete
+      if (this._writableStreamWriter) {
+        this._asyncWriteQueue
+          .then(() => this._writableStreamWriter!.close())
+          .then(() => {
+            this.emit("finish");
+          })
+          .catch(err => {
+            this.emit("error", err);
+          });
       } else {
-        this._ended = true;
-        this._flush();
-        this.pipes.forEach((pipe: any) => {
-          if (typeof pipe.end === "function") {
-            pipe.end();
-          }
-        });
         this.emit("finish");
       }
     };
@@ -448,6 +476,15 @@ class StreamBuf extends EventEmitter {
       this.end();
     }
     return destination;
+  }
+
+  /**
+   * Pipe to a native WritableStream (browser Streams API).
+   * This properly handles async writes and waits for completion before finish.
+   */
+  pipeTo(writableStream: WritableStream<Uint8Array>): void {
+    this._writableStream = writableStream;
+    this._writableStreamWriter = writableStream.getWriter();
   }
 
   /**

@@ -30,13 +30,15 @@ function browserRedirect(): Plugin {
     },
     "/modules/csv/": {
       "../stream/streams": `${streamDir}/streams.browser.ts`,
-      "./streams": `${streamDir}/streams.browser.ts`
+      "./streams": `${streamDir}/streams.browser.ts`,
+      "../../doc/workbook": `${docDir}/workbook.browser.ts`
     },
     "/utils/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
       "./zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "./encryptor": `${utilsDir}/encryptor.browser.ts`,
-      "./utils": `${utilsDir}/utils.browser.ts`
+      "./utils": `${utilsDir}/utils.browser.ts`,
+      "../doc/workbook": `${docDir}/workbook.browser.ts`
     },
     // xlsx imports
     "/xlsx/": {

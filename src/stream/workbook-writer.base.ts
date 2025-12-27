@@ -2,12 +2,16 @@
  * WorkbookWriter - Cross-Platform Streaming Excel Writer
  *
  * This is the base implementation that works in both Node.js and Browser.
- * Uses the cross-platform stream module for maximum compatibility.
  *
  * Features:
  * - True streaming: data is written chunk by chunk
  * - Low memory footprint: only keeps minimal state
  * - Cross-platform: works in Node.js and Browser
+ *
+ * Stream handling:
+ * - Node.js stream (EventEmitter): uses write(), end(), once("finish")
+ * - Browser WritableStream: uses getWriter(), write(), close() with Promises
+ * - No stream: uses internal StreamBuf buffer
  */
 
 import { Zip, ZipDeflate } from "../modules/zip/streaming-zip";
@@ -24,8 +28,7 @@ import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { WorksheetWriter } from "./worksheet-writer";
 import { theme1Xml } from "../xlsx/xml/theme1";
-import type { Writable } from "../modules/stream/streams";
-import { stringToUint8Array } from "../modules/stream/streams";
+import { Writable, stringToUint8Array } from "../modules/stream/streams";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 
 /** Internal medium type for storing images in workbook */
@@ -86,20 +89,23 @@ export interface WorkbookWriterOptions {
   zip?: Partial<ZipOptions>;
   /** Specifies a writable stream to write the XLSX workbook to */
   stream?: Writable | WritableStream<Uint8Array>;
+  /**
+   * Enable true streaming mode - emit compressed data immediately as rows are written.
+   * When true, data flows through in real-time without buffering.
+   * When false (default), data is batched into 64KB chunks for better performance.
+   * @default false
+   */
+  trueStreaming?: boolean;
 }
 
-// Interface for output stream - common subset of Writable and StreamBuf
+// Interface for output stream - common subset of Node.js stream and browser Writable wrapper
 interface OutputStreamLike {
   emit(eventName: string | symbol, ...args: any[]): boolean;
-  write(chunk: Uint8Array): boolean | Promise<boolean>;
+  write(chunk: any): boolean | Promise<boolean>;
   end(): void;
   once(eventName: string | symbol, listener: (...args: any[]) => void): this;
   removeListener(eventName: string | symbol, listener: (...args: any[]) => void): this;
-  on?(eventName: string | symbol, listener: (...args: any[]) => void): this;
 }
-
-// Type for output stream - can be our Writable or StreamBuf
-type OutputStream = OutputStreamLike;
 
 class WorkbookWriter {
   /** The date the workbook was created */
@@ -135,9 +141,11 @@ class WorkbookWriter {
   /** Zip instance - internal use */
   zip: Zip;
   /** Output stream - internal use */
-  stream: OutputStream;
+  stream: OutputStreamLike;
   /** Internal promise for async operations */
   promise: Promise<void[]>;
+  /** True streaming mode - emit data immediately without buffering */
+  private _trueStreaming: boolean;
 
   constructor(options: WorkbookWriterOptions = {}) {
     this.created = options.created || new Date();
@@ -178,6 +186,7 @@ class WorkbookWriter {
 
     this.media = [];
     this.commentRefs = [];
+    this._trueStreaming = options.trueStreaming ?? false;
 
     // Create fflate Zip instance
     this.zip = new Zip((err, data, final) => {
@@ -191,24 +200,19 @@ class WorkbookWriter {
       }
     });
 
+    // Setup output stream - use unified Writable interface
+    // Both Node.js and Browser Writable now support { stream } option
     if (options.stream) {
-      // Wrap browser native WritableStream with our StreamBuf that pipes to it
-      if (options.stream instanceof WritableStream) {
-        const browserStream = options.stream;
-        const writer = browserStream.getWriter();
-        this.stream = new StreamBuf();
-        // Pipe data to the browser WritableStream
-        this.stream.on("data", (chunk: Uint8Array) => {
-          writer.write(chunk);
-        });
-        this.stream.once("finish", () => {
-          writer.close();
-        });
-        this.stream.once("error", (err: Error) => {
-          writer.abort(err);
-        });
+      // Check if it's a native WritableStream (browser) that needs wrapping
+      if (typeof WritableStream !== "undefined" && options.stream instanceof WritableStream) {
+        // Wrap native WritableStream with our Writable class for EventEmitter API
+        // Note: In browser, Writable accepts WritableStream; in Node.js this branch won't execute
+        this.stream = new Writable({
+          stream: options.stream as any
+        }) as unknown as OutputStreamLike;
       } else {
-        this.stream = options.stream;
+        // Already has EventEmitter API (Node.js stream or our Writable wrapper)
+        this.stream = options.stream as unknown as OutputStreamLike;
       }
     } else {
       this.stream = new StreamBuf();
@@ -223,7 +227,12 @@ class WorkbookWriter {
   }
 
   _openStream(path: string): InstanceType<typeof StreamBuf> {
-    const stream = new StreamBuf({ bufSize: 65536, batch: true });
+    // In true streaming mode: no buffering, emit data immediately
+    // In batch mode (default): buffer 64KB chunks for better performance
+    const stream = new StreamBuf({
+      bufSize: this._trueStreaming ? 4096 : 65536,
+      batch: !this._trueStreaming
+    });
 
     // Create a ZipDeflate for this file with compression
     const zipFile = new ZipDeflate(path, { level: this.compressionLevel });
@@ -233,14 +242,11 @@ class WorkbookWriter {
     // The original implementation used archiver which consumed the stream internally
     // Now we need to manually pipe data to fflate
 
-    // Queue for async push operations to maintain order
-    let pushQueue: Promise<void> = Promise.resolve();
-
-    // Pipe stream data to zipFile with cleanup
-    // Push returns a Promise now for true async streaming
+    // Pipe stream data to zipFile
+    // Note: zipFile.push() handles async internally, we just call it synchronously
+    // to ensure data flows through immediately without Promise queue delays
     const onData = (chunk: Uint8Array) => {
-      // Chain pushes to maintain order
-      pushQueue = pushQueue.then(() => zipFile.push(chunk));
+      zipFile.push(chunk);
     };
 
     stream.on("data", onData);
@@ -248,11 +254,9 @@ class WorkbookWriter {
     // Use once for automatic cleanup and also clean up data listener
     stream.once("finish", () => {
       stream.removeListener("data", onData);
-      // Wait for all pending pushes before signaling end
-      pushQueue.then(() => {
-        zipFile.push(new Uint8Array(0), true); // Signal end
-        stream.emit("zipped");
-      });
+      // Signal end of file
+      zipFile.push(new Uint8Array(0), true);
+      stream.emit("zipped");
     });
 
     return stream;
@@ -312,7 +316,7 @@ class WorkbookWriter {
       this.addWorkbookRels()
     ]);
     await this.addWorkbook();
-    return this._finalize();
+    await this._finalize();
   }
 
   get nextId(): number {
@@ -558,7 +562,7 @@ class WorkbookWriter {
     });
   }
 
-  _finalize(): Promise<any> {
+  _finalize(): Promise<WorkbookWriter> {
     return new Promise((resolve, reject) => {
       const onError = (err: Error) => {
         this.stream.removeListener("finish", onFinish);
@@ -573,8 +577,7 @@ class WorkbookWriter {
       this.stream.once("error", onError);
       this.stream.once("finish", onFinish);
 
-      // fflate Zip doesn't have 'error' event or 'finalize' method
-      // Just end the zip by calling end()
+      // Tell zip to finish - triggers final callback with final=true which calls stream.end()
       this.zip.end();
     });
   }

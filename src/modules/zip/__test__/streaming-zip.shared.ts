@@ -253,14 +253,14 @@ export function runStreamingZipTests(imports: StreamingZipModuleImports): void {
       const file = new ZipDeflate("large.bin", { level: 1 });
       zip.add(file);
 
-      // Create 100KB of data
-      const largeData = new Uint8Array(100 * 1024);
+      // Create 10MB of data
+      const largeData = new Uint8Array(10 * 1024 * 1024);
       for (let i = 0; i < largeData.length; i++) {
         largeData[i] = i % 256;
       }
 
       // Push in chunks (simulating streaming)
-      const chunkSize = 16 * 1024;
+      const chunkSize = 512 * 1024; // 512KB chunks
       for (let i = 0; i < largeData.length; i += chunkSize) {
         const end = Math.min(i + chunkSize, largeData.length);
         const isLast = end >= largeData.length;
@@ -270,7 +270,7 @@ export function runStreamingZipTests(imports: StreamingZipModuleImports): void {
       // Wait for completion
       await new Promise<void>(resolve => {
         zip.end();
-        setTimeout(resolve, 300);
+        setTimeout(resolve, 500);
       });
 
       // Concatenate chunks
@@ -286,7 +286,7 @@ export function runStreamingZipTests(imports: StreamingZipModuleImports): void {
       const parser = new ZipParser(zipData);
       const entries = parser.getEntries();
       expect(entries.length).toBe(1);
-      expect(entries[0].uncompressedSize).toBe(100 * 1024);
+      expect(entries[0].uncompressedSize).toBe(10 * 1024 * 1024);
 
       // Extract and verify
       const extracted = await parser.extractAll();

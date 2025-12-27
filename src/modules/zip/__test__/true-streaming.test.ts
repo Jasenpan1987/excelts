@@ -25,7 +25,7 @@ describe("True Streaming Verification - Node.js", () => {
       });
 
       // Write 3 chunks with delays to ensure we're testing streaming behavior
-      const testData = Buffer.alloc(100000, "A"); // 100KB of 'A's
+      const testData = Buffer.alloc(3 * 1024 * 1024, "A"); // 3MB of 'A's
 
       // Write chunk 1
       chunkIndex = 1;
@@ -108,7 +108,7 @@ describe("True Streaming Verification - Node.js", () => {
       };
 
       // Push 3 chunks with proper async waiting
-      const chunk = new TextEncoder().encode("X".repeat(50000));
+      const chunk = new TextEncoder().encode("X".repeat(2 * 1024 * 1024)); // 2MB chunks
 
       file.push(chunk);
       // Wait for async compression to complete
@@ -150,15 +150,15 @@ describe("True Streaming Verification - Node.js", () => {
       const file = new ZipDeflate("large.txt", { level: 1 });
       zip.add(file);
 
-      const chunk = new TextEncoder().encode("Y".repeat(100000));
+      const chunk = new TextEncoder().encode("Y".repeat(3 * 1024 * 1024)); // 3MB chunks
       file.push(chunk);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       file.push(chunk);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       file.push(chunk, true);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       phase = "end";
       zip.end();
@@ -170,7 +170,7 @@ describe("True Streaming Verification - Node.js", () => {
       // Total size should be reasonable (compressed)
       const totalSize = results.reduce((sum, r) => sum + r.size, 0);
       expect(totalSize).toBeGreaterThan(0);
-      expect(totalSize).toBeLessThan(300000 * 1.1); // Should be compressed
+      expect(totalSize).toBeLessThan(9 * 1024 * 1024 * 1.1); // Should be compressed
     });
   });
 });

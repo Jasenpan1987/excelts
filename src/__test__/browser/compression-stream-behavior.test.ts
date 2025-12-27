@@ -37,26 +37,30 @@ describe("CompressionStream Behavior Analysis", () => {
       }
     })();
 
-    // Write 3 chunks of 50KB each (highly compressible data)
-    const chunk = new Uint8Array(50000).fill(65); // 50KB of 'A's
+    // Write 3 chunks of 3MB each (use random data - less compressible)
+    const chunk = new Uint8Array(3 * 1024 * 1024);
+    for (let i = 0; i < chunk.length; i += 65536) {
+      const size = Math.min(65536, chunk.length - i);
+      crypto.getRandomValues(chunk.subarray(i, i + size));
+    }
 
     log("write chunk 1 start");
     await writer.write(chunk);
     log("write chunk 1 done");
-    await new Promise(r => setTimeout(r, 50));
-    log("after 50ms wait 1");
+    await new Promise(r => setTimeout(r, 100));
+    log("after 100ms wait 1");
 
     log("write chunk 2 start");
     await writer.write(chunk);
     log("write chunk 2 done");
-    await new Promise(r => setTimeout(r, 50));
-    log("after 50ms wait 2");
+    await new Promise(r => setTimeout(r, 100));
+    log("after 100ms wait 2");
 
     log("write chunk 3 start");
     await writer.write(chunk);
     log("write chunk 3 done");
-    await new Promise(r => setTimeout(r, 50));
-    log("after 50ms wait 3");
+    await new Promise(r => setTimeout(r, 100));
+    log("after 100ms wait 3");
 
     const chunksBeforeClose = chunksReceived;
     log("close start");
@@ -107,22 +111,21 @@ describe("CompressionStream Behavior Analysis", () => {
       }
     })();
 
-    // Write larger chunks - 500KB each (less compressible - pseudo-random data)
-    // Note: crypto.getRandomValues has a 65536 byte limit, so we generate in chunks
-    const chunk = new Uint8Array(500000);
+    // Write larger chunks - 3MB each (random data - minimal compression)
+    const chunk = new Uint8Array(3 * 1024 * 1024);
     for (let i = 0; i < chunk.length; i += 65536) {
       const size = Math.min(65536, chunk.length - i);
       crypto.getRandomValues(chunk.subarray(i, i + size));
     }
 
     await writer.write(chunk);
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 200));
 
     await writer.write(chunk);
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 200));
 
     await writer.write(chunk);
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 200));
 
     chunksBeforeClose = totalChunks;
 

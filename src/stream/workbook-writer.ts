@@ -76,6 +76,13 @@ export interface WorkbookWriterOptions {
   stream?: Stream;
   /** If stream not specified, this field specifies the path to a file to write the XLSX workbook to */
   filename?: string;
+  /**
+   * Enable true streaming mode - emit compressed data immediately as rows are written.
+   * When true, data flows through in real-time without buffering.
+   * When false (default), data is batched into 64KB chunks for better performance.
+   * @default false
+   */
+  trueStreaming?: boolean;
 }
 
 // Interface for output stream - common subset of Stream, WriteStream and StreamBuf
@@ -124,6 +131,8 @@ class WorkbookWriter {
   stream: OutputStreamLike;
   /** Internal promise for async operations */
   promise: Promise<void[]>;
+  /** True streaming mode - emit data immediately without buffering */
+  private _trueStreaming: boolean;
 
   constructor(options: WorkbookWriterOptions = {}) {
     this.created = options.created || new Date();
@@ -164,6 +173,7 @@ class WorkbookWriter {
 
     this.media = [];
     this.commentRefs = [];
+    this._trueStreaming = options.trueStreaming ?? false;
 
     // Create fflate Zip instance
     this.zip = new Zip((err, data, final) => {
@@ -195,7 +205,12 @@ class WorkbookWriter {
   }
 
   _openStream(path: string): InstanceType<typeof StreamBuf> {
-    const stream = new StreamBuf({ bufSize: 65536, batch: true });
+    // In true streaming mode: no buffering, emit data immediately
+    // In batch mode (default): buffer 64KB chunks for better performance
+    const stream = new StreamBuf({
+      bufSize: this._trueStreaming ? 4096 : 65536,
+      batch: !this._trueStreaming
+    });
 
     // Create a ZipDeflate for this file with compression
     const zipFile = new ZipDeflate(path, { level: this.compressionLevel });

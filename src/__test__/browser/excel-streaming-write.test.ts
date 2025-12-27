@@ -207,6 +207,104 @@ describe("Real Excel Streaming Write - Browser", () => {
     // The async test below demonstrates TRUE streaming IS possible
   });
 
+  it("should verify if row data streams progressively", async () => {
+    /**
+     * This test checks if the ROW DATA itself is being streamed,
+     * not just the Excel header files.
+     *
+     * We write ~10MB of row data to clearly see streaming behavior.
+     */
+    const chunks: { time: number; size: number; totalBytes: number }[] = [];
+    const startTime = performance.now();
+    let totalBytes = 0;
+
+    const writable = new WritableStream<Uint8Array>({
+      write(chunk) {
+        totalBytes += chunk.length;
+        chunks.push({
+          time: Math.round(performance.now() - startTime),
+          size: chunk.length,
+          totalBytes
+        });
+      }
+    });
+
+    const workbook = new WorkbookWriter({
+      stream: writable
+    });
+
+    const worksheet = workbook.addWorksheet("Sheet1");
+
+    // Track bytes at different stages
+    const bytesLog: { stage: string; chunks: number; bytes: number }[] = [];
+
+    // Write 50000 rows with ~500 bytes each = ~25MB uncompressed
+    const totalRows = 50000;
+    for (let i = 0; i < totalRows; i++) {
+      // Make each row ~500 bytes of data
+      worksheet
+        .addRow([
+          `Row ${i}`,
+          i,
+          `Data ${i} - ${"X".repeat(100)}`,
+          `More ${i} - ${"Y".repeat(100)}`,
+          `Extra ${i} - ${"Z".repeat(100)}`
+        ])
+        .commit();
+
+      // Yield to event loop every 5000 rows
+      if (i > 0 && i % 5000 === 0) {
+        await new Promise(r => setTimeout(r, 0));
+        bytesLog.push({ stage: `Row ${i}`, chunks: chunks.length, bytes: totalBytes });
+      }
+    }
+
+    bytesLog.push({
+      stage: "Before worksheet.commit()",
+      chunks: chunks.length,
+      bytes: totalBytes
+    });
+    const bytesBeforeCommit = totalBytes;
+
+    await worksheet.commit();
+    bytesLog.push({
+      stage: "After worksheet.commit()",
+      chunks: chunks.length,
+      bytes: totalBytes
+    });
+
+    await workbook.commit();
+    bytesLog.push({ stage: "After workbook.commit()", chunks: chunks.length, bytes: totalBytes });
+
+    console.log("\n=== 25MB Row Data Streaming Analysis ===");
+    bytesLog.forEach(log => {
+      console.log(`${log.stage}: ${log.chunks} chunks, ${(log.bytes / 1024 / 1024).toFixed(2)} MB`);
+    });
+
+    // Check if bytes grew significantly during row writes
+    const rowLogs = bytesLog.filter(l => l.stage.startsWith("Row "));
+    const firstRowLog = rowLogs[0];
+    const lastRowLog = rowLogs[rowLogs.length - 1];
+    const growthDuringWrites = lastRowLog ? lastRowLog.bytes - firstRowLog.bytes : 0;
+
+    console.log(`\nGrowth during row writes: ${(growthDuringWrites / 1024 / 1024).toFixed(2)} MB`);
+    console.log(`Data before commit: ${(bytesBeforeCommit / 1024 / 1024).toFixed(2)} MB`);
+
+    // 100KB growth = TRUE STREAMING (row data is streaming)
+    if (growthDuringWrites > 100000) {
+      console.log("\n✅ TRUE STREAMING: Row data streamed during writes!");
+    } else if (bytesBeforeCommit > 10000) {
+      console.log("\n⚠️ PARTIAL: Some data before commit, but minimal growth");
+    } else {
+      console.log("\n❌ NOT TRUE STREAMING: All data buffered until commit");
+    }
+
+    // Verify TRUE STREAMING: significant data growth during writes
+    expect(growthDuringWrites).toBeGreaterThan(100000);
+
+    expect(chunks.length).toBeGreaterThan(0);
+  }, 60000);
+
   it("should demonstrate TRUE streaming with async writes", async () => {
     /**
      * This test demonstrates that TRUE streaming IS possible in browser

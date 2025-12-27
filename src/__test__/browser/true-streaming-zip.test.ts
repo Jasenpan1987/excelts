@@ -67,17 +67,17 @@ describe("True Streaming Verification - Browser", () => {
         deflate.on("finish", resolve);
       });
 
-      // Write multiple chunks
-      const chunk = new Uint8Array(50000).fill(65); // 50KB of 'A's
+      // Write multiple chunks - 3MB each for true streaming test
+      const chunk = new Uint8Array(3 * 1024 * 1024).fill(65); // 3MB of 'A's
 
       deflate.write(chunk);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       deflate.write(chunk);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       deflate.write(chunk);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
 
       // End the stream
       phase = "end";
@@ -181,21 +181,21 @@ describe("True Streaming Verification - Browser", () => {
         allData.push(data);
       };
 
-      // Push multiple chunks
+      // Push multiple chunks - 3MB each
       const encoder = new TextEncoder();
-      const chunk = encoder.encode("Browser Test Data ".repeat(3000));
+      const chunk = encoder.encode("Browser Test Data ".repeat(150000)); // ~2.5MB
 
       file.push(chunk);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await new Promise(resolve => setTimeout(resolve, 50));
 
       file.push(chunk);
-      await new Promise(resolve => setTimeout(resolve, 20));
+      await new Promise(resolve => setTimeout(resolve, 50));
 
       phase = "final";
       file.push(chunk, true);
 
       // Wait for all async operations
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve => setTimeout(resolve, 200));
 
       // Should have received data
       expect(allData.length).toBeGreaterThan(0);
