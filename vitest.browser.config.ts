@@ -26,6 +26,7 @@ function browserRedirect(): Plugin {
       "./streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/csv/": {
+      "../stream/streams": `${streamDir}/streams.browser.ts`,
       "./streams": `${streamDir}/streams.browser.ts`
     },
     // stream-buf.ts imports from ../modules/stream/streams.js
