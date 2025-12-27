@@ -34,7 +34,7 @@ import type {
 export { Readable, Writable, Transform, Duplex, PassThrough, EventEmitter };
 
 // Re-export shared utilities
-export { textDecoder, concatUint8Arrays } from "./shared";
+export { textDecoder, concatUint8Arrays, stringToUint8Array } from "./shared";
 
 // Import for internal use
 import { textDecoder } from "./shared";

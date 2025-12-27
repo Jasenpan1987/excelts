@@ -61,7 +61,27 @@ export type {
 export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv";
 
 // =============================================================================
-// NOTE: The following are NOT exported in browser build (Node.js only):
-// - WorkbookWriter, WorkbookReader (streaming classes for file I/O)
-// - WorksheetWriter, WorksheetReader (streaming classes)
+// Streaming Writer (Browser-compatible)
+// Uses cross-platform base implementation without Node.js fs
+// =============================================================================
+
+import { WorkbookWriter } from "./stream/workbook-writer.base";
+import { WorkbookReader } from "./stream/workbook-reader.base";
+import { WorksheetWriter } from "./stream/worksheet-writer";
+import { WorksheetReader } from "./stream/worksheet-reader.base";
+
+export { WorkbookWriter, WorkbookReader, WorksheetWriter, WorksheetReader };
+
+// ExcelJS-compatible namespace for streaming
+export const stream = {
+  xlsx: {
+    WorkbookWriter,
+    WorkbookReader
+  }
+};
+
+// =============================================================================
+// NOTE: Node.js-only features not available in browser:
+// - Reading from file path (use Uint8Array/ArrayBuffer instead)
+// - Writing to file path (use stream or toBuffer() instead)
 // =============================================================================

@@ -8,6 +8,7 @@ const csvDir = path.resolve("./src/modules/csv");
 const utilsDir = path.resolve("./src/utils");
 const xlsxDir = path.resolve("./src/xlsx");
 const docDir = path.resolve("./src/doc");
+const streamWriterDir = path.resolve("./src/stream");
 
 /**
  * Vite plugin to redirect module imports to browser-specific versions.
@@ -47,9 +48,24 @@ function browserRedirect(): Plugin {
       "../xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`
     },
+    // stream writer/reader imports (src/stream/)
+    "/stream/": {
+      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
+      "./workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
+      "./workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`,
+      "./worksheet-reader": `${streamWriterDir}/worksheet-reader.base.ts`,
+      "./hyperlink-reader": `${streamWriterDir}/hyperlink-reader.base.ts`,
+      "./worksheet-reader.base": `${streamWriterDir}/worksheet-reader.base.ts`,
+      "./workbook-reader.base": `${streamWriterDir}/workbook-reader.base.ts`,
+      "./hyperlink-reader.base": `${streamWriterDir}/hyperlink-reader.base.ts`,
+      "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
+      "../utils/utils": `${utilsDir}/utils.browser.ts`
+    },
     // browser test imports (from src/__test__/browser/)
     "/__test__/browser/": {
-      "../../doc/workbook": `${docDir}/workbook.browser.ts`
+      "../../doc/workbook": `${docDir}/workbook.browser.ts`,
+      "../../stream/workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
+      "../../stream/workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`
     }
   };
 

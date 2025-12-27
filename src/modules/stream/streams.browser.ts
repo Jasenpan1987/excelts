@@ -21,7 +21,14 @@ import type {
   DataChunk
 } from "./types";
 
-import { textEncoder, textDecoder, concatUint8Arrays as sharedConcatUint8Arrays } from "./shared";
+import {
+  textEncoder,
+  textDecoder,
+  concatUint8Arrays as sharedConcatUint8Arrays,
+  stringToUint8Array
+} from "./shared";
+
+export { stringToUint8Array };
 
 // =============================================================================
 // EventEmitter Implementation for Browser

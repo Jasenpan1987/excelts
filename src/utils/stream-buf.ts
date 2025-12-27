@@ -17,12 +17,15 @@ import { StringBuf } from "./string-buf.js";
 // Data Chunks - encapsulating incoming data
 // =============================================================================
 
+// Encoding type - simplified from Node.js BufferEncoding (TextEncoder only supports UTF-8)
+type TextEncoding = "utf-8" | "utf8" | BufferEncoding;
+
 class StringChunk {
   private _data: string;
-  private _encoding: BufferEncoding;
+  private _encoding: TextEncoding;
   private _buffer?: Uint8Array;
 
-  constructor(data: string, encoding: BufferEncoding) {
+  constructor(data: string, encoding: TextEncoding) {
     this._data = data;
     this._encoding = encoding;
   }
@@ -256,7 +259,7 @@ class StreamBuf extends EventEmitter {
    */
   async write(
     data: Uint8Array | string | StringBuf | ArrayBuffer | ArrayBufferView,
-    encoding?: BufferEncoding | Function,
+    encoding?: TextEncoding | Function,
     callback?: Function
   ): Promise<boolean> {
     const nop = () => {};
@@ -277,7 +280,7 @@ class StreamBuf extends EventEmitter {
     } else if (data instanceof ArrayBuffer) {
       chunk = new BufferChunk(new Uint8Array(data));
     } else if (typeof data === "string") {
-      chunk = new StringChunk(data, encoding as BufferEncoding);
+      chunk = new StringChunk(data, encoding as TextEncoding);
     } else {
       throw new Error("Chunk must be one of type String, Uint8Array, ArrayBuffer or StringBuf.");
     }
@@ -338,7 +341,7 @@ class StreamBuf extends EventEmitter {
   /**
    * End the stream
    */
-  end(chunk?: any, encoding?: BufferEncoding, callback?: Function): void {
+  end(chunk?: any, encoding?: TextEncoding, callback?: Function): void {
     const writeComplete = (error?: Error) => {
       if (error) {
         callback?.(error);
@@ -390,7 +393,7 @@ class StreamBuf extends EventEmitter {
    * Read from the stream and return as string.
    * Cross-platform compatible - works identically in Node.js and Browser.
    */
-  readString(encoding: BufferEncoding = "utf-8"): string {
+  readString(encoding: TextEncoding = "utf-8"): string {
     const buf = this.read();
     if (typeof Buffer !== "undefined" && buf instanceof Buffer) {
       return buf.toString(encoding);
