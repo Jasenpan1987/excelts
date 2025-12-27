@@ -1,5 +1,5 @@
 import events from "events";
-import { ZipBuilder } from "../modules/zip/index";
+import { StreamingZip, ZipDeflateFile } from "../modules/zip/index";
 import { StreamBuf } from "./stream-buf";
 
 interface ZipWriterOptions {
@@ -21,12 +21,17 @@ type CompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 // =============================================================================
 // The ZipWriter class
 // Packs streamed data into an output zip stream
-// Uses native zlib (Node.js) or CompressionStream (browser) for best performance
+// Uses TRUE STREAMING: data is compressed chunk by chunk, not buffered
 class ZipWriter extends events.EventEmitter {
   private stream: InstanceType<typeof StreamBuf>;
-  private zipBuilder: ZipBuilder;
+  private streamingZip: StreamingZip;
   private finalized = false;
-  private pendingWrites: Promise<void>[] = [];
+  private level: CompressionLevel;
+
+  // Queue for sequential file processing (files are processed one at a time)
+  private fileQueue: Array<{ data: Uint8Array; name: string }> = [];
+  private processing = false;
+  private activeFile: ZipDeflateFile | null = null;
 
   constructor(options?: ZipWriterOptions) {
     super();
@@ -34,13 +39,26 @@ class ZipWriter extends events.EventEmitter {
     // Determine compression level:
     // - STORE mode = 0 (no compression)
     // - DEFLATE mode = user level or default 1 (fast compression)
-    const level =
+    this.level =
       options?.compression === "STORE"
         ? 0
         : (Math.max(0, Math.min(9, options?.compressionOptions?.level ?? 1)) as CompressionLevel);
 
     this.stream = new StreamBuf();
-    this.zipBuilder = new ZipBuilder({ level });
+
+    // Create StreamingZip with callback that writes to our stream
+    this.streamingZip = new StreamingZip((err, data, final) => {
+      if (err) {
+        this.emit("error", err);
+        return;
+      }
+      // Write chunk immediately to output stream - TRUE STREAMING!
+      this.stream.write(Buffer.from(data));
+      if (final) {
+        this.stream.end();
+        this.emit("finish");
+      }
+    });
   }
 
   append(data: any, options: AppendOptions): void {
@@ -67,16 +85,65 @@ class ZipWriter extends events.EventEmitter {
       buffer = data;
     }
 
-    // Add file to zip using native compression
-    // addFile returns chunks that we write to stream immediately
-    const writePromise = this.zipBuilder
-      .addFile({ name: options.name, data: buffer })
-      .then(chunks => {
-        for (const chunk of chunks) {
-          this.stream.write(Buffer.from(chunk));
+    // Queue the file for processing
+    this.fileQueue.push({ data: buffer, name: options.name });
+
+    // Start processing if not already
+    if (!this.processing) {
+      this._processQueue();
+    }
+  }
+
+  private _processQueue(): void {
+    if (this.fileQueue.length === 0) {
+      this.processing = false;
+      return;
+    }
+
+    this.processing = true;
+    const { data, name } = this.fileQueue.shift()!;
+
+    // Create a ZipDeflateFile for TRUE STREAMING compression
+    const file = new ZipDeflateFile(name, { level: this.level });
+    this.activeFile = file;
+
+    // Add file to streaming zip
+    this.streamingZip.add(file);
+
+    // Stream the data in chunks for true streaming
+    // This allows compression to happen chunk by chunk
+    const CHUNK_SIZE = 64 * 1024; // 64KB chunks
+
+    if (data.length <= CHUNK_SIZE) {
+      // Small file: push all at once
+      file.push(data, true);
+      this.activeFile = null;
+      this._processQueue();
+    } else {
+      // Large file: push in chunks for true streaming
+      let offset = 0;
+
+      const pushNextChunk = () => {
+        const remaining = data.length - offset;
+        const chunkSize = Math.min(CHUNK_SIZE, remaining);
+        const chunk = data.subarray(offset, offset + chunkSize);
+        offset += chunkSize;
+
+        const isFinal = offset >= data.length;
+        file.push(chunk, isFinal);
+
+        if (isFinal) {
+          this.activeFile = null;
+          // Use setImmediate/setTimeout to avoid stack overflow on many files
+          setImmediate(() => this._processQueue());
+        } else {
+          // Continue pushing chunks asynchronously to allow streaming
+          setImmediate(pushNextChunk);
         }
-      });
-    this.pendingWrites.push(writePromise);
+      };
+
+      pushNextChunk();
+    }
   }
 
   push(chunk: any): boolean {
@@ -89,17 +156,20 @@ class ZipWriter extends events.EventEmitter {
     }
     this.finalized = true;
 
-    // Wait for all pending writes to complete
-    await Promise.all(this.pendingWrites);
+    // Wait for all files to be processed
+    await new Promise<void>(resolve => {
+      const checkComplete = () => {
+        if (!this.processing && this.fileQueue.length === 0 && !this.activeFile) {
+          resolve();
+        } else {
+          setImmediate(checkComplete);
+        }
+      };
+      checkComplete();
+    });
 
-    // Finalize the zip and write central directory
-    const finalChunks = this.zipBuilder.finalize();
-    for (const chunk of finalChunks) {
-      this.stream.write(Buffer.from(chunk));
-    }
-
-    this.stream.end();
-    this.emit("finish");
+    // End the streaming zip - this writes central directory
+    this.streamingZip.end();
   }
 
   // ==========================================================================
@@ -124,20 +194,20 @@ class ZipWriter extends events.EventEmitter {
     return this.stream.isPaused();
   }
 
-  pipe(destination: any, options?: any): any {
-    return this.stream.pipe(destination, options);
+  pipe(destination: any, _options?: any): any {
+    return this.stream.pipe(destination);
   }
 
   unpipe(destination?: any): any {
     return this.stream.unpipe(destination);
   }
 
-  unshift(chunk: any): any {
-    return this.stream.unshift(chunk);
+  unshift(_chunk?: any): any {
+    return this.stream.unshift();
   }
 
-  wrap(stream: any): any {
-    return this.stream.wrap(stream);
+  wrap(_stream?: any): any {
+    return this.stream.wrap();
   }
 }
 
