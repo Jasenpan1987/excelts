@@ -61,6 +61,13 @@ export {
   type CompressOptions
 } from "./compress";
 
+// Streaming compression
+export {
+  createDeflateStream,
+  createInflateStream,
+  type StreamCompressOptions
+} from "./stream-compress";
+
 // ZIP builder
 export {
   createZip,
@@ -69,3 +76,6 @@ export {
   type ZipEntry,
   type ZipOptions
 } from "./zip-builder";
+
+// Streaming ZIP
+export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip";

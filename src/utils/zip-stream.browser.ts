@@ -1,5 +1,5 @@
 import { ZipBuilder } from "../modules/zip/zip-builder";
-import { StreamBuf } from "./stream-buf.browser";
+import { StreamBuf } from "./stream-buf";
 
 interface ZipWriterOptions {
   /** Compression method: "DEFLATE" (default) or "STORE" (no compression) */

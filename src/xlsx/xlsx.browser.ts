@@ -12,7 +12,7 @@
 
 import { ZipParser } from "../modules/unzip/zip-parser";
 import { ZipWriter } from "../utils/zip-stream.browser";
-import { StreamBuf } from "../utils/stream-buf.browser";
+import { StreamBuf } from "../utils/stream-buf";
 import { bufferToString } from "../utils/utils";
 import { base64ToUint8Array, BrowserBuffer } from "../utils/browser-buffer";
 import { XLSXBase, type IStreamBuf, type IParseStream } from "./xlsx.base";

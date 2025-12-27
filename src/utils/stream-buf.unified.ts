@@ -1,7 +1,22 @@
-import { StringBuf } from "./string-buf";
+/**
+ * StreamBuf - Cross-Platform Multi-purpose Read-Write Stream
+ *
+ * A unified implementation that works in both Node.js and Browser environments
+ * using the cross-platform EventEmitter from @modules/stream.
+ *
+ * Features:
+ * - As MemBuf: write data, then call toBuffer() to consolidate
+ * - As StreamHub: pipe to multiple writable streams
+ * - As readable stream: feed data into writable part and read from it
+ */
+
+import { EventEmitter } from "../modules/stream/streams.js";
+import { StringBuf } from "./string-buf.js";
 
 // =============================================================================
-// Data chunks - encapsulating incoming data
+// Data Chunks - encapsulating incoming data
+// =============================================================================
+
 class StringChunk {
   private _data: string;
   private _encoding: BufferEncoding;
@@ -65,9 +80,10 @@ class BufferChunk {
     return this._data.length;
   }
 
-  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): void {
+  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number {
     const bytesToCopy = Math.min(length, this._data.length - offset);
     target.set(this._data.subarray(offset, offset + bytesToCopy), targetOffset);
+    return bytesToCopy;
   }
 
   toBuffer(): Uint8Array {
@@ -79,6 +95,8 @@ type Chunk = StringChunk | StringBufChunk | BufferChunk;
 
 // =============================================================================
 // ReadWriteBuf - a single buffer supporting simple read-write
+// =============================================================================
+
 class ReadWriteBuf {
   size: number;
   buffer: Uint8Array;
@@ -135,17 +153,31 @@ class ReadWriteBuf {
   }
 }
 
+// =============================================================================
+// StreamBuf Options
+// =============================================================================
+
 interface StreamBufOptions {
   bufSize?: number;
   batch?: boolean;
 }
 
-type EventCallback = (...args: any[]) => void;
-
 // =============================================================================
-// StreamBuf - Browser version without Node.js stream dependency
-// A simple buffer manager that mimics stream behavior for xlsx writing
-class StreamBuf {
+// StreamBuf - Cross-Platform Implementation
+// =============================================================================
+
+/**
+ * StreamBuf is a multi-purpose read-write stream that works in both
+ * Node.js and Browser environments.
+ *
+ * It extends EventEmitter to provide stream-like events:
+ * - 'data': emitted when data is written (flowing mode)
+ * - 'readable': emitted when data is available to read
+ * - 'finish': emitted when end() is called
+ * - 'error': emitted on errors
+ * - 'drain': emitted when buffer drains (after pipe)
+ */
+class StreamBuf extends EventEmitter {
   private bufSize: number;
   private buffers: ReadWriteBuf[];
   private batch: boolean;
@@ -153,55 +185,21 @@ class StreamBuf {
   private paused: boolean;
   private encoding: string | null;
   private pipes: any[];
-  private events: Map<string, EventCallback[]>;
 
   constructor(options?: StreamBufOptions) {
-    options = options || {};
-    this.bufSize = options.bufSize || 1024 * 1024;
+    super();
+    this.bufSize = options?.bufSize || 1024 * 1024;
     this.buffers = [];
-    this.batch = options.batch || false;
+    this.batch = options?.batch || false;
     this.corked = false;
     this.paused = false;
     this.encoding = null;
     this.pipes = [];
-    this.events = new Map();
   }
 
-  // Event emitter methods
-  on(event: string, callback: EventCallback): this {
-    const callbacks = this.events.get(event) || [];
-    callbacks.push(callback);
-    this.events.set(event, callbacks);
-    return this;
-  }
-
-  once(event: string, callback: EventCallback): this {
-    const onceCallback = (...args: any[]) => {
-      this.off(event, onceCallback);
-      callback(...args);
-    };
-    return this.on(event, onceCallback);
-  }
-
-  off(event: string, callback: EventCallback): this {
-    const callbacks = this.events.get(event) || [];
-    const index = callbacks.indexOf(callback);
-    if (index !== -1) {
-      callbacks.splice(index, 1);
-    }
-    return this;
-  }
-
-  emit(event: string, ...args: any[]): boolean {
-    const callbacks = this.events.get(event) || [];
-    callbacks.forEach(cb => cb(...args));
-    return callbacks.length > 0;
-  }
-
-  removeListener(event: string, callback: EventCallback): this {
-    return this.off(event, callback);
-  }
-
+  /**
+   * Consolidate all buffers into a single Uint8Array
+   */
   toBuffer(): Uint8Array | null {
     switch (this.buffers.length) {
       case 0:
@@ -234,15 +232,14 @@ class StreamBuf {
     return buf;
   }
 
-  private async _pipe(chunk: Chunk): Promise<void> {
-    const write = (pipe: any): Promise<void> => {
-      return new Promise(resolve => {
-        pipe.write(chunk.toBuffer(), () => {
-          resolve();
-        });
-      });
-    };
-    await Promise.all(this.pipes.map(write));
+  private async _pipeChunk(chunk: Chunk): Promise<void> {
+    const writePromises = this.pipes.map(
+      (pipe: any) =>
+        new Promise<void>(resolve => {
+          pipe.write(chunk.toBuffer(), () => resolve());
+        })
+    );
+    await Promise.all(writePromises);
   }
 
   private _writeToBuffers(chunk: Chunk): void {
@@ -254,18 +251,22 @@ class StreamBuf {
     }
   }
 
+  /**
+   * Write data to the stream
+   */
   async write(
-    data: any,
+    data: Uint8Array | string | StringBuf | ArrayBuffer | ArrayBufferView,
     encoding?: BufferEncoding | Function,
     callback?: Function
   ): Promise<boolean> {
     const nop = () => {};
-    if (encoding instanceof Function) {
+    if (typeof encoding === "function") {
       callback = encoding;
       encoding = "utf8";
     }
     callback = callback || nop;
 
+    // Create chunk from data
     let chunk: Chunk;
     if (data instanceof StringBuf || (data && (data as any).constructor?.name === "StringBuf")) {
       chunk = new StringBufChunk(data as StringBuf);
@@ -275,20 +276,22 @@ class StreamBuf {
       chunk = new BufferChunk(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     } else if (data instanceof ArrayBuffer) {
       chunk = new BufferChunk(new Uint8Array(data));
-    } else if (typeof data === "string" || data instanceof String) {
-      chunk = new StringChunk(String(data), encoding as BufferEncoding);
+    } else if (typeof data === "string") {
+      chunk = new StringChunk(data, encoding as BufferEncoding);
     } else {
       throw new Error("Chunk must be one of type String, Uint8Array, ArrayBuffer or StringBuf.");
     }
 
+    // Handle piping and buffering
     if (this.pipes.length) {
       if (this.batch) {
         this._writeToBuffers(chunk);
         while (!this.corked && this.buffers.length > 1) {
-          await this._pipe(new BufferChunk(this.buffers.shift()!.toBuffer()));
+          const buf = this.buffers.shift()!;
+          await this._pipeChunk(new BufferChunk(buf.toBuffer()));
         }
       } else if (!this.corked) {
-        await this._pipe(chunk);
+        await this._pipeChunk(chunk);
         callback();
       } else {
         this._writeToBuffers(chunk);
@@ -305,23 +308,36 @@ class StreamBuf {
     return true;
   }
 
+  /**
+   * Cork the stream - buffer writes until uncork
+   */
   cork(): void {
     this.corked = true;
   }
 
   private _flush(): void {
     if (this.pipes.length) {
-      while (this.buffers.length) {
-        this._pipe(new BufferChunk(this.buffers.shift()!.toBuffer()));
-      }
+      const flushAll = async () => {
+        while (this.buffers.length) {
+          const buf = this.buffers.shift()!;
+          await this._pipeChunk(new BufferChunk(buf.toBuffer()));
+        }
+      };
+      flushAll().catch(err => this.emit("error", err));
     }
   }
 
+  /**
+   * Uncork the stream - flush buffered writes
+   */
   uncork(): void {
     this.corked = false;
     this._flush();
   }
 
+  /**
+   * End the stream
+   */
   end(chunk?: any, encoding?: BufferEncoding, callback?: Function): void {
     const writeComplete = (error?: Error) => {
       if (error) {
@@ -329,11 +345,14 @@ class StreamBuf {
       } else {
         this._flush();
         this.pipes.forEach((pipe: any) => {
-          pipe.end();
+          if (typeof pipe.end === "function") {
+            pipe.end();
+          }
         });
         this.emit("finish");
       }
     };
+
     if (chunk) {
       this.write(chunk, encoding, writeComplete);
     } else {
@@ -341,15 +360,18 @@ class StreamBuf {
     }
   }
 
+  /**
+   * Read from the stream
+   */
   read(size?: number): Uint8Array {
-    let buffers: Uint8Array[];
     if (size) {
-      buffers = [];
-      while (size && this.buffers.length && !this.buffers[0].eod) {
+      const buffers: Uint8Array[] = [];
+      let remaining = size;
+      while (remaining && this.buffers.length && !this.buffers[0].eod) {
         const first = this.buffers[0];
-        const buffer = first.read(size);
+        const buffer = first.read(remaining);
         if (buffer) {
-          size -= buffer.length;
+          remaining -= buffer.length;
           buffers.push(buffer);
         }
         if (first.eod && first.full) {
@@ -359,28 +381,43 @@ class StreamBuf {
       return concatUint8Arrays(buffers);
     }
 
-    buffers = this.buffers.map(buf => buf.toBuffer()).filter(Boolean) as Uint8Array[];
+    const buffers = this.buffers.map(buf => buf.toBuffer()).filter(Boolean) as Uint8Array[];
     this.buffers = [];
     return concatUint8Arrays(buffers);
   }
 
+  /**
+   * Set encoding for string reads
+   */
   setEncoding(encoding: string): void {
     this.encoding = encoding;
   }
 
+  /**
+   * Pause the stream
+   */
   pause(): void {
     this.paused = true;
   }
 
+  /**
+   * Resume the stream
+   */
   resume(): void {
     this.paused = false;
   }
 
+  /**
+   * Check if stream is paused
+   */
   isPaused(): boolean {
     return this.paused;
   }
 
-  pipe(destination: any): any {
+  /**
+   * Pipe to a writable stream
+   */
+  pipe<T extends { write: Function; end?: Function }>(destination: T): T {
     this.pipes.push(destination);
     if (!this.paused && this.buffers.length) {
       this.end();
@@ -388,18 +425,30 @@ class StreamBuf {
     return destination;
   }
 
+  /**
+   * Remove a piped destination
+   */
   unpipe(destination: any): void {
     this.pipes = this.pipes.filter((pipe: any) => pipe !== destination);
   }
 
+  /**
+   * Put data back at the front (not implemented)
+   */
   unshift(): void {
     throw new Error("Not Implemented");
   }
 
+  /**
+   * Wrap a stream (not implemented)
+   */
   wrap(): void {
     throw new Error("Not Implemented");
   }
 
+  /**
+   * Push data to the stream (alias for write)
+   */
   push(chunk: any): boolean {
     if (chunk !== null) {
       this.write(chunk);
@@ -408,7 +457,13 @@ class StreamBuf {
   }
 }
 
-// Helper function to concatenate Uint8Arrays
+// =============================================================================
+// Utility Functions
+// =============================================================================
+
+/**
+ * Concatenate multiple Uint8Arrays into one
+ */
 function concatUint8Arrays(arrays: Uint8Array[]): Uint8Array {
   if (arrays.length === 0) {
     return new Uint8Array(0);
