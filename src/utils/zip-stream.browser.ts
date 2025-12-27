@@ -1,5 +1,34 @@
+/**
+ * ZipWriter - Browser Version
+ *
+ * TRUE STREAMING ZIP writer that supports:
+ * 1. append() - Legacy API for small data (kept for compatibility)
+ * 2. file() - TRUE STREAMING API that returns a writable file stream
+ *
+ * Uses native CompressionStream API for true streaming compression.
+ * Falls back to buffered compression on older browsers.
+ *
+ * Usage for true streaming:
+ * ```ts
+ * const zip = new ZipWriter();
+ *
+ * // True streaming - data flows through without buffering
+ * const fileStream = zip.file("large-file.txt");
+ * fileStream.write(chunk1);
+ * fileStream.write(chunk2);
+ * fileStream.end();
+ *
+ * await zip.finalize();
+ * const buffer = await zip.toBuffer();
+ * ```
+ */
+
 import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip.browser";
 import { StreamBuf } from "./stream-buf";
+
+// =============================================================================
+// Types
+// =============================================================================
 
 interface ZipWriterOptions {
   /** Compression method: "DEFLATE" (default) or "STORE" (no compression) */
@@ -29,9 +58,121 @@ function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 // =============================================================================
-// The ZipWriter class - Browser version without Node.js events dependency
-// Packs streamed data into an output zip stream
-// Uses TRUE STREAMING: data is compressed chunk by chunk, not buffered
+// ZipFileStream - A writable stream for a single file in the ZIP
+// =============================================================================
+
+/**
+ * A writable stream for a single file in the ZIP archive.
+ * Data written to this stream is compressed and written to the ZIP in real-time.
+ */
+class ZipFileStream {
+  private _file: ZipDeflateFile;
+  private _ended = false;
+  private _onFinish: () => void;
+  private _events: Map<string, EventCallback[]> = new Map();
+
+  constructor(file: ZipDeflateFile, onFinish: () => void) {
+    this._file = file;
+    this._onFinish = onFinish;
+  }
+
+  // Event emitter methods
+  on(event: string, callback: EventCallback): this {
+    const callbacks = this._events.get(event) || [];
+    callbacks.push(callback);
+    this._events.set(event, callbacks);
+    return this;
+  }
+
+  emit(event: string, ...args: any[]): boolean {
+    const callbacks = this._events.get(event) || [];
+    callbacks.forEach(cb => cb(...args));
+    return callbacks.length > 0;
+  }
+
+  /**
+   * Write a chunk of data to the file.
+   * Data is immediately compressed and output - TRUE STREAMING!
+   */
+  write(chunk: Uint8Array | string): boolean {
+    if (this._ended) {
+      throw new Error("Cannot write to ended ZipFileStream");
+    }
+
+    let data: Uint8Array;
+    if (typeof chunk === "string") {
+      data = new TextEncoder().encode(chunk);
+    } else {
+      data = chunk;
+    }
+
+    // Push to the deflate stream - this triggers immediate compression
+    this._file.push(data, false);
+    return true;
+  }
+
+  /**
+   * End the file stream.
+   * Flushes any remaining compressed data and writes the data descriptor.
+   */
+  end(chunk?: Uint8Array | string): void {
+    if (this._ended) {
+      return;
+    }
+    this._ended = true;
+
+    if (chunk !== undefined) {
+      let data: Uint8Array;
+      if (typeof chunk === "string") {
+        data = new TextEncoder().encode(chunk);
+      } else {
+        data = chunk;
+      }
+      this._file.push(data, true);
+    } else {
+      // Push empty final chunk to trigger end
+      this._file.push(new Uint8Array(0), true);
+    }
+
+    this.emit("finish");
+    this._onFinish();
+  }
+
+  /**
+   * Pipe from a ReadableStream (Web Streams API).
+   * This is the recommended way to stream large files in browser.
+   */
+  async pipeFrom(source: ReadableStream<Uint8Array>): Promise<void> {
+    const reader = source.getReader();
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (value) {
+          this.write(value);
+        }
+      }
+      this.end();
+    } finally {
+      reader.releaseLock();
+    }
+  }
+}
+
+// =============================================================================
+// ZipWriter - Main class (Browser version)
+// =============================================================================
+
+/**
+ * TRUE STREAMING ZIP writer for browsers.
+ *
+ * Supports two modes:
+ * 1. append() - For small data that's already in memory
+ * 2. file() - For true streaming of large files
+ */
 class ZipWriter {
   private stream: StreamBuf;
   private streamingZip: StreamingZip;
@@ -39,10 +180,9 @@ class ZipWriter {
   private level: CompressionLevel;
   private events: Map<string, EventCallback[]> = new Map();
 
-  // Queue for sequential file processing (files are processed one at a time)
-  private fileQueue: Array<{ data: Uint8Array; name: string }> = [];
-  private processing = false;
-  private activeFile: ZipDeflateFile | null = null;
+  // File processing state
+  private pendingFiles: Array<{ resolve: () => void }> = [];
+  private activeFile: ZipFileStream | null = null;
 
   constructor(options?: ZipWriterOptions) {
     this.level =
@@ -52,13 +192,13 @@ class ZipWriter {
 
     this.stream = new StreamBuf();
 
-    // Create StreamingZip with callback that writes to our stream
+    // Create StreamingZip with callback that writes to our output stream
     this.streamingZip = new StreamingZip((err, data, final) => {
       if (err) {
         this.emit("error", err);
         return;
       }
-      // Write chunk immediately to output stream - TRUE STREAMING!
+      // Write chunk immediately - TRUE STREAMING!
       this.stream.write(new Uint8Array(data));
       if (final) {
         this.stream.end();
@@ -102,6 +242,70 @@ class ZipWriter {
     return this.off(event, callback);
   }
 
+  // ===========================================================================
+  // TRUE STREAMING API
+  // ===========================================================================
+
+  /**
+   * Create a writable stream for a new file in the ZIP.
+   * This is the TRUE STREAMING API - data flows through without buffering.
+   *
+   * @param name - File name/path in the ZIP
+   * @returns A writable stream for the file
+   *
+   * @example
+   * ```ts
+   * const fileStream = zip.file("data.txt");
+   * fileStream.write("Hello ");
+   * fileStream.write("World!");
+   * fileStream.end();
+   * ```
+   */
+  file(name: string): ZipFileStream {
+    if (this.finalized) {
+      throw new Error("Cannot add files after finalize()");
+    }
+
+    // Create the underlying ZipDeflateFile
+    const zipFile = new ZipDeflateFile(name, { level: this.level });
+
+    // Add to StreamingZip
+    this.streamingZip.add(zipFile);
+
+    // Create the writable stream wrapper
+    const fileStream = new ZipFileStream(zipFile, () => {
+      // Called when file stream ends
+      this.activeFile = null;
+      this._processNextPending();
+    });
+
+    this.activeFile = fileStream;
+    return fileStream;
+  }
+
+  /**
+   * Stream from a ReadableStream directly into a ZIP file.
+   * Convenience method that combines file() and pipeFrom().
+   *
+   * @param name - File name/path in the ZIP
+   * @param source - ReadableStream to pipe from
+   */
+  async streamFile(name: string, source: ReadableStream<Uint8Array>): Promise<void> {
+    const fileStream = this.file(name);
+    await fileStream.pipeFrom(source);
+  }
+
+  // ===========================================================================
+  // LEGACY API (for compatibility)
+  // ===========================================================================
+
+  /**
+   * Append data to the ZIP (legacy API).
+   * For true streaming of large files, use file() instead.
+   *
+   * @param data - Data to add (string, ArrayBuffer, or Uint8Array)
+   * @param options - Options including file name
+   */
   append(data: any, options: AppendOptions): void {
     let buffer: Uint8Array;
 
@@ -120,95 +324,70 @@ class ZipWriter {
       buffer = data;
     }
 
-    // Queue the file for processing
-    this.fileQueue.push({ data: buffer, name: options.name });
+    // Use the streaming API internally
+    const fileStream = this.file(options.name);
 
-    // Start processing if not already
-    if (!this.processing) {
-      this._processQueue();
-    }
-  }
+    // For the legacy API, we write in chunks to allow streaming compression
+    const CHUNK_SIZE = 64 * 1024;
 
-  private _processQueue(): void {
-    if (this.fileQueue.length === 0) {
-      this.processing = false;
-      return;
-    }
-
-    this.processing = true;
-    const { data, name } = this.fileQueue.shift()!;
-
-    // Create a ZipDeflateFile for TRUE STREAMING compression
-    const file = new ZipDeflateFile(name, { level: this.level });
-    this.activeFile = file;
-
-    // Add file to streaming zip
-    this.streamingZip.add(file);
-
-    // Stream the data in chunks for true streaming
-    // This allows compression to happen chunk by chunk
-    const CHUNK_SIZE = 64 * 1024; // 64KB chunks
-
-    if (data.length <= CHUNK_SIZE) {
-      // Small file: push all at once
-      file.push(data, true);
-      this.activeFile = null;
-      this._processQueue();
+    if (buffer.length <= CHUNK_SIZE) {
+      fileStream.end(buffer);
     } else {
-      // Large file: push in chunks for true streaming
+      // Stream in chunks
       let offset = 0;
-
-      const pushNextChunk = () => {
-        const remaining = data.length - offset;
+      while (offset < buffer.length) {
+        const remaining = buffer.length - offset;
         const chunkSize = Math.min(CHUNK_SIZE, remaining);
-        const chunk = data.subarray(offset, offset + chunkSize);
+        const chunk = buffer.subarray(offset, offset + chunkSize);
         offset += chunkSize;
 
-        const isFinal = offset >= data.length;
-        file.push(chunk, isFinal);
-
-        if (isFinal) {
-          this.activeFile = null;
-          // Use setTimeout to avoid stack overflow on many files
-          setTimeout(() => this._processQueue(), 0);
+        if (offset >= buffer.length) {
+          fileStream.end(chunk);
         } else {
-          // Continue pushing chunks asynchronously to allow streaming
-          setTimeout(pushNextChunk, 0);
+          fileStream.write(chunk);
         }
-      };
-
-      pushNextChunk();
+      }
     }
   }
 
-  push(chunk: any): boolean {
-    return this.stream.push(chunk);
+  private _processNextPending(): void {
+    if (this.pendingFiles.length > 0) {
+      const pending = this.pendingFiles.shift()!;
+      pending.resolve();
+    }
   }
 
+  // ===========================================================================
+  // Finalization
+  // ===========================================================================
+
+  /**
+   * Finalize the ZIP archive.
+   * Writes the central directory and end-of-central-directory record.
+   */
   async finalize(): Promise<void> {
     if (this.finalized) {
       return;
     }
     this.finalized = true;
 
-    // Wait for all files to be processed
-    await new Promise<void>(resolve => {
-      const checkComplete = () => {
-        if (!this.processing && this.fileQueue.length === 0 && !this.activeFile) {
-          resolve();
-        } else {
-          setTimeout(checkComplete, 0);
-        }
-      };
-      checkComplete();
-    });
+    // Wait for any active file to complete
+    while (this.activeFile) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
 
     // End the streaming zip - this writes central directory
     this.streamingZip.end();
   }
 
-  // ==========================================================================
-  // Stream.Readable interface
+  // ===========================================================================
+  // Stream interface (for reading output)
+  // ===========================================================================
+
+  push(chunk: any): boolean {
+    return this.stream.push(chunk);
+  }
+
   read(size?: number): any {
     return this.stream.read(size);
   }
@@ -246,4 +425,8 @@ class ZipWriter {
   }
 }
 
-export { ZipWriter };
+// =============================================================================
+// Exports
+// =============================================================================
+
+export { ZipWriter, ZipFileStream };

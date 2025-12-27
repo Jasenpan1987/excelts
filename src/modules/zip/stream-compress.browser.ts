@@ -20,7 +20,6 @@ function hasDeflateRaw(): boolean {
     if (typeof CompressionStream === "undefined") {
       return false;
     }
-    // @ts-expect-error - deflate-raw may not be typed
     new CompressionStream("deflate-raw");
     return true;
   } catch {
@@ -35,7 +34,6 @@ function hasDeflateRaw(): boolean {
 export function createDeflateStream(_options: StreamCompressOptions = {}) {
   if (hasDeflateRaw()) {
     // Use native CompressionStream - true streaming
-    // @ts-expect-error - deflate-raw may not be typed
     const compressionStream = new CompressionStream("deflate-raw");
 
     // Create a writer interface compatible with our streaming-zip.ts
@@ -160,7 +158,6 @@ export function createDeflateStream(_options: StreamCompressOptions = {}) {
  */
 export function createInflateStream() {
   if (hasDeflateRaw()) {
-    // @ts-expect-error - deflate-raw may not be typed
     const decompressionStream = new DecompressionStream("deflate-raw");
     const writer = decompressionStream.writable.getWriter();
     const reader = decompressionStream.readable.getReader();
