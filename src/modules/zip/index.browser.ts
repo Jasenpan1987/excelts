@@ -35,4 +35,4 @@ export {
 } from "./zip-builder";
 
 // Streaming ZIP - uses browser streaming internally
-export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip";
+export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip.browser";

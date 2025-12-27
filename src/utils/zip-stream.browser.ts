@@ -1,4 +1,4 @@
-import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip";
+import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip.browser";
 import { StreamBuf } from "./stream-buf";
 
 interface ZipWriterOptions {

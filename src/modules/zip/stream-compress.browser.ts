@@ -11,23 +11,21 @@ export interface StreamCompressOptions {
   level?: number;
 }
 
-// Cache the support check
-let _hasDeflateRaw: boolean | null = null;
-
 /**
  * Check if browser supports deflate-raw CompressionStream
+ * Does NOT cache - always checks current state (for testability)
  */
 function hasDeflateRaw(): boolean {
-  if (_hasDeflateRaw === null) {
-    try {
-      // @ts-expect-error - deflate-raw may not be typed
-      new CompressionStream("deflate-raw");
-      _hasDeflateRaw = true;
-    } catch {
-      _hasDeflateRaw = false;
+  try {
+    if (typeof CompressionStream === "undefined") {
+      return false;
     }
+    // @ts-expect-error - deflate-raw may not be typed
+    new CompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
   }
-  return _hasDeflateRaw;
 }
 
 /**
