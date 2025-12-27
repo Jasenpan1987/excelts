@@ -6,21 +6,23 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-import { Transform } from "stream";
-import type { TransformCallback, Readable } from "stream";
+import { Transform, concatUint8Arrays, type Readable } from "../stream/streams";
 
-export function bufferStream(entry: Readable): Promise<Buffer> {
+/**
+ * Collects all data from a readable stream into a single Uint8Array
+ */
+export function bufferStream(entry: Readable): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
+    const chunks: Uint8Array[] = [];
     const stream = new Transform({
-      transform(d: Buffer, _encoding: BufferEncoding, cb: TransformCallback) {
+      transform(d: Uint8Array, _encoding: string, callback: () => void) {
         chunks.push(d);
-        cb();
+        callback();
       }
     });
 
     stream.on("finish", () => {
-      resolve(Buffer.concat(chunks));
+      resolve(concatUint8Arrays(chunks));
     });
     stream.on("error", reject);
 

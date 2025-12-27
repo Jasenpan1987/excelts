@@ -2,14 +2,21 @@ import { describe, it, expect } from "vitest";
 import { bufferStream } from "../buffer-stream";
 import { Readable } from "stream";
 
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+
 describe("buffer-stream", () => {
   describe("bufferStream", () => {
     it("should concatenate all chunks into a single buffer", async () => {
-      const input = Readable.from([Buffer.from("hello"), Buffer.from(" "), Buffer.from("world")]);
+      const input = Readable.from([
+        encoder.encode("hello"),
+        encoder.encode(" "),
+        encoder.encode("world")
+      ]);
 
       const result = await bufferStream(input);
 
-      expect(result.toString()).toBe("hello world");
+      expect(decoder.decode(result)).toBe("hello world");
     });
 
     it("should handle empty stream", async () => {
@@ -21,20 +28,22 @@ describe("buffer-stream", () => {
     });
 
     it("should handle single chunk", async () => {
-      const input = Readable.from([Buffer.from("single chunk")]);
+      const input = Readable.from([encoder.encode("single chunk")]);
 
       const result = await bufferStream(input);
 
-      expect(result.toString()).toBe("single chunk");
+      expect(decoder.decode(result)).toBe("single chunk");
     });
 
     it("should handle binary data", async () => {
-      const binary = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0xfd]);
+      const binary = new Uint8Array([0x00, 0x01, 0x02, 0xff, 0xfe, 0xfd]);
       const input = Readable.from([binary]);
 
       const result = await bufferStream(input);
 
-      expect(result).toEqual(binary);
+      // Compare the actual bytes
+      expect(result.length).toBe(binary.length);
+      expect([...result]).toEqual([...binary]);
     });
 
     it("should reject on stream error", async () => {

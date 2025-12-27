@@ -25,12 +25,6 @@ const browserAlias = {
     srcPath,
     "modules/stream/streams.browser.ts"
   ),
-  // Also alias the .js extension variant (used by stream-buf.ts)
-  [path.join(srcPath, "modules/stream/streams.js")]: path.join(
-    srcPath,
-    "modules/stream/streams.browser.ts"
-  ),
-
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   // Note: stream-buf.ts is now cross-platform (uses EventEmitter from modules/stream)
   [path.join(srcPath, "utils/zip-stream")]: path.join(srcPath, "utils/zip-stream.browser.ts"),
@@ -42,7 +36,14 @@ const browserAlias = {
   [path.join(srcPath, "modules/zip/compress")]: path.join(
     srcPath,
     "modules/zip/compress.browser.ts"
-  )
+  ),
+  [path.join(srcPath, "modules/zip/stream-compress")]: path.join(
+    srcPath,
+    "modules/zip/stream-compress.browser.ts"
+  ),
+
+  // Unzip module - browser version uses native DecompressionStream
+  [path.join(srcPath, "modules/unzip/parse")]: path.join(srcPath, "modules/unzip/parse.browser.ts")
 };
 
 // Common config shared by both builds

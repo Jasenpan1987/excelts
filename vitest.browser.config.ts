@@ -3,8 +3,8 @@ import { defineConfig, type Plugin } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 
 const zipDir = path.resolve("./src/modules/zip");
+const unzipDir = path.resolve("./src/modules/unzip");
 const streamDir = path.resolve("./src/modules/stream");
-const csvDir = path.resolve("./src/modules/csv");
 const utilsDir = path.resolve("./src/utils");
 const xlsxDir = path.resolve("./src/xlsx");
 const docDir = path.resolve("./src/doc");
@@ -21,7 +21,9 @@ function browserRedirect(): Plugin {
       "./stream-compress": `${zipDir}/stream-compress.browser.ts`
     },
     "/modules/unzip/": {
-      "../zip/compress": `${zipDir}/compress.browser.ts`
+      "../zip/compress": `${zipDir}/compress.browser.ts`,
+      "./parse": `${unzipDir}/parse.browser.ts`,
+      "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/stream/": {
       "./streams": `${streamDir}/streams.browser.ts`
@@ -30,9 +32,8 @@ function browserRedirect(): Plugin {
       "../stream/streams": `${streamDir}/streams.browser.ts`,
       "./streams": `${streamDir}/streams.browser.ts`
     },
-    // stream-buf.ts imports from ../modules/stream/streams.js
     "/utils/": {
-      "../modules/stream/streams.js": `${streamDir}/streams.browser.ts`,
+      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
       "./zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "./encryptor": `${utilsDir}/encryptor.browser.ts`,
       "./utils": `${utilsDir}/utils.browser.ts`
@@ -41,7 +42,8 @@ function browserRedirect(): Plugin {
     "/xlsx/": {
       "../utils/zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`
+      "../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`
     },
     // doc imports
     "/doc/": {
@@ -51,6 +53,7 @@ function browserRedirect(): Plugin {
     // stream writer/reader imports (src/stream/)
     "/stream/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
+      "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`,
       "./workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
       "./workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`,
       "./worksheet-reader": `${streamWriterDir}/worksheet-reader.base.ts`,
@@ -69,18 +72,19 @@ function browserRedirect(): Plugin {
     }
   };
 
-  const aliases: Record<string, string> = {
-    // No aliases - using relative paths
-  };
-
   return {
     name: "browser-redirect",
     enforce: "pre",
     resolveId(source, importer) {
-      if (aliases[source]) return aliases[source];
       if (!importer) return null;
       for (const [pattern, map] of Object.entries(redirects)) {
-        if (importer.includes(pattern) && map[source]) return map[source];
+        if (importer.includes(pattern) && map[source]) {
+          console.log(`[redirect] ${source} from ${importer} -> ${map[source]}`);
+          return map[source];
+        }
+      }
+      if (source.includes("streams")) {
+        console.log(`[no-match] ${source} from ${importer}`);
       }
       return null;
     }

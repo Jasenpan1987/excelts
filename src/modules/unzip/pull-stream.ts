@@ -6,13 +6,36 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-import { Duplex, PassThrough, Transform } from "stream";
-import type { TransformCallback } from "stream";
+import { Duplex, PassThrough, Transform, concatUint8Arrays } from "../stream/streams";
 
 const STR_FUNCTION = "function";
 
+/**
+ * Find index of pattern in Uint8Array
+ */
+function indexOf(buffer: Uint8Array, pattern: Uint8Array): number {
+  const bufLen = buffer.length;
+  const patLen = pattern.length;
+  if (patLen === 0) {
+    return 0;
+  }
+  if (patLen > bufLen) {
+    return -1;
+  }
+
+  outer: for (let i = 0; i <= bufLen - patLen; i++) {
+    for (let j = 0; j < patLen; j++) {
+      if (buffer[i + j] !== pattern[j]) {
+        continue outer;
+      }
+    }
+    return i;
+  }
+  return -1;
+}
+
 export class PullStream extends Duplex {
-  buffer: Buffer;
+  buffer: Uint8Array;
   cb?: () => void;
   finished: boolean;
   match?: number;
@@ -20,7 +43,7 @@ export class PullStream extends Duplex {
 
   constructor() {
     super({ decodeStrings: false, objectMode: true });
-    this.buffer = Buffer.from("");
+    this.buffer = new Uint8Array(0);
     this.finished = false;
 
     this.on("finish", () => {
@@ -29,9 +52,10 @@ export class PullStream extends Duplex {
     });
   }
 
-  _write(chunk: Buffer, _encoding: BufferEncoding, cb: () => void): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    this.cb = cb;
+  _write(chunk: Uint8Array | string, _encoding: string, callback: () => void): void {
+    const data = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+    this.buffer = concatUint8Arrays([this.buffer, data]);
+    this.cb = callback;
     this.emit("chunk");
   }
 
@@ -39,9 +63,9 @@ export class PullStream extends Duplex {
 
   /**
    * The `eof` parameter is interpreted as `file_length` if the type is number
-   * otherwise (i.e. buffer) it is interpreted as a pattern signaling end of stream
+   * otherwise (i.e. Uint8Array) it is interpreted as a pattern signaling end of stream
    */
-  stream(eof: number | Buffer, includeEof?: boolean): PassThrough {
+  stream(eof: number | Uint8Array, includeEof?: boolean): PassThrough {
     const p = new PassThrough();
     let done = false;
 
@@ -54,15 +78,15 @@ export class PullStream extends Duplex {
     };
 
     const pull = (): void => {
-      let packet: Buffer | undefined;
+      let packet: Uint8Array | undefined;
       if (this.buffer && this.buffer.length) {
         if (typeof eof === "number") {
-          packet = this.buffer.slice(0, eof);
-          this.buffer = this.buffer.slice(eof);
+          packet = this.buffer.subarray(0, eof);
+          this.buffer = this.buffer.subarray(eof);
           eof -= packet.length;
           done = done || !eof;
         } else {
-          let match = this.buffer.indexOf(eof);
+          let match = indexOf(this.buffer, eof);
           if (match !== -1) {
             // store signature match byte offset to allow us to reference
             // this for zip64 offset
@@ -70,16 +94,16 @@ export class PullStream extends Duplex {
             if (includeEof) {
               match = match + eof.length;
             }
-            packet = this.buffer.slice(0, match);
-            this.buffer = this.buffer.slice(match);
+            packet = this.buffer.subarray(0, match);
+            this.buffer = this.buffer.subarray(match);
             done = true;
           } else {
             const len = this.buffer.length - eof.length;
             if (len <= 0) {
               cb();
             } else {
-              packet = this.buffer.slice(0, len);
-              this.buffer = this.buffer.slice(len);
+              packet = this.buffer.subarray(0, len);
+              this.buffer = this.buffer.subarray(len);
             }
           }
         }
@@ -112,25 +136,24 @@ export class PullStream extends Duplex {
     return p;
   }
 
-  pull(eof: number | Buffer, includeEof?: boolean): Promise<Buffer> {
+  pull(eof: number | Uint8Array, includeEof?: boolean): Promise<Uint8Array> {
     if (eof === 0) {
-      return Promise.resolve(Buffer.from(""));
+      return Promise.resolve(new Uint8Array(0));
     }
 
     // If we already have the required data in buffer
     // we can resolve the request immediately
     if (typeof eof === "number" && this.buffer.length > eof) {
-      const data = this.buffer.slice(0, eof);
-      this.buffer = this.buffer.slice(eof);
+      const data = this.buffer.subarray(0, eof);
+      this.buffer = this.buffer.subarray(eof);
       return Promise.resolve(data);
     }
 
     // Otherwise we stream until we have it
-    let buffer = Buffer.from("");
-
+    const chunks: Uint8Array[] = [];
     const concatStream = new Transform({
-      transform(d: Buffer, _e: BufferEncoding, cb: TransformCallback) {
-        buffer = Buffer.concat([buffer, d]);
+      transform(d: Uint8Array, _encoding: string, cb: () => void) {
+        chunks.push(d);
         cb();
       }
     });
@@ -138,7 +161,7 @@ export class PullStream extends Duplex {
     let rejectHandler: (reason?: any) => void;
     let pullStreamRejectHandler: (e: Error) => void;
 
-    return new Promise<Buffer>((resolve, reject) => {
+    return new Promise<Uint8Array>((resolve, reject) => {
       rejectHandler = reject;
       pullStreamRejectHandler = (e: Error) => {
         this.__emittedError = e;
@@ -152,7 +175,7 @@ export class PullStream extends Duplex {
         .on("error", reject)
         .pipe(concatStream)
         .on("finish", () => {
-          resolve(buffer);
+          resolve(concatUint8Arrays(chunks));
         })
         .on("error", reject);
     }).finally(() => {

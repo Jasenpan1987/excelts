@@ -20,7 +20,7 @@ export interface ExtraField {
   offsetToLocalFileHeader?: number;
 }
 
-export function parseExtraField(extraField: Buffer, vars: ZipVars): ExtraField {
+export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ExtraField {
   let extra: ExtraField | undefined;
 
   // Find the ZIP64 header, if present.
@@ -44,11 +44,11 @@ export function parseExtraField(extraField: Buffer, vars: ZipVars): ExtraField {
       }
 
       // slice off the 4 bytes for signature and partSize
-      extra = parse(extraField.slice(4), fieldsToExpect) as ExtraField;
+      extra = parse(extraField.subarray(4), fieldsToExpect) as ExtraField;
     } else {
       // Advance the buffer to the next part.
       // The total size of this part is the 4 byte header + partsize.
-      extraField = extraField.slice((candidateExtra.partSize || 0) + 4);
+      extraField = extraField.subarray((candidateExtra.partSize || 0) + 4);
     }
   }
 

@@ -57,8 +57,8 @@ export type {
   CsvWriteOptions,
   CsvStreamReadOptions,
   CsvStreamWriteOptions
-} from "./modules/csv/csv";
-export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv";
+} from "./modules/csv/csv.browser";
+export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv.browser";
 
 // =============================================================================
 // Streaming Writer (Browser-compatible)

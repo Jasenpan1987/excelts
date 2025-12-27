@@ -6,25 +6,27 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-function parseUIntLE(buffer: Buffer, offset: number, size: number): number {
-  let result: number;
+/**
+ * Read unsigned little-endian integer from Uint8Array
+ */
+function readUIntLE(buffer: Uint8Array, offset: number, size: number): number {
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   switch (size) {
     case 1:
-      result = buffer.readUInt8(offset);
-      break;
+      return view.getUint8(offset);
     case 2:
-      result = buffer.readUInt16LE(offset);
-      break;
+      return view.getUint16(offset, true);
     case 4:
-      result = buffer.readUInt32LE(offset);
-      break;
-    case 8:
-      result = Number(buffer.readBigUInt64LE(offset));
-      break;
+      return view.getUint32(offset, true);
+    case 8: {
+      // Read as BigUint64 and convert to Number
+      const low = view.getUint32(offset, true);
+      const high = view.getUint32(offset + 4, true);
+      return high * 0x100000000 + low;
+    }
     default:
       throw new Error("Unsupported UInt LE size!");
   }
-  return result;
 }
 
 /**
@@ -43,12 +45,15 @@ function parseUIntLE(buffer: Buffer, offset: number, size: number): number {
  * ]
  * @returns An object with keys set to their associated extracted values.
  */
-export function parse(buffer: Buffer, format: [string, number][]): Record<string, number | null> {
+export function parse(
+  buffer: Uint8Array,
+  format: [string, number][]
+): Record<string, number | null> {
   const result: Record<string, number | null> = {};
   let offset = 0;
   for (const [key, size] of format) {
     if (buffer.length >= offset + size) {
-      result[key] = parseUIntLE(buffer, offset, size);
+      result[key] = readUIntLE(buffer, offset, size);
     } else {
       result[key] = null;
     }

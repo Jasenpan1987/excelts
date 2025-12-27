@@ -74,7 +74,7 @@ async function benchmarkWrapped(chunks: Buffer[]): Promise<number> {
 // Benchmark: EventEmitter overhead
 async function benchmarkEventEmitter(): Promise<{ native: number; wrapped: number }> {
   const { EventEmitter } = await import("events");
-  const { EventEmitter: BrowserEmitter } = await import("../modules/stream/streams.browser.js");
+  const { EventEmitter: BrowserEmitter } = await import("../modules/stream/streams.browser");
 
   const EMIT_COUNT = 100000;
 

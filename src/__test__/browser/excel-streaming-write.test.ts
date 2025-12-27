@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import * as ExcelTS from "../../index.browser";
+import { WorkbookWriter } from "../../stream/workbook-writer.base";
 
 describe("Real Excel Streaming Write - Browser", () => {
   it("should test small Excel (100 rows) streaming behavior", async () => {
@@ -23,7 +23,7 @@ describe("Real Excel Streaming Write - Browser", () => {
       }
     });
 
-    const workbook = new ExcelTS.stream.xlsx.WorkbookWriter({
+    const workbook = new WorkbookWriter({
       stream: writable
     });
 
@@ -84,7 +84,7 @@ describe("Real Excel Streaming Write - Browser", () => {
       }
     });
 
-    const workbook = new ExcelTS.stream.xlsx.WorkbookWriter({
+    const workbook = new WorkbookWriter({
       stream: writable
     });
 

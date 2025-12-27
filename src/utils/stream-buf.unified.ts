@@ -10,8 +10,8 @@
  * - As readable stream: feed data into writable part and read from it
  */
 
-import { EventEmitter } from "../modules/stream/streams.js";
-import { StringBuf } from "./string-buf.js";
+import { EventEmitter } from "../modules/stream/streams";
+import { StringBuf } from "./string-buf";
 
 // =============================================================================
 // Data Chunks - encapsulating incoming data

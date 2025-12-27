@@ -37,7 +37,7 @@ describe("parse", () => {
         const zipEntry = entry as ZipEntry;
         if (zipEntry.path === "[Content_Types].xml") {
           const buffer = await zipEntry.buffer();
-          contentTypesContent = buffer.toString("utf8");
+          contentTypesContent = new TextDecoder().decode(buffer);
         } else {
           zipEntry.autodrain();
         }
@@ -265,7 +265,7 @@ describe("parse", () => {
         const zipEntry = entry as ZipEntry;
         expect(zipEntry.props).toBeDefined();
         expect(zipEntry.props.path).toBe(zipEntry.path);
-        expect(zipEntry.props.pathBuffer).toBeInstanceOf(Buffer);
+        expect(zipEntry.props.pathBuffer).toBeInstanceOf(Uint8Array);
         expect(typeof zipEntry.props.flags.isUnicode).toBe("boolean");
         zipEntry.autodrain();
         break;

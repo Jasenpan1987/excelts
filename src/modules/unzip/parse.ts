@@ -1,5 +1,5 @@
 /**
- * Unzipper parse module
+ * Unzipper parse module - Node.js Version
  * Original source: https://github.com/ZJONSSON/node-unzipper
  * License: MIT
  * Copyright (c) 2012 - 2013 Near Infinity Corporation
@@ -7,102 +7,41 @@
  */
 
 import zlib from "zlib";
-import { PassThrough, Transform, pipeline } from "stream";
-import type { TransformCallback } from "stream";
+import type { Transform } from "../stream/streams";
+import { PassThrough, pipeline } from "../stream/streams";
 import { PullStream } from "./pull-stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
-import { isNode } from "../../utils/env";
 
 /**
- * A Transform stream that wraps browser's native DecompressionStream.
- * Used when native zlib is not available (browser environment).
- */
-class BrowserInflateRawStream extends Transform {
-  private chunks: Uint8Array[] = [];
-  private totalLength = 0;
-
-  constructor() {
-    super();
-  }
-
-  _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
-    // Avoid unnecessary copy - Buffer extends Uint8Array
-    this.chunks.push(chunk);
-    this.totalLength += chunk.length;
-    callback();
-  }
-
-  _flush(callback: TransformCallback): void {
-    try {
-      // Use pre-calculated totalLength for better performance
-      const combined = new Uint8Array(this.totalLength);
-      let offset = 0;
-      for (const chunk of this.chunks) {
-        combined.set(chunk, offset);
-        offset += chunk.length;
-      }
-      // Clear chunks to free memory
-      this.chunks = [];
-
-      // Use native DecompressionStream
-      const ds = new DecompressionStream("deflate-raw");
-      const writer = ds.writable.getWriter();
-      const reader = ds.readable.getReader();
-
-      // Optimized read loop - collect chunks and concatenate at the end
-      const readAll = async (): Promise<Buffer> => {
-        const results: Uint8Array[] = [];
-        let total = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            break;
-          }
-          results.push(value);
-          total += value.length;
-        }
-        // Single allocation for final result
-        const result = Buffer.allocUnsafe(total);
-        let off = 0;
-        for (const r of results) {
-          result.set(r, off);
-          off += r.length;
-        }
-        return result;
-      };
-
-      writer.write(combined);
-      writer.close();
-
-      readAll()
-        .then(decompressed => {
-          this.push(decompressed);
-          callback();
-        })
-        .catch(callback);
-    } catch (err) {
-      callback(err as Error);
-    }
-  }
-}
-
-/**
- * Creates an InflateRaw stream.
- * Uses native zlib in Node.js for best performance, falls back to DecompressionStream in browser.
+ * Creates an InflateRaw stream using Node.js native zlib.
  */
 function createInflateRaw(): Transform {
-  if (isNode()) {
-    return zlib.createInflateRaw();
-  }
-  return new BrowserInflateRawStream();
+  return zlib.createInflateRaw() as unknown as Transform;
 }
 
-const endDirectorySignature = Buffer.alloc(4);
-endDirectorySignature.writeUInt32LE(0x06054b50, 0);
+/**
+ * Write a 32-bit unsigned integer to Uint8Array in little-endian format
+ */
+function writeUInt32LE(value: number): Uint8Array {
+  const arr = new Uint8Array(4);
+  const view = new DataView(arr.buffer);
+  view.setUint32(0, value, true);
+  return arr;
+}
+
+/**
+ * Read a 32-bit unsigned integer from Uint8Array in little-endian format
+ */
+function readUInt32LE(arr: Uint8Array, offset: number): number {
+  const view = new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+  return view.getUint32(offset, true);
+}
+
+const endDirectorySignature = writeUInt32LE(0x06054b50);
 
 export interface ParseOptions {
   verbose?: boolean;
@@ -113,8 +52,8 @@ export interface CrxHeader {
   version: number | null;
   pubKeyLength: number | null;
   signatureLength: number | null;
-  publicKey?: Buffer;
-  signature?: Buffer;
+  publicKey?: Uint8Array;
+  signature?: Uint8Array;
 }
 
 export interface EntryVars {
@@ -134,7 +73,7 @@ export interface EntryVars {
 
 export interface EntryProps {
   path: string;
-  pathBuffer: Buffer;
+  pathBuffer: Uint8Array;
   flags: {
     isUnicode: boolean;
   };
@@ -149,7 +88,7 @@ export interface ZipEntry extends PassThrough {
   size?: number;
   __autodraining?: boolean;
   autodrain: () => NoopStream & { promise: () => Promise<void> };
-  buffer: () => Promise<Buffer>;
+  buffer: () => Promise<Uint8Array>;
 }
 
 export class Parse extends PullStream {
@@ -179,7 +118,7 @@ export class Parse extends PullStream {
       return;
     }
 
-    const signature = data.readUInt32LE(0);
+    const signature = readUInt32LE(data, 0);
 
     if (signature === 0x34327243) {
       const shouldLoop = await this._readCrxHeader();
@@ -227,8 +166,8 @@ export class Parse extends PullStream {
     const keyAndSig = await this.pull(
       (this.crxHeader.pubKeyLength || 0) + (this.crxHeader.signatureLength || 0)
     );
-    this.crxHeader.publicKey = keyAndSig.slice(0, this.crxHeader.pubKeyLength || 0);
-    this.crxHeader.signature = keyAndSig.slice(this.crxHeader.pubKeyLength || 0);
+    this.crxHeader.publicKey = keyAndSig.subarray(0, this.crxHeader.pubKeyLength || 0);
+    this.crxHeader.signature = keyAndSig.subarray(this.crxHeader.pubKeyLength || 0);
     this.emit("crx-header", this.crxHeader);
     return true;
   }
@@ -258,7 +197,7 @@ export class Parse extends PullStream {
     }
 
     const fileNameBuffer = await this.pull(vars.fileNameLength || 0);
-    const fileName = fileNameBuffer.toString("utf8");
+    const fileName = new TextDecoder().decode(fileNameBuffer);
     const entry = new PassThrough() as ZipEntry;
     let __autodraining = false;
 
@@ -328,7 +267,7 @@ export class Parse extends PullStream {
     }
 
     const fileSizeKnown = !((vars.flags || 0) & 0x08) || vars.compressedSize > 0;
-    let eof: number | Buffer;
+    let eof: number | Uint8Array;
 
     entry.__autodraining = __autodraining; // expose __autodraining for test purposes
     const inflater =
@@ -338,20 +277,17 @@ export class Parse extends PullStream {
       entry.size = vars.uncompressedSize;
       eof = vars.compressedSize;
     } else {
-      eof = Buffer.alloc(4);
-      eof.writeUInt32LE(0x08074b50, 0);
+      eof = writeUInt32LE(0x08074b50);
     }
 
     return new Promise<boolean>((resolve, reject) => {
-      pipeline(this.stream(eof), inflater, entry, err => {
-        if (err) {
-          return reject(err);
-        }
-
-        return fileSizeKnown
-          ? resolve(fileSizeKnown)
-          : this._processDataDescriptor(entry).then(resolve).catch(reject);
-      });
+      pipeline(this.stream(eof), inflater, entry)
+        .then(() => {
+          return fileSizeKnown
+            ? resolve(fileSizeKnown)
+            : this._processDataDescriptor(entry).then(resolve).catch(reject);
+        })
+        .catch(reject);
     });
   }
 
