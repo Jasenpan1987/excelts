@@ -197,7 +197,7 @@ describe("Stream Module - Browser Specific", () => {
 
   describe("Writable (Web Streams)", () => {
     it("should create writable from options", async () => {
-      const chunks: number[] = [];
+      const chunks: any[] = [];
 
       const writable = new Writable({
         objectMode: true,

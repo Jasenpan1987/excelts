@@ -176,7 +176,7 @@ describe("Stream Module - Node.js Specific", () => {
 
   describe("Writable (Native Node.js)", () => {
     it("should create writable from options", async () => {
-      const chunks: number[] = [];
+      const chunks: any[] = [];
 
       const writable = new Writable({
         objectMode: true,

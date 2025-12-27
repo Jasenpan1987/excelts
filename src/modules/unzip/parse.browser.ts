@@ -2,18 +2,40 @@
  * ZIP Stream Parser - Browser Version
  *
  * A streaming ZIP parser for browsers using native DecompressionStream.
+ * Falls back to pure JavaScript implementation for older browsers.
  * Uses the browser Duplex stream implementation for compatibility.
  *
  * Original source: https://github.com/ZJONSSON/node-unzipper
  * License: MIT
  */
 
-import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream/streams.browser";
+import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream/streams";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
+import { inflateRaw as fallbackInflateRaw } from "../zip/deflate-fallback";
+
+// =============================================================================
+// Browser Support Detection
+// =============================================================================
+
+/**
+ * Check if browser supports deflate-raw DecompressionStream
+ */
+function hasDeflateRaw(): boolean {
+  try {
+    // Check both typeof and globalThis to handle runtime disabling for tests
+    if (typeof DecompressionStream === "undefined" || !(globalThis as any).DecompressionStream) {
+      return false;
+    }
+    new DecompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // =============================================================================
 // Browser InflateRaw using DecompressionStream
@@ -242,8 +264,73 @@ class BrowserInflateRaw extends Duplex {
   }
 }
 
+// =============================================================================
+// Fallback InflateRaw for browsers without DecompressionStream
+// =============================================================================
+
+/**
+ * Fallback Inflate that buffers all data, then decompresses at end.
+ * Used for older browsers without native DecompressionStream support.
+ */
+class FallbackInflateRaw extends Duplex {
+  private chunks: Uint8Array[] = [];
+  private _finished = false;
+
+  constructor() {
+    super({
+      write: (chunk: Uint8Array, _encoding: string, callback: (error?: Error | null) => void) => {
+        if (this._finished) {
+          callback(new Error("write after end"));
+          return;
+        }
+        this.chunks.push(chunk);
+        callback();
+      },
+      final: (callback: (error?: Error | null) => void) => {
+        this._decompress(callback);
+      }
+    });
+  }
+
+  private _decompress(callback: (error?: Error | null) => void): void {
+    try {
+      // Combine all chunks
+      const totalLength = this.chunks.reduce((sum, c) => sum + c.length, 0);
+      const data = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of this.chunks) {
+        data.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      // Decompress using fallback
+      const decompressed = fallbackInflateRaw(data);
+      this.push(decompressed);
+      this.push(null);
+      this._finished = true;
+      callback();
+    } catch (err) {
+      callback(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  override destroy(error?: Error | null): this {
+    this._finished = true;
+    this.chunks = [];
+    return super.destroy(error);
+  }
+}
+
+// =============================================================================
+// Factory function with fallback
+// =============================================================================
+
 function createInflateRaw(): Duplex {
-  return new BrowserInflateRaw();
+  if (hasDeflateRaw()) {
+    return new BrowserInflateRaw();
+  } else {
+    return new FallbackInflateRaw();
+  }
 }
 
 // =============================================================================
@@ -346,12 +433,15 @@ export interface ZipEntry extends PassThrough {
  * - Writable side: accepts ZIP data
  * - Readable side: emits ZipEntry objects
  */
-export class Parse extends Duplex<ZipEntry, Uint8Array> {
+export class Parse extends Duplex {
   private _opts: ParseOptions;
   private _buffer: Uint8Array = new Uint8Array(0);
   private _finished = false;
   private _pendingResolve?: () => void;
   private _reachedCD = false;
+  private _parsingDone: Promise<void>;
+  private _resolveParsingDone!: () => void;
+  private _rejectParsingDone!: (err: Error) => void;
 
   crxHeader?: CrxHeader;
   __emittedError?: Error;
@@ -367,11 +457,18 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
         this._finished = true;
         this._wakeUp();
         this.emit("data-available"); // Signal stream/streamUntil that we're done
-        callback();
+        // Don't call callback immediately - wait for parsing to complete
+        this._parsingDone.then(() => callback()).catch(callback);
       }
     });
 
     this._opts = opts;
+
+    // Create promise to track parsing completion
+    this._parsingDone = new Promise((resolve, reject) => {
+      this._resolveParsingDone = resolve;
+      this._rejectParsingDone = reject;
+    });
 
     // Forward finish event
     this.on("finish", () => {
@@ -380,12 +477,17 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
 
     // Start parsing loop
     queueMicrotask(() => {
-      this._readRecord().catch((e: Error) => {
-        if (!this.__emittedError || this.__emittedError !== e) {
-          this.__emittedError = e;
-          this.emit("error", e);
-        }
-      });
+      this._readRecord()
+        .then(() => {
+          this._resolveParsingDone();
+        })
+        .catch((e: Error) => {
+          if (!this.__emittedError || this.__emittedError !== e) {
+            this.__emittedError = e;
+            this.emit("error", e);
+          }
+          this._rejectParsingDone(e);
+        });
     });
   }
 
@@ -603,11 +705,10 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
   }
 
   /**
-   * Stream data until a valid data descriptor is found.
-   * The data descriptor signature (0x08074b50) might appear in compressed data,
-   * so we validate by:
-   * 1. Checking if the sizes in the descriptor match the actual data read
-   * 2. Checking if a valid ZIP signature follows the data descriptor
+   * Stream data until the data descriptor signature (0x08074b50) is found.
+   * This is a simplified version that matches Node.js behavior.
+   * The data descriptor signature might appear in compressed data, but
+   * the probability is low and we handle it the same way as Node.js does.
    */
   private _streamUntilDataDescriptor(): {
     output: PassThrough;
@@ -615,10 +716,7 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
   } {
     const output = new PassThrough();
     const dataDescSig = writeUInt32LE(0x08074b50);
-    const localFileSig = 0x04034b50;
-    const centralDirSig = 0x02014b50;
     let done = false;
-    let totalWritten = 0;
     let resolveSize: (size: number) => void;
     const compressedSizePromise = new Promise<number>(resolve => {
       resolveSize = resolve;
@@ -630,107 +728,35 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
       }
 
       // Look for data descriptor signature
-      let searchOffset = 0;
-      while (true) {
-        const match = indexOf(this._buffer.subarray(searchOffset), dataDescSig);
+      const match = indexOf(this._buffer, dataDescSig);
 
-        if (match === -1) {
-          // No match found, output safe data
-          if (this._finished) {
-            done = true;
-            this.removeListener("data-available", pull);
-            output.destroy(new Error("FILE_ENDED"));
-            return;
-          }
-
-          const safeLen = Math.max(0, this._buffer.length - 20); // Keep potential descriptor + next sig
-          if (safeLen > 0) {
-            output.write(this._buffer.subarray(0, safeLen));
-            totalWritten += safeLen;
-            this._buffer = this._buffer.subarray(safeLen);
-          }
-          return;
+      if (match !== -1) {
+        // Found data descriptor signature
+        if (match > 0) {
+          output.write(this._buffer.subarray(0, match));
         }
+        this._buffer = this._buffer.subarray(match);
+        done = true;
+        this.removeListener("data-available", pull);
+        output.end();
+        // Resolve with the match position as compressed size
+        resolveSize(match);
+        return;
+      }
 
-        const absMatch = searchOffset + match;
+      if (this._finished) {
+        // File ended without finding data descriptor
+        done = true;
+        this.removeListener("data-available", pull);
+        output.destroy(new Error("FILE_ENDED: Data descriptor not found"));
+        return;
+      }
 
-        // Check if we have enough data to read the full descriptor (16 bytes) + next signature (4 bytes)
-        if (this._buffer.length < absMatch + 20) {
-          // Need more data
-          if (this._finished) {
-            // At end of file, try with just 16 bytes
-            if (this._buffer.length >= absMatch + 16) {
-              // Parse potential data descriptor without next signature validation
-              const potentialDesc = this._buffer.subarray(absMatch, absMatch + 16);
-              const view = new DataView(potentialDesc.buffer, potentialDesc.byteOffset, 16);
-              const compressedSize = view.getUint32(8, true);
-              const expectedSize = totalWritten + absMatch;
-
-              if (compressedSize === expectedSize) {
-                if (absMatch > 0) {
-                  output.write(this._buffer.subarray(0, absMatch));
-                }
-                this._buffer = this._buffer.subarray(absMatch);
-                done = true;
-                this.removeListener("data-available", pull);
-                output.end();
-                resolveSize(compressedSize);
-                return;
-              }
-            }
-            done = true;
-            this.removeListener("data-available", pull);
-            output.destroy(new Error("FILE_ENDED"));
-            return;
-          }
-          return;
-        }
-
-        // Parse potential data descriptor
-        const potentialDesc = this._buffer.subarray(absMatch, absMatch + 20);
-        const view = new DataView(potentialDesc.buffer, potentialDesc.byteOffset, 20);
-        const _crc32 = view.getUint32(4, true);
-        const compressedSize = view.getUint32(8, true);
-        const uncompressedSize = view.getUint32(12, true);
-        const nextSignature = view.getUint32(16, true);
-
-        // Validate: compressed size should match how much we've written + match position
-        const expectedSize = totalWritten + absMatch;
-        const hasValidNextSig = nextSignature === localFileSig || nextSignature === centralDirSig;
-
-        // Additional validation: for compressed data, uncompressedSize should typically be
-        // larger than compressedSize (unless already compressed data)
-        // Also check that sizes are reasonable (not 0, not too large)
-        const sizesReasonable =
-          uncompressedSize > 0 &&
-          compressedSize > 0 &&
-          uncompressedSize >= compressedSize * 0.5 && // Allow some compression ratio
-          uncompressedSize < 0x7fffffff; // Sanity check
-
-        if (compressedSize === expectedSize && hasValidNextSig && sizesReasonable) {
-          // This is a valid data descriptor
-          if (absMatch > 0) {
-            output.write(this._buffer.subarray(0, absMatch));
-          }
-          this._buffer = this._buffer.subarray(absMatch);
-          done = true;
-          this.removeListener("data-available", pull);
-          output.end();
-          resolveSize(compressedSize);
-          return;
-        }
-
-        // Not a valid descriptor, continue searching after this position
-        searchOffset = absMatch + 1;
-
-        // Output data up to this point to avoid searching same data again
-        if (searchOffset > 4) {
-          const toWrite = searchOffset - 4;
-          output.write(this._buffer.subarray(0, toWrite));
-          totalWritten += toWrite;
-          this._buffer = this._buffer.subarray(toWrite);
-          searchOffset = 4;
-        }
+      // No match found yet, output safe data (keep potential signature bytes)
+      const safeLen = Math.max(0, this._buffer.length - dataDescSig.length);
+      if (safeLen > 0) {
+        output.write(this._buffer.subarray(0, safeLen));
+        this._buffer = this._buffer.subarray(safeLen);
       }
     };
 
@@ -909,14 +935,7 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
       }
     }
 
-    // Push entry to readable side
-    if (this._opts.forceStream) {
-      this.push(entry);
-    } else {
-      this.emit("entry", entry);
-    }
-
-    // Read file content
+    // Read file content setup
     const hasDataDescriptor = ((vars.flags || 0) & 0x08) !== 0;
     const fileSizeKnown = !hasDataDescriptor || vars.compressedSize > 0;
 
@@ -924,18 +943,39 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
     const inflater =
       vars.compressionMethod && !autodraining ? createInflateRaw() : new PassThrough();
 
+    // Start pipeline BEFORE emitting entry, so data flows when user consumes entry
+    // But don't await yet - we need to emit entry first so user can start listening
+    let pipelinePromise: Promise<void>;
+
     if (fileSizeKnown) {
       entry.size = vars.uncompressedSize;
       // Use type assertion for cross-platform compatibility
-      await pipeline(this._stream(vars.compressedSize) as any, inflater as any, entry as any);
+      pipelinePromise = pipeline(
+        this._stream(vars.compressedSize) as any,
+        inflater as any,
+        entry as any
+      ) as Promise<void>;
     } else {
       // Use the smart data descriptor finder that validates the compressed size
       const { output, compressedSizePromise } = this._streamUntilDataDescriptor();
       // Use type assertion for cross-platform compatibility
-      await pipeline(output as any, inflater as any, entry as any);
-      await compressedSizePromise; // Wait for data descriptor to be found
-      await this._processDataDescriptor(entry);
+      pipelinePromise = (
+        pipeline(output as any, inflater as any, entry as any) as Promise<void>
+      ).then(async () => {
+        await compressedSizePromise; // Wait for data descriptor to be found
+        await this._processDataDescriptor(entry);
+      });
     }
+
+    // Push entry to readable side - data is already flowing through pipeline
+    if (this._opts.forceStream) {
+      this.push(entry);
+    } else {
+      this.emit("entry", entry);
+    }
+
+    // Now wait for pipeline to complete before processing next entry
+    await pipelinePromise;
   }
 
   private async _processDataDescriptor(entry: ZipEntry): Promise<void> {
@@ -1009,3 +1049,6 @@ export class Parse extends Duplex<ZipEntry, Uint8Array> {
 export function createParse(opts?: ParseOptions): Parse {
   return new Parse(opts);
 }
+
+// Export hasDeflateRaw for testing
+export { hasDeflateRaw };

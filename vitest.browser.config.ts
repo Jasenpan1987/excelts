@@ -18,11 +18,14 @@ function browserRedirect(): Plugin {
     "/modules/zip/": {
       "./compress": `${zipDir}/compress.browser.ts`,
       "./crc32": `${zipDir}/crc32.browser.ts`,
-      "./stream-compress": `${zipDir}/stream-compress.browser.ts`
+      "./stream-compress": `${zipDir}/stream-compress.browser.ts`,
+      "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/unzip/": {
       "../zip/compress": `${zipDir}/compress.browser.ts`,
       "./parse": `${unzipDir}/parse.browser.ts`,
+      "./noop-stream": `${unzipDir}/noop-stream.browser.ts`,
+      "./buffer-stream": `${unzipDir}/buffer-stream.browser.ts`,
       "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/stream/": {

@@ -115,7 +115,7 @@ class ZipFileStream {
    * End the file stream.
    * Flushes any remaining compressed data and writes the data descriptor.
    */
-  end(chunk?: Uint8Array | string): void {
+  async end(chunk?: Uint8Array | string): Promise<void> {
     if (this._ended) {
       return;
     }
@@ -133,6 +133,9 @@ class ZipFileStream {
       // Push empty final chunk to trigger end
       this._file.push(new Uint8Array(0), true);
     }
+
+    // Wait for async compression to complete and data descriptor to be written
+    await this._file.complete();
 
     this.emit("finish");
     this._onFinish();
@@ -199,7 +202,10 @@ class ZipWriter {
         return;
       }
       // Write chunk immediately - TRUE STREAMING!
-      this.stream.write(new Uint8Array(data));
+      const chunk = new Uint8Array(data);
+      this.stream.write(chunk);
+      // Emit data event for listeners
+      this.emit("data", chunk);
       if (final) {
         this.stream.end();
         this.emit("finish");
@@ -306,7 +312,7 @@ class ZipWriter {
    * @param data - Data to add (string, ArrayBuffer, or Uint8Array)
    * @param options - Options including file name
    */
-  append(data: any, options: AppendOptions): void {
+  async append(data: any, options: AppendOptions): Promise<void> {
     let buffer: Uint8Array;
 
     if (Object.prototype.hasOwnProperty.call(options, "base64") && options.base64) {
@@ -331,7 +337,7 @@ class ZipWriter {
     const CHUNK_SIZE = 64 * 1024;
 
     if (buffer.length <= CHUNK_SIZE) {
-      fileStream.end(buffer);
+      await fileStream.end(buffer);
     } else {
       // Stream in chunks
       let offset = 0;
@@ -342,7 +348,7 @@ class ZipWriter {
         offset += chunkSize;
 
         if (offset >= buffer.length) {
-          fileStream.end(chunk);
+          await fileStream.end(chunk);
         } else {
           fileStream.write(chunk);
         }

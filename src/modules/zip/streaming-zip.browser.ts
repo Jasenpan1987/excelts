@@ -80,6 +80,10 @@ export class ZipDeflateFile {
   private _dataQueue: Uint8Array[] = [];
   private _finalQueued = false;
 
+  // Promise resolution for completion
+  private _completeResolve: (() => void) | null = null;
+  private _completePromise: Promise<void> | null = null;
+
   readonly name: string;
   readonly level: number;
   readonly nameBytes: Uint8Array;
@@ -246,6 +250,27 @@ export class ZipDeflateFile {
     };
 
     this._enqueueData(descriptor, true);
+
+    // Resolve completion promise
+    if (this._completeResolve) {
+      this._completeResolve();
+    }
+  }
+
+  /**
+   * Returns a promise that resolves when the file is completely written
+   * (including data descriptor)
+   */
+  complete(): Promise<void> {
+    if (this._emittedDataDescriptor) {
+      return Promise.resolve();
+    }
+    if (!this._completePromise) {
+      this._completePromise = new Promise<void>(resolve => {
+        this._completeResolve = resolve;
+      });
+    }
+    return this._completePromise;
   }
 
   getEntryInfo(): ZipEntryInfo | null {
