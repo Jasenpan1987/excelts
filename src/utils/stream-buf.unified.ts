@@ -2,7 +2,7 @@
  * StreamBuf - Cross-Platform Multi-purpose Read-Write Stream
  *
  * A unified implementation that works in both Node.js and Browser environments
- * using the cross-platform EventEmitter from @modules/stream.
+ * using the cross-platform EventEmitter from modules/stream.
  *
  * Features:
  * - As MemBuf: write data, then call toBuffer() to consolidate

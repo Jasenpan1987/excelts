@@ -22,6 +22,7 @@ export {
 export {
   createDeflateStream,
   createInflateStream,
+  hasDeflateRaw,
   type StreamCompressOptions
 } from "./stream-compress.browser";
 

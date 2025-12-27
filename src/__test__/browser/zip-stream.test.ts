@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { Zip, ZipDeflate, createDeflateStream } from "@modules/zip";
+import { Zip, ZipDeflate, createDeflateStream } from "../../modules/zip/index.browser";
 import { ZipParser } from "../../modules/unzip/zip-parser";
 import {
   runStreamingZipTests,

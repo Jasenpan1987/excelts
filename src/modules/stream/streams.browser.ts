@@ -21,11 +21,7 @@ import type {
   DataChunk
 } from "./types";
 
-import {
-  textEncoder,
-  textDecoder,
-  concatUint8Arrays as sharedConcatUint8Arrays
-} from "./shared";
+import { textEncoder, textDecoder, concatUint8Arrays as sharedConcatUint8Arrays } from "./shared";
 
 // =============================================================================
 // EventEmitter Implementation for Browser
@@ -1674,6 +1670,26 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     };
     const getInstance = (): Transform<TInput, TOutput> => this;
 
+    // Check if subclass overrides _transform (for Node.js compatibility)
+    // We need to check this at runtime since the subclass constructor runs after super()
+    const hasSubclassTransform = (): boolean => {
+      // If userTransform was provided in options, use that
+      if (userTransform) {
+        return false;
+      }
+      // Check if _transform is overridden (not the base class no-op)
+      const proto = Object.getPrototypeOf(this);
+      return proto._transform !== Transform.prototype._transform;
+    };
+
+    const hasSubclassFlush = (): boolean => {
+      if (userFlush) {
+        return false;
+      }
+      const proto = Object.getPrototypeOf(this);
+      return proto._flush !== Transform.prototype._flush;
+    };
+
     this._stream = new TransformStream<TInput, TOutput>({
       transform: async (chunk, controller) => {
         // Skip processing if already errored
@@ -1685,7 +1701,22 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
           // Set controller for push() to use
           setController(controller);
 
-          if (userTransform) {
+          // Check for subclass _transform override first
+          if (hasSubclassTransform()) {
+            // Call subclass _transform method (Node.js style)
+            await new Promise<void>((resolve, reject) => {
+              this._transform(chunk, "utf8", (err?: Error | null, data?: TOutput) => {
+                if (err) {
+                  reject(err);
+                } else {
+                  if (data !== undefined) {
+                    controller.enqueue(data);
+                  }
+                  resolve();
+                }
+              });
+            });
+          } else if (userTransform) {
             if (isNodeStyleTransform) {
               // Node.js style: transform(chunk, encoding, callback)
               await new Promise<void>((resolve, reject) => {
@@ -1726,42 +1757,55 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
           setController(null);
         }
       },
-      flush: userFlush
-        ? async controller => {
-            try {
-              setController(controller);
+      flush: async controller => {
+        try {
+          setController(controller);
 
-              if (isNodeStyleFlush) {
-                // Node.js style: flush(callback)
-                await new Promise<void>((resolve, reject) => {
-                  (userFlush as any).call(getInstance(), (err?: Error | null, data?: TOutput) => {
-                    if (err) {
-                      reject(err);
-                    } else {
-                      if (data !== undefined) {
-                        controller.enqueue(data);
-                      }
-                      resolve();
-                    }
-                  });
-                });
-              } else {
-                // Simple style: flush() => result
-                const result = await (
-                  userFlush as () => TOutput | void | Promise<TOutput | void>
-                )();
-                if (result !== undefined && result !== null) {
-                  controller.enqueue(result as TOutput);
+          // Check for subclass _flush override first
+          if (hasSubclassFlush()) {
+            await new Promise<void>((resolve, reject) => {
+              this._flush((err?: Error | null, data?: TOutput) => {
+                if (err) {
+                  reject(err);
+                } else {
+                  if (data !== undefined) {
+                    controller.enqueue(data);
+                  }
+                  resolve();
                 }
+              });
+            });
+          } else if (userFlush) {
+            if (isNodeStyleFlush) {
+              // Node.js style: flush(callback)
+              await new Promise<void>((resolve, reject) => {
+                (userFlush as any).call(getInstance(), (err?: Error | null, data?: TOutput) => {
+                  if (err) {
+                    reject(err);
+                  } else {
+                    if (data !== undefined) {
+                      controller.enqueue(data);
+                    }
+                    resolve();
+                  }
+                });
+              });
+            } else {
+              // Simple style: flush() => result
+              const result = await (userFlush as () => TOutput | void | Promise<TOutput | void>)();
+              if (result !== undefined && result !== null) {
+                controller.enqueue(result as TOutput);
               }
-            } catch (err) {
-              controller.error(err);
-              emitEvent("error", err);
-            } finally {
-              setController(null);
             }
           }
-        : undefined
+          // No flush defined - nothing to do
+        } catch (err) {
+          controller.error(err);
+          emitEvent("error", err);
+        } finally {
+          setController(null);
+        }
+      }
     });
 
     this._readable = new Readable<TOutput>({
@@ -2021,6 +2065,32 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     nodeStream: Transform<TIn, TOut>
   ): TransformStream<TIn, TOut> {
     return nodeStream.webStream;
+  }
+
+  // =========================================================================
+  // Base Class Methods (for subclass override detection)
+  // =========================================================================
+
+  /**
+   * Base transform method - can be overridden by subclasses.
+   * Default behavior: pass through chunk unchanged.
+   */
+  _transform(
+    chunk: TInput,
+    encoding: string,
+    callback: (error?: Error | null, data?: TOutput) => void
+  ): void {
+    // Default: pass through unchanged
+    callback(null, chunk as unknown as TOutput);
+  }
+
+  /**
+   * Base flush method - can be overridden by subclasses.
+   * Called when the stream ends to allow final processing.
+   */
+  _flush(callback: (error?: Error | null, data?: TOutput) => void): void {
+    // Default: no-op
+    callback();
   }
 }
 

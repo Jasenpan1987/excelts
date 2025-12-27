@@ -54,9 +54,7 @@ function browserRedirect(): Plugin {
   };
 
   const aliases: Record<string, string> = {
-    "@modules/stream/streams": `${streamDir}/streams.browser.ts`,
-    "@modules/zip": `${zipDir}/index.browser.ts`,
-    "@modules/csv": `${csvDir}/csv.browser.ts`
+    // No aliases - using relative paths
   };
 
   return {
