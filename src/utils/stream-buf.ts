@@ -311,9 +311,6 @@ class StreamBuf extends EventEmitter {
     } else {
       if (!this.paused) {
         this.emit("data", chunk.toBuffer());
-        // Yield to event loop to allow async listeners (like compression streams) to process
-        // This enables true streaming in browsers where CompressionStream is async
-        await Promise.resolve();
       }
       this._writeToBuffers(chunk);
       this.emit("readable");
