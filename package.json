@@ -30,11 +30,11 @@
     "node": ">=20.0.0"
   },
   "browserslist": [
-    "chrome >= 85",
-    "edge >= 85",
-    "firefox >= 79",
-    "safari >= 14",
-    "opera >= 71"
+    "chrome >= 89",
+    "edge >= 89",
+    "firefox >= 102",
+    "safari >= 14.1",
+    "opera >= 75"
   ],
   "exports": {
     ".": {

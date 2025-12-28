@@ -5,10 +5,10 @@
  * Fallback: Pure JS DEFLATE implementation for older browsers
  *
  * Supported browsers with fallback:
- * - Chrome >= 85
- * - Firefox >= 79
- * - Safari >= 14
- * - Edge >= 85
+ * - Chrome >= 89
+ * - Firefox >= 102
+ * - Safari >= 14.1
+ * - Edge >= 89
  */
 
 import { type CompressOptions, compressWithStream, decompressWithStream } from "./compress.base";
