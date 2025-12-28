@@ -32,7 +32,7 @@ import { theme1Xml } from "./xml/theme1";
 import { RelType } from "./rel-type";
 import { StreamBuf } from "../utils/stream-buf";
 import { bufferToString, base64ToUint8Array } from "../utils/utils";
-import { ZipWriter } from "../utils/zip-stream";
+import { ZipWriter } from "../modules/zip/streaming-zip";
 import { ZipParser } from "../modules/unzip";
 import { PassThrough } from "../modules/stream";
 

@@ -36,12 +36,10 @@ function browserRedirect(): Plugin {
     },
     "/utils/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "./zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "./utils": `${utilsDir}/utils.browser.ts`
     },
     // xlsx imports
     "/xlsx/": {
-      "../utils/zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`,
       "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`
     },

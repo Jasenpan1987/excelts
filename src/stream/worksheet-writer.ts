@@ -602,7 +602,7 @@ class WorksheetWriter {
         options && "spinCount" in options ? options.spinCount : 100000; // allow user specified spinCount
       this.sheetProtection.hashValue = await Encryptor.convertPasswordToHash(
         password,
-        "SHA512",
+        "SHA-512",
         this.sheetProtection.saltValue,
         this.sheetProtection.spinCount
       );

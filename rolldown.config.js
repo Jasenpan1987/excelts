@@ -37,8 +37,8 @@ const browserAlias = {
 
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   // Note: stream-buf.ts is now cross-platform (uses EventEmitter from modules/stream)
-  [path.join(srcPath, "utils/zip-stream")]: path.join(srcPath, "utils/zip-stream.browser.ts"),
   [path.join(srcPath, "utils/utils")]: path.join(srcPath, "utils/utils.browser.ts"),
+  [path.join(srcPath, "utils/encryptor")]: path.join(srcPath, "utils/encryptor.browser.ts"),
 
   // ZIP utilities - browser versions use CompressionStream instead of Node.js zlib
   [path.join(srcPath, "modules/zip/crc32")]: path.join(srcPath, "modules/zip/crc32.browser.ts"),

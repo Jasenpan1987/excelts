@@ -417,5 +417,114 @@ export class StreamingZip {
   }
 }
 
+// =============================================================================
+// ZipWriter - Simple wrapper for Excel file generation (Browser version)
+// =============================================================================
+
+const textEncoder = new TextEncoder();
+
+/**
+ * Convert base64 string to Uint8Array
+ */
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+type EventCallback = (...args: any[]) => void;
+
+/**
+ * Simple ZipWriter for Excel file generation
+ * Wraps StreamingZip with a minimal API
+ */
+export class ZipWriter {
+  private zip: StreamingZip;
+  private events: Map<string, EventCallback[]> = new Map();
+  private pipedStream: any = null;
+  private level: number;
+  private finalized = false;
+  private pendingFiles: Array<{ file: ZipDeflateFile; buffer: Uint8Array }> = [];
+  private processing = false;
+
+  constructor(options?: { level?: number }) {
+    this.level = options?.level ?? 6;
+    this.zip = new StreamingZip((err, data, final) => {
+      if (err) {
+        this._emit("error", err);
+      } else {
+        this._emit("data", data);
+        if (this.pipedStream) {
+          this.pipedStream.write(data);
+        }
+        if (final) {
+          if (this.pipedStream) {
+            this.pipedStream.end();
+          }
+          this._emit("finish");
+        }
+      }
+    });
+  }
+
+  private _emit(event: string, ...args: any[]): void {
+    const callbacks = this.events.get(event);
+    if (callbacks) {
+      for (const cb of callbacks) {
+        cb(...args);
+      }
+    }
+  }
+
+  on(event: string, callback: EventCallback): this {
+    const callbacks = this.events.get(event) || [];
+    callbacks.push(callback);
+    this.events.set(event, callbacks);
+    return this;
+  }
+
+  pipe(stream: any): any {
+    this.pipedStream = stream;
+    return stream;
+  }
+
+  async append(data: any, options: { name: string; base64?: boolean }): Promise<void> {
+    if (this.finalized) {
+      throw new Error("Cannot append after finalize");
+    }
+
+    let buffer: Uint8Array;
+    if (options.base64) {
+      buffer = base64ToUint8Array(typeof data === "string" ? data : String(data));
+    } else if (typeof data === "string") {
+      buffer = textEncoder.encode(data);
+    } else if (data instanceof Uint8Array) {
+      buffer = data;
+    } else if (ArrayBuffer.isView(data)) {
+      buffer = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    } else if (data instanceof ArrayBuffer) {
+      buffer = new Uint8Array(data);
+    } else {
+      buffer = data;
+    }
+
+    const file = new ZipDeflateFile(options.name, { level: this.level });
+    this.zip.add(file);
+    file.push(buffer, true);
+    await file.complete();
+  }
+
+  async finalize(): Promise<void> {
+    if (this.finalized) {
+      return;
+    }
+    this.finalized = true;
+    this.zip.end();
+  }
+}
+
 // Export aliases for fflate compatibility
 export { StreamingZip as Zip, ZipDeflateFile as ZipDeflate };

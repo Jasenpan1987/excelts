@@ -3,7 +3,7 @@
  * ZIP files created by StreamingZip/ZipWriter
  */
 import { describe, it, expect } from "vitest";
-import { ZipWriter } from "../../utils/zip-stream.browser";
+import { ZipWriter } from "../../modules/zip/streaming-zip.browser";
 import { Parse } from "../../modules/unzip/parse.browser";
 
 // Type helper for browser Parse which has different methods than Node version
