@@ -6,7 +6,7 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-import { Transform, concatUint8Arrays, type Readable } from "../stream/streams";
+import { Transform, concatUint8Arrays, type Readable } from "../stream";
 
 /**
  * Collects all data from a readable stream into a single Uint8Array

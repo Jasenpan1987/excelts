@@ -19,7 +19,7 @@ import { AppXform } from "../xlsx/xform/core/app-xform";
 import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { theme1Xml } from "../xlsx/xml/theme1";
-import { Writable, stringToUint8Array } from "../modules/stream/streams";
+import { Writable, stringToUint8Array } from "../modules/stream";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 
 // ============================================================================

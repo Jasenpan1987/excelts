@@ -7,7 +7,7 @@
  * API compatible with Node.js version - supports .on("data"), .on("end"), .write(callback), .end()
  */
 
-import { EventEmitter } from "../stream/streams";
+import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
 
 export interface StreamCompressOptions {

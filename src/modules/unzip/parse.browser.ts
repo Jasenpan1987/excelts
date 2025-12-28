@@ -9,7 +9,7 @@
  * License: MIT
  */
 
-import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream/streams";
+import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";

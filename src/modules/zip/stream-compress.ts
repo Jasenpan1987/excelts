@@ -6,7 +6,7 @@
  */
 
 import { createDeflateRaw, createInflateRaw, constants, type DeflateRaw } from "zlib";
-import { Transform, type TransformCallback } from "stream";
+import { Transform, type TransformCallback } from "../stream";
 
 export interface StreamCompressOptions {
   level?: number;
@@ -18,7 +18,6 @@ export interface StreamCompressOptions {
  */
 class TrueStreamingDeflate extends Transform {
   private deflate: DeflateRaw;
-  private pendingFlush: Promise<void> | null = null;
 
   constructor(level: number) {
     super();

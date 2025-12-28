@@ -6,7 +6,7 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-import { Duplex, PassThrough, Transform, concatUint8Arrays } from "../stream/streams";
+import { Duplex, PassThrough, Transform, concatUint8Arrays } from "../stream";
 
 const STR_FUNCTION = "function";
 

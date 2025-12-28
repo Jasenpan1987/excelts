@@ -5,7 +5,7 @@
  */
 
 import fs from "fs";
-import type { Readable } from "stream";
+import type { Readable } from "../modules/stream";
 import os from "os";
 import { join } from "path";
 import { iterateStream } from "../utils/iterate-stream";

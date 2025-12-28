@@ -7,8 +7,7 @@
  */
 
 import zlib from "zlib";
-import type { Transform } from "../stream/streams";
-import { PassThrough, pipeline } from "../stream/streams";
+import { type Transform, PassThrough, pipeline } from "../stream";
 import { PullStream } from "./pull-stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";

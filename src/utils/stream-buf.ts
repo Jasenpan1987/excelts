@@ -10,7 +10,7 @@
  * - As readable stream: feed data into writable part and read from it
  */
 
-import { EventEmitter } from "../modules/stream/streams";
+import { EventEmitter } from "../modules/stream";
 import { StringBuf } from "./string-buf";
 
 // =============================================================================

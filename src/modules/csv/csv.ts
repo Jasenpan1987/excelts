@@ -11,7 +11,7 @@ import {
   type CsvStreamReadOptions,
   type CsvStreamWriteOptions
 } from "./csv.browser";
-import type { Readable, Writable } from "../stream/streams";
+import type { Readable, Writable } from "../stream";
 import type { Worksheet } from "../../doc/worksheet";
 
 class CSV extends CSVBrowser {

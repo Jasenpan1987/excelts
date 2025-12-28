@@ -7,12 +7,8 @@
 
 import { DateParser, DateFormatter, type DateFormat } from "../../utils/datetime";
 import { parseCsv, formatCsv, type CsvParseOptions, type CsvFormatOptions } from "./csv-core";
-import {
-  CsvParserStream,
-  CsvFormatterStream,
-  type CsvFormatterStreamOptions
-} from "./csv-stream";
-import type { Readable, Writable } from "../stream/streams";
+import { CsvParserStream, CsvFormatterStream, type CsvFormatterStreamOptions } from "./csv-stream";
+import type { Readable, Writable } from "../stream";
 import type { Workbook } from "../../doc/workbook";
 import type { Worksheet } from "../../doc/worksheet";
 import type { CellErrorValue } from "../../types";

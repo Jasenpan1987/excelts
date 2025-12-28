@@ -21,7 +21,7 @@
  * await zip.finalize();
  * ```
  */
-import { EventEmitter, type Readable } from "stream";
+import { EventEmitter, type Readable } from "../modules/stream";
 import { StreamingZip, ZipDeflateFile } from "../modules/zip/index";
 import { StreamBuf } from "./stream-buf";
 

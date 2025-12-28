@@ -5,7 +5,7 @@ import {
   createTransform,
   createCollector,
   pipeline as myPipeline
-} from "../modules/stream/streams";
+} from "../modules/stream";
 
 const pipelineAsync = promisify(pipeline);
 

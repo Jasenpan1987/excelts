@@ -1,4 +1,4 @@
-import { EventEmitter } from "../modules/stream/streams";
+import { EventEmitter } from "../modules/stream";
 import { parseSax } from "../utils/parse-sax";
 import { Enums } from "../doc/enums";
 import { RelType } from "../xlsx/rel-type";

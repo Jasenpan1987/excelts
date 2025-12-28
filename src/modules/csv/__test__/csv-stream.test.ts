@@ -8,8 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import path from "path";
-import { Readable, Writable } from "stream";
-import { pipeline } from "stream/promises";
+import { Readable, Writable, pipeline } from "../../stream";
 import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
 import { Workbook } from "../../../doc/workbook";
 

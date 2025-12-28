@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { Readable, Writable } from "stream";
+import { Readable, Writable } from "../../stream";
 import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
 
 describe("True Streaming Verification - CSV Node.js", () => {

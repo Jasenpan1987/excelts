@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PullStream } from "../pull-stream";
-import { Readable } from "stream";
-import { concatUint8Arrays } from "../../stream/streams";
+import { Readable, concatUint8Arrays } from "../../stream";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();

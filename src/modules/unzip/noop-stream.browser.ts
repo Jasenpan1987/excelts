@@ -6,7 +6,7 @@
  * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
  */
 
-import { Transform } from "../stream/streams";
+import { Transform } from "../stream";
 
 /**
  * A no-op transform stream that discards all data.

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createReadStream } from "fs";
 import { join } from "path";
-import { PassThrough } from "stream";
+import { PassThrough } from "../../stream";
 import { Parse, createParse, type ZipEntry } from "../parse";
 
 // Path to test xlsx file (xlsx files are zip archives)

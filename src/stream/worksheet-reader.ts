@@ -1,4 +1,4 @@
-import { EventEmitter } from "../modules/stream/streams";
+import { EventEmitter } from "../modules/stream";
 import { parseSax } from "../utils/parse-sax";
 import { xmlDecode, isDateFmt, excelToDate } from "../utils/utils";
 import { colCache } from "../utils/col-cache";

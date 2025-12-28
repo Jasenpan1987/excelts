@@ -4,7 +4,7 @@
  * Uses Node.js-specific APIs to verify TRUE streaming behavior.
  */
 
-import { PassThrough, Readable } from "stream";
+import { PassThrough, Readable } from "../../modules/stream";
 import { beforeAll } from "vitest";
 import { createTrueStreamingTests } from "../utils/true-streaming-tests";
 

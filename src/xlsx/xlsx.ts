@@ -11,7 +11,7 @@
  */
 
 import fs from "fs";
-import { PassThrough } from "stream";
+import { PassThrough } from "../modules/stream";
 import { ZipWriter } from "../utils/zip-stream";
 import { StreamBuf } from "../utils/stream-buf";
 import { fileExists, bufferToString } from "../utils/utils";

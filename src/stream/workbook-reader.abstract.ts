@@ -6,7 +6,7 @@
  * 2. Implement waiting worksheet storage strategy (memory vs temp file)
  */
 
-import { EventEmitter, Readable } from "../modules/stream/streams";
+import { EventEmitter, Readable } from "../modules/stream";
 import { iterateStream } from "../utils/iterate-stream";
 import { parseSax } from "../utils/parse-sax";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";

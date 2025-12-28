@@ -12,7 +12,7 @@ import { XLSX } from "../xlsx/xlsx";
 import { CSV } from "../modules/csv/csv";
 import { WorkbookWriter, type WorkbookWriterOptions } from "../stream/workbook-writer";
 import { WorkbookReader, type WorkbookReaderOptions } from "../stream/workbook-reader";
-import type { Readable } from "stream";
+import type { Readable } from "../modules/stream";
 
 class Workbook extends WorkbookBase {
   /**

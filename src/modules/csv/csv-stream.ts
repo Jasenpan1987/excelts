@@ -5,7 +5,7 @@
  * Works identically in both Node.js and Browser environments.
  */
 
-import { Transform, type Readable } from "../stream/streams";
+import { Transform, type Readable } from "../stream";
 import type {
   CsvParseOptions,
   CsvFormatOptions,
