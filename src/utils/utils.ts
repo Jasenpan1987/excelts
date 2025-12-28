@@ -33,10 +33,11 @@ export {
 // File system utilities (Node.js only)
 // =============================================================================
 
-export function fileExists(path: string): Promise<boolean> {
-  return new Promise(resolve => {
-    fs.access(path, fs.constants.F_OK, err => {
-      resolve(!err);
-    });
-  });
+export async function fileExists(path: string): Promise<boolean> {
+  try {
+    await fs.promises.access(path, fs.constants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }

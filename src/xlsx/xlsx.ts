@@ -17,16 +17,8 @@ import fs from "fs";
 import { fileExists } from "../utils/utils";
 import { XLSX as XLSXBase, type IZipWriter } from "./xlsx.browser";
 
-function fsReadFileAsync(filename: string, options?: any): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    fs.readFile(filename, options, (error, data) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve(data);
-      }
-    });
-  });
+async function fsReadFileAsync(filename: string, options?: any): Promise<Buffer> {
+  return fs.promises.readFile(filename, options);
 }
 
 class XLSX extends XLSXBase {
