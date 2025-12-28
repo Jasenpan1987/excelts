@@ -5,7 +5,7 @@
  */
 
 import { describe } from "vitest";
-import { Workbook } from "../../doc/workbook.browser";
+import { Workbook } from "../../doc/workbook";
 import {
   parseCsvToWorksheet,
   formatWorksheetToCsv,

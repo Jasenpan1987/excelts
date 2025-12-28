@@ -7,7 +7,6 @@ const unzipDir = path.resolve("./src/modules/unzip");
 const streamDir = path.resolve("./src/modules/stream");
 const utilsDir = path.resolve("./src/utils");
 const xlsxDir = path.resolve("./src/xlsx");
-const docDir = path.resolve("./src/doc");
 const streamWriterDir = path.resolve("./src/stream");
 
 /**
@@ -33,15 +32,13 @@ function browserRedirect(): Plugin {
     },
     "/modules/csv/": {
       "../stream/streams": `${streamDir}/streams.browser.ts`,
-      "./streams": `${streamDir}/streams.browser.ts`,
-      "../../doc/workbook": `${docDir}/workbook.browser.ts`
+      "./streams": `${streamDir}/streams.browser.ts`
     },
     "/utils/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
       "./zip-stream": `${utilsDir}/zip-stream.browser.ts`,
       "./encryptor": `${utilsDir}/encryptor.browser.ts`,
-      "./utils": `${utilsDir}/utils.browser.ts`,
-      "../doc/workbook": `${docDir}/workbook.browser.ts`
+      "./utils": `${utilsDir}/utils.browser.ts`
     },
     // xlsx imports
     "/xlsx/": {
@@ -53,7 +50,9 @@ function browserRedirect(): Plugin {
     // doc imports
     "/doc/": {
       "../xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`
+      "../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../stream/workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
+      "../stream/workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`
     },
     // stream writer/reader imports (src/stream/)
     "/stream/": {
@@ -71,7 +70,6 @@ function browserRedirect(): Plugin {
     },
     // browser test imports (from src/__test__/browser/)
     "/__test__/browser/": {
-      "../../doc/workbook": `${docDir}/workbook.browser.ts`,
       "../../stream/workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
       "../../stream/workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`
     }

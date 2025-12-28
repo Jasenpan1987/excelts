@@ -7,7 +7,7 @@
 // Main Classes (Browser-compatible)
 // =============================================================================
 
-export { Workbook } from "./doc/workbook.browser";
+export { Workbook } from "./doc/workbook";
 export { Worksheet } from "./doc/worksheet";
 export { Row } from "./doc/row";
 export { Column } from "./doc/column";

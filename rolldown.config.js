@@ -15,7 +15,6 @@ const banner = `/*!
 const srcPath = path.resolve("./src");
 const browserAlias = {
   // Core modules with platform-specific implementations
-  [path.join(srcPath, "doc/workbook")]: path.join(srcPath, "doc/workbook.browser.ts"),
   [path.join(srcPath, "xlsx/xlsx")]: path.join(srcPath, "xlsx/xlsx.browser.ts"),
   [path.join(srcPath, "modules/csv/csv")]: path.join(srcPath, "modules/csv/csv.browser.ts"),
 
@@ -25,6 +24,17 @@ const browserAlias = {
     srcPath,
     "modules/stream/streams.browser.ts"
   ),
+
+  // Streaming workbook reader/writer - browser uses base version (no file system)
+  [path.join(srcPath, "stream/workbook-writer")]: path.join(
+    srcPath,
+    "stream/workbook-writer.base.ts"
+  ),
+  [path.join(srcPath, "stream/workbook-reader")]: path.join(
+    srcPath,
+    "stream/workbook-reader.base.ts"
+  ),
+
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   // Note: stream-buf.ts is now cross-platform (uses EventEmitter from modules/stream)
   [path.join(srcPath, "utils/zip-stream")]: path.join(srcPath, "utils/zip-stream.browser.ts"),
