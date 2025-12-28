@@ -37,13 +37,11 @@ function browserRedirect(): Plugin {
     "/utils/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
       "./zip-stream": `${utilsDir}/zip-stream.browser.ts`,
-      "./encryptor": `${utilsDir}/encryptor.browser.ts`,
       "./utils": `${utilsDir}/utils.browser.ts`
     },
     // xlsx imports
     "/xlsx/": {
       "../utils/zip-stream": `${utilsDir}/zip-stream.browser.ts`,
-      "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`,
       "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`
     },
@@ -65,7 +63,6 @@ function browserRedirect(): Plugin {
       "./worksheet-reader.base": `${streamWriterDir}/worksheet-reader.base.ts`,
       "./workbook-reader.base": `${streamWriterDir}/workbook-reader.base.ts`,
       "./hyperlink-reader.base": `${streamWriterDir}/hyperlink-reader.base.ts`,
-      "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`
     },
     // browser test imports (from src/__test__/browser/)

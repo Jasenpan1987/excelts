@@ -8,6 +8,7 @@ import { Image, type ImageModel } from "./image";
 import { Table, type TableModel } from "./table";
 import { DataValidations } from "./data-validations";
 import { Encryptor } from "../utils/encryptor";
+import { uint8ArrayToBase64 } from "../utils/utils";
 import { makePivotTable, type PivotTable, type PivotTableModel } from "./pivot-table";
 import { copyStyle } from "../utils/copy-style";
 import type { Workbook } from "./workbook";
@@ -1035,7 +1036,7 @@ class Worksheet {
       }
       if (password) {
         this.sheetProtection.algorithmName = "SHA-512";
-        this.sheetProtection.saltValue = Encryptor.randomBytes(16).toString("base64");
+        this.sheetProtection.saltValue = uint8ArrayToBase64(Encryptor.randomBytes(16));
         this.sheetProtection.spinCount =
           options && "spinCount" in options ? options.spinCount : 100000; // allow user specified spinCount
         this.sheetProtection.hashValue = Encryptor.convertPasswordToHash(

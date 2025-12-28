@@ -1,6 +1,7 @@
 import { RelType } from "../xlsx/rel-type";
 import { colCache } from "../utils/col-cache";
 import { Encryptor } from "../utils/encryptor";
+import { uint8ArrayToBase64 } from "../utils/utils";
 import { Dimensions } from "../doc/range";
 import { StringBuf } from "../utils/string-buf";
 import { Row } from "../doc/row";
@@ -599,7 +600,7 @@ class WorksheetWriter {
       }
       if (password) {
         this.sheetProtection.algorithmName = "SHA-512";
-        this.sheetProtection.saltValue = Encryptor.randomBytes(16).toString("base64");
+        this.sheetProtection.saltValue = uint8ArrayToBase64(Encryptor.randomBytes(16));
         this.sheetProtection.spinCount =
           options && "spinCount" in options ? options.spinCount : 100000; // allow user specified spinCount
         this.sheetProtection.hashValue = Encryptor.convertPasswordToHash(

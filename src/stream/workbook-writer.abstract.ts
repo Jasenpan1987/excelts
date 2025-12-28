@@ -8,6 +8,7 @@
 
 import { Zip, ZipDeflate } from "../modules/zip/streaming-zip";
 import { StreamBuf } from "../utils/stream-buf";
+import { base64ToUint8Array } from "../utils/utils";
 import { RelType } from "../xlsx/rel-type";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";
 import { SharedStrings } from "../utils/shared-strings";
@@ -499,18 +500,6 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
       this.zip.end();
     });
   }
-}
-
-function base64ToUint8Array(base64: string): Uint8Array {
-  if (typeof atob === "function") {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  }
-  return new Uint8Array(Buffer.from(base64, "base64"));
 }
 
 export const WorkbookWriterOptionsSchema = {

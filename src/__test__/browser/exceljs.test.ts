@@ -37,8 +37,11 @@ describe("ExcelTS Browser Tests", () => {
 
     const buffer = await wb.xlsx.writeBuffer(options);
 
+    // Convert Uint8Array to base64 string
+    const base64String = btoa(String.fromCharCode(...buffer));
+
     const wb2 = new Workbook();
-    await wb2.xlsx.load(buffer.toString("base64"), options);
+    await wb2.xlsx.load(base64String, options);
 
     const ws2 = wb2.getWorksheet("blort");
     expect(ws2).toBeTruthy();

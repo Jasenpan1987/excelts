@@ -23,7 +23,10 @@ export {
   range,
   toSortedArray,
   objectFromProps,
-  bufferToString
+  bufferToString,
+  base64ToUint8Array,
+  uint8ArrayToBase64,
+  stringToUtf16Le
 } from "./utils.base";
 
 // =============================================================================
