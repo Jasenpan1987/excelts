@@ -585,39 +585,34 @@ class WorksheetWriter {
 
   // =========================================================================
   // Worksheet Protection
-  protect(password?: string, options?: Partial<WorksheetProtection>): Promise<void> {
-    // TODO: make this function truly async
-    // perhaps marshal to worker thread or something
-    return new Promise(resolve => {
-      this.sheetProtection = {
-        sheet: true
-      };
-      if (options && "spinCount" in options) {
-        // force spinCount to be integer >= 0
-        options.spinCount = Number.isFinite(options.spinCount)
-          ? Math.round(Math.max(0, options.spinCount))
-          : 100000;
+  async protect(password?: string, options?: Partial<WorksheetProtection>): Promise<void> {
+    this.sheetProtection = {
+      sheet: true
+    };
+    if (options && "spinCount" in options) {
+      // force spinCount to be integer >= 0
+      options.spinCount = Number.isFinite(options.spinCount)
+        ? Math.round(Math.max(0, options.spinCount))
+        : 100000;
+    }
+    if (password) {
+      this.sheetProtection.algorithmName = "SHA-512";
+      this.sheetProtection.saltValue = uint8ArrayToBase64(Encryptor.randomBytes(16));
+      this.sheetProtection.spinCount =
+        options && "spinCount" in options ? options.spinCount : 100000; // allow user specified spinCount
+      this.sheetProtection.hashValue = await Encryptor.convertPasswordToHash(
+        password,
+        "SHA512",
+        this.sheetProtection.saltValue,
+        this.sheetProtection.spinCount
+      );
+    }
+    if (options) {
+      this.sheetProtection = Object.assign(this.sheetProtection, options);
+      if (!password && "spinCount" in options) {
+        delete this.sheetProtection.spinCount;
       }
-      if (password) {
-        this.sheetProtection.algorithmName = "SHA-512";
-        this.sheetProtection.saltValue = uint8ArrayToBase64(Encryptor.randomBytes(16));
-        this.sheetProtection.spinCount =
-          options && "spinCount" in options ? options.spinCount : 100000; // allow user specified spinCount
-        this.sheetProtection.hashValue = Encryptor.convertPasswordToHash(
-          password,
-          "SHA512",
-          this.sheetProtection.saltValue,
-          this.sheetProtection.spinCount
-        );
-      }
-      if (options) {
-        this.sheetProtection = Object.assign(this.sheetProtection, options);
-        if (!password && "spinCount" in options) {
-          delete this.sheetProtection.spinCount;
-        }
-      }
-      resolve();
-    });
+    }
   }
 
   unprotect(): void {
