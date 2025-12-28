@@ -1,4 +1,4 @@
-import type { EventEmitter } from "events";
+import type { EventEmitter } from "../modules/stream/streams";
 
 interface Readable extends EventEmitter {
   resume(): void;

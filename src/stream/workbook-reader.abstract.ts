@@ -1,0 +1,528 @@
+/**
+ * WorkbookReaderBase - Abstract Base Class for Streaming Workbook Reader
+ *
+ * Contains all shared logic. Subclasses only need to:
+ * 1. Pass in the correct WorksheetReader/HyperlinkReader classes
+ * 2. Implement waiting worksheet storage strategy (memory vs temp file)
+ */
+
+import { EventEmitter, Readable } from "../modules/stream/streams";
+import { iterateStream } from "../utils/iterate-stream";
+import { parseSax } from "../utils/parse-sax";
+import { StylesXform } from "../xlsx/xform/style/styles-xform";
+import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
+import { RelationshipsXform } from "../xlsx/xform/core/relationships-xform";
+import { createParse } from "../modules/unzip/parse";
+import type { WorksheetState, Font, WorkbookProperties } from "../types";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface InternalWorksheetOptions {
+  worksheets?: "emit" | "ignore" | "prep";
+  sharedStrings?: "cache" | "emit" | "ignore";
+  hyperlinks?: "cache" | "emit" | "ignore";
+  styles?: "cache" | "ignore";
+  entries?: "emit" | "ignore";
+}
+
+export interface SharedStringRichText {
+  richText: Array<{ font: Partial<Font> | null; text: string | null }>;
+}
+
+export type SharedStringValue = string | SharedStringRichText;
+
+export interface WorkbookRelationship {
+  Id: string;
+  Target: string;
+  Type?: string;
+}
+
+export interface SheetMetadata {
+  id: number;
+  name: string;
+  state?: WorksheetState;
+  rId: string;
+}
+
+export interface WorkbookModel {
+  sheets?: SheetMetadata[];
+  properties?: Partial<WorkbookProperties>;
+  views?: unknown[];
+  definedNames?: unknown[];
+}
+
+export interface WorkbookPropertiesXform {
+  model?: Partial<WorkbookProperties>;
+}
+
+export interface EntryPayload {
+  type: "shared-strings" | "styles" | "workbook" | "worksheet" | "hyperlinks";
+  id?: string;
+}
+
+export type ParseEventType = "shared-strings" | "worksheet" | "hyperlinks";
+
+export interface SharedStringEvent {
+  eventType: "shared-strings";
+  value: { index: number; text: SharedStringValue };
+}
+
+export interface WorksheetReadyEvent<TWorksheetReader> {
+  eventType: "worksheet";
+  value: TWorksheetReader;
+}
+
+export interface HyperlinksEvent<THyperlinkReader> {
+  eventType: "hyperlinks";
+  value: THyperlinkReader;
+}
+
+export type ParseEvent<TWorksheetReader, THyperlinkReader> =
+  | SharedStringEvent
+  | WorksheetReadyEvent<TWorksheetReader>
+  | HyperlinksEvent<THyperlinkReader>;
+
+export interface WaitingWorksheetEntry {
+  eventType: "waiting-worksheet";
+  sheetNo: string;
+  entry: any;
+}
+
+export type CommonInput = Uint8Array | ArrayBuffer | Readable;
+
+export interface WorkbookReaderOptions {
+  worksheets?: "emit" | "ignore";
+  sharedStrings?: "cache" | "emit" | "ignore";
+  hyperlinks?: "cache" | "emit" | "ignore";
+  styles?: "cache" | "ignore";
+  entries?: "emit" | "ignore";
+}
+
+/** Constructor type for WorksheetReader/HyperlinkReader */
+export interface ReaderConstructor<TReader, TWorkbook> {
+  new (params: {
+    workbook: TWorkbook;
+    id: number;
+    iterator: AsyncIterable<never>;
+    options: InternalWorksheetOptions;
+  }): TReader;
+}
+
+// ============================================================================
+// Base Class
+// ============================================================================
+
+export abstract class WorkbookReaderBase<
+  TInput,
+  TWorksheetReader extends EventEmitter & {
+    id?: number | string;
+    name?: string;
+    state?: WorksheetState;
+  },
+  THyperlinkReader extends EventEmitter,
+  TWaitingWorksheet = unknown
+> extends EventEmitter {
+  input: TInput;
+  options: {
+    worksheets: "emit" | "ignore";
+    sharedStrings: "cache" | "emit" | "ignore";
+    hyperlinks: "cache" | "emit" | "ignore";
+    styles: "cache" | "ignore";
+    entries: "emit" | "ignore";
+  };
+  styles: StylesXform;
+  stream?: Readable;
+  sharedStrings?: SharedStringValue[];
+  workbookRels?: WorkbookRelationship[];
+  properties?: WorkbookPropertiesXform;
+  model?: WorkbookModel;
+
+  // Reader classes passed by subclass
+  protected WorksheetReaderClass: ReaderConstructor<TWorksheetReader, this>;
+  protected HyperlinkReaderClass: ReaderConstructor<THyperlinkReader, this>;
+
+  constructor(
+    input: TInput,
+    options: WorkbookReaderOptions,
+    WorksheetReaderClass: ReaderConstructor<TWorksheetReader, any>,
+    HyperlinkReaderClass: ReaderConstructor<THyperlinkReader, any>
+  ) {
+    super();
+    this.input = input;
+    this.WorksheetReaderClass = WorksheetReaderClass;
+    this.HyperlinkReaderClass = HyperlinkReaderClass;
+
+    this.options = {
+      worksheets: "emit",
+      sharedStrings: "cache",
+      hyperlinks: "ignore",
+      styles: "ignore",
+      entries: "ignore",
+      ...options
+    };
+
+    this.styles = new StylesXform();
+    this.styles.init();
+  }
+
+  // Default implementation for CommonInput types
+  _getStream(input: TInput): Readable {
+    if (input instanceof Readable) {
+      return input;
+    }
+    let data: unknown = input;
+    if (data instanceof ArrayBuffer) {
+      data = new Uint8Array(data);
+    }
+    if (data instanceof Uint8Array) {
+      const readable = new Readable();
+      readable.push(data);
+      readable.push(null);
+      return readable;
+    }
+    throw new Error(`Could not recognise input: ${input}`);
+  }
+
+  // Subclass implements storage strategy
+  abstract _storeWaitingWorksheet(sheetNo: string, entry: any): Promise<TWaitingWorksheet>;
+  abstract _processWaitingWorksheets(
+    waitingWorksheets: TWaitingWorksheet[]
+  ): AsyncIterableIterator<WorksheetReadyEvent<TWorksheetReader>>;
+
+  _cleanupWaitingWorksheets(_waitingWorksheets: TWaitingWorksheet[]): void {
+    // Default: no cleanup needed
+  }
+
+  // Unified implementations using passed-in classes
+  _createWorksheetReader(params: {
+    id: number;
+    iterator: AsyncIterable<unknown>;
+    options: InternalWorksheetOptions;
+  }): TWorksheetReader {
+    return new this.WorksheetReaderClass({
+      workbook: this,
+      id: params.id,
+      iterator: params.iterator as AsyncIterable<never>,
+      options: params.options
+    });
+  }
+
+  _createHyperlinkReader(params: {
+    id: number;
+    iterator: AsyncIterable<unknown>;
+    options: InternalWorksheetOptions;
+  }): THyperlinkReader {
+    return new this.HyperlinkReaderClass({
+      workbook: this,
+      id: params.id,
+      iterator: params.iterator as AsyncIterable<never>,
+      options: params.options
+    });
+  }
+
+  async read(input?: TInput, options?: WorkbookReaderOptions): Promise<void> {
+    try {
+      for await (const { eventType, value } of this.parse(input, options)) {
+        switch (eventType) {
+          case "shared-strings":
+            this.emit(eventType, value);
+            break;
+          case "worksheet":
+            this.emit(eventType, value);
+            await (value as TWorksheetReader & { read(): Promise<void> }).read();
+            break;
+          case "hyperlinks":
+            this.emit(eventType, value);
+            break;
+        }
+      }
+      this.emit("end");
+      this.emit("finished");
+    } catch (error) {
+      this.emit("error", error);
+    }
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterableIterator<TWorksheetReader> {
+    for await (const { eventType, value } of this.parse()) {
+      if (eventType === "worksheet") {
+        yield value as TWorksheetReader;
+      }
+    }
+  }
+
+  async *parse(
+    input?: TInput,
+    options?: WorkbookReaderOptions
+  ): AsyncIterableIterator<ParseEvent<TWorksheetReader, THyperlinkReader>> {
+    if (options) {
+      this.options = options as typeof this.options;
+    }
+    const stream = (this.stream = this._getStream(input || this.input));
+    const waitingWorksheets: TWaitingWorksheet[] = [];
+
+    try {
+      for await (const event of this._parseEntries(stream)) {
+        if (event.eventType === "waiting-worksheet") {
+          const stored = await this._storeWaitingWorksheet(event.sheetNo, event.entry);
+          waitingWorksheets.push(stored);
+        } else {
+          yield event as ParseEvent<TWorksheetReader, THyperlinkReader>;
+        }
+      }
+      yield* this._processWaitingWorksheets(waitingWorksheets);
+    } catch (error) {
+      this._cleanupWaitingWorksheets(waitingWorksheets);
+      throw error;
+    }
+  }
+
+  _emitEntry(payload: EntryPayload): void {
+    if (this.options.entries === "emit") {
+      this.emit("entry", payload);
+    }
+  }
+
+  async _parseRels(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
+    const xform = new RelationshipsXform();
+    this.workbookRels = await xform.parseStream(iterateStream(entry));
+  }
+
+  async _parseWorkbook(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
+    this._emitEntry({ type: "workbook" });
+    const workbook = new WorkbookXform();
+    this.model = await workbook.parseStream(iterateStream(entry));
+    this.properties = workbook.map.workbookPr as WorkbookPropertiesXform;
+  }
+
+  async *_parseSharedStrings(
+    entry: Parameters<typeof iterateStream>[0]
+  ): AsyncIterableIterator<{ index: number; text: SharedStringValue }> {
+    this._emitEntry({ type: "shared-strings" });
+    switch (this.options.sharedStrings) {
+      case "cache":
+        this.sharedStrings = [];
+        break;
+      case "emit":
+        break;
+      default:
+        return;
+    }
+
+    let text: string | null = null;
+    let richText: Array<{ font: Partial<Font> | null; text: string | null }> = [];
+    let index = 0;
+    let font: Partial<Font> | null = null;
+    let inRichText = false;
+
+    for await (const events of parseSax(iterateStream(entry))) {
+      for (const { eventType, value } of events) {
+        if (eventType === "opentag") {
+          const node = value;
+          switch (node.name) {
+            case "b":
+              font = font || {};
+              font.bold = true;
+              break;
+            case "charset":
+              font = font || {};
+              font.charset = parseInt(node.attributes.charset, 10);
+              break;
+            case "color":
+              font = font || {};
+              font.color = {};
+              if (node.attributes.rgb) {
+                font.color.argb = node.attributes.rgb;
+              }
+              if (node.attributes.val) {
+                font.color.argb = node.attributes.val;
+              }
+              if (node.attributes.theme) {
+                font.color.theme = node.attributes.theme;
+              }
+              break;
+            case "family":
+              font = font || {};
+              font.family = parseInt(node.attributes.val, 10);
+              break;
+            case "i":
+              font = font || {};
+              font.italic = true;
+              break;
+            case "outline":
+              font = font || {};
+              font.outline = true;
+              break;
+            case "rFont":
+              font = font || {};
+              font.name = node.attributes.val;
+              break;
+            case "r":
+              inRichText = true;
+              break;
+            case "si":
+              font = null;
+              richText = [];
+              text = null;
+              inRichText = false;
+              break;
+            case "sz":
+              font = font || {};
+              font.size = parseInt(node.attributes.val, 10);
+              break;
+            case "strike":
+              font = font || {};
+              font.strike = true;
+              break;
+            case "t":
+              text = null;
+              break;
+            case "u":
+              font = font || {};
+              font.underline = true;
+              break;
+            case "vertAlign":
+              font = font || {};
+              font.vertAlign = node.attributes.val;
+              break;
+          }
+        } else if (eventType === "text") {
+          text = text ? text + value : value;
+        } else if (eventType === "closetag") {
+          const node = value;
+          switch (node.name) {
+            case "r":
+              if (inRichText) {
+                richText.push({ font, text });
+                font = null;
+                text = null;
+              }
+              break;
+            case "si":
+              if (this.options.sharedStrings === "cache") {
+                this.sharedStrings!.push(richText.length ? { richText } : text || "");
+              } else if (this.options.sharedStrings === "emit") {
+                yield { index: index++, text: richText.length ? { richText } : text || "" };
+              }
+              richText = [];
+              font = null;
+              text = null;
+              inRichText = false;
+              break;
+          }
+        }
+      }
+    }
+  }
+
+  async _parseStyles(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
+    this._emitEntry({ type: "styles" });
+    if (this.options.styles === "cache") {
+      this.styles = new StylesXform();
+      await this.styles.parseStream(iterateStream(entry));
+    }
+  }
+
+  *_parseWorksheet(
+    iterator: AsyncIterable<unknown>,
+    sheetNo: string
+  ): IterableIterator<WorksheetReadyEvent<TWorksheetReader>> {
+    this._emitEntry({ type: "worksheet", id: sheetNo });
+    const worksheetReader = this._createWorksheetReader({
+      id: parseInt(sheetNo, 10),
+      iterator,
+      options: this.options as InternalWorksheetOptions
+    });
+
+    const matchingRel = (this.workbookRels || []).find(
+      rel => rel.Target === `worksheets/sheet${sheetNo}.xml`
+    );
+    const matchingSheet =
+      matchingRel && this.model?.sheets?.find(sheet => sheet.rId === matchingRel.Id);
+    if (matchingSheet) {
+      worksheetReader.id = matchingSheet.id;
+      worksheetReader.name = matchingSheet.name;
+      worksheetReader.state = matchingSheet.state;
+    }
+    if (this.options.worksheets === "emit") {
+      yield { eventType: "worksheet", value: worksheetReader };
+    }
+  }
+
+  *_parseHyperlinks(
+    iterator: AsyncIterable<unknown>,
+    sheetNo: string
+  ): IterableIterator<HyperlinksEvent<THyperlinkReader>> {
+    this._emitEntry({ type: "hyperlinks", id: sheetNo });
+    const hyperlinksReader = this._createHyperlinkReader({
+      id: parseInt(sheetNo, 10),
+      iterator,
+      options: this.options as InternalWorksheetOptions
+    });
+    if (this.options.hyperlinks === "emit") {
+      yield { eventType: "hyperlinks", value: hyperlinksReader };
+    }
+  }
+
+  protected async *_parseEntries(
+    stream: Readable
+  ): AsyncIterableIterator<ParseEvent<TWorksheetReader, THyperlinkReader> | WaitingWorksheetEntry> {
+    const zip = createParse({ forceStream: true });
+    stream.on("error", (err: Error) => zip.emit("error", err));
+    stream.pipe(zip);
+
+    for await (const entry of iterateStream(zip)) {
+      let match;
+      let sheetNo;
+      const normalizedPath = entry.path.startsWith("/") ? entry.path.slice(1) : entry.path;
+
+      switch (normalizedPath) {
+        case "_rels/.rels":
+          break;
+        case "xl/_rels/workbook.xml.rels":
+          await this._parseRels(entry);
+          break;
+        case "xl/workbook.xml":
+          await this._parseWorkbook(entry);
+          break;
+        case "xl/sharedStrings.xml":
+          for await (const item of this._parseSharedStrings(entry)) {
+            yield { eventType: "shared-strings", value: item };
+          }
+          break;
+        case "xl/styles.xml":
+          await this._parseStyles(entry);
+          break;
+        default:
+          if (normalizedPath.match(/xl\/worksheets\/sheet\d+[.]xml/)) {
+            match = normalizedPath.match(/xl\/worksheets\/sheet(\d+)[.]xml/);
+            sheetNo = match![1];
+            if (this.sharedStrings && this.workbookRels) {
+              yield* this._parseWorksheet(iterateStream(entry), sheetNo);
+              continue;
+            } else {
+              yield { eventType: "waiting-worksheet", sheetNo, entry };
+              continue;
+            }
+          } else if (normalizedPath.match(/xl\/worksheets\/_rels\/sheet\d+[.]xml.rels/)) {
+            match = normalizedPath.match(/xl\/worksheets\/_rels\/sheet(\d+)[.]xml.rels/);
+            sheetNo = match![1];
+            yield* this._parseHyperlinks(iterateStream(entry), sheetNo);
+            continue;
+          }
+          break;
+      }
+      entry.autodrain();
+    }
+  }
+}
+
+export const WorkbookReaderOptionsSchema = {
+  worksheets: ["emit", "ignore"],
+  sharedStrings: ["cache", "emit", "ignore"],
+  hyperlinks: ["cache", "emit", "ignore"],
+  styles: ["cache", "ignore"],
+  entries: ["emit", "ignore"]
+} as const;
