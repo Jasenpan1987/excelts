@@ -21,11 +21,9 @@
  * await zip.finalize();
  * ```
  */
-
-import events from "events";
+import { EventEmitter, type Readable } from "stream";
 import { StreamingZip, ZipDeflateFile } from "../modules/zip/index";
 import { StreamBuf } from "./stream-buf";
-import type { Readable } from "stream";
 
 // =============================================================================
 // Types
@@ -55,7 +53,7 @@ type CompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
  * A writable stream for a single file in the ZIP archive.
  * Data written to this stream is compressed and written to the ZIP in real-time.
  */
-class ZipFileStream extends events.EventEmitter {
+class ZipFileStream extends EventEmitter {
   private _file: ZipDeflateFile;
   private _ended = false;
   private _onFinish: () => void;
@@ -151,7 +149,7 @@ class ZipFileStream extends events.EventEmitter {
  * 1. append() - For small data that's already in memory
  * 2. file() - For true streaming of large files
  */
-class ZipWriter extends events.EventEmitter {
+class ZipWriter extends EventEmitter {
   private stream: InstanceType<typeof StreamBuf>;
   private streamingZip: StreamingZip;
   private finalized = false;

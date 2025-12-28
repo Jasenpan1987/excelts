@@ -12,11 +12,11 @@
 
 import fs from "fs";
 import { PassThrough } from "stream";
-import { ZipParser } from "../modules/unzip/zip-parser";
 import { ZipWriter } from "../utils/zip-stream";
 import { StreamBuf } from "../utils/stream-buf";
 import { fileExists, bufferToString } from "../utils/utils";
 import { XLSXBase, type IStreamBuf, type IParseStream } from "./xlsx.base";
+import { ZipParser } from "../modules/unzip";
 
 function fsReadFileAsync(filename: string, options?: any): Promise<Buffer> {
   return new Promise((resolve, reject) => {
