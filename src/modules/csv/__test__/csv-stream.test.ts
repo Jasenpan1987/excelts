@@ -13,8 +13,8 @@ import { pipeline } from "stream/promises";
 import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
 import { Workbook } from "../../../doc/workbook";
 
-// Test data directory
-const testDir = path.join(__dirname, "../../utils/test-data");
+// Test output directory - uses the standard test output folder
+const testDir = path.resolve(__dirname, "../../../__test__/out");
 
 // Ensure test directory exists
 beforeEach(() => {
