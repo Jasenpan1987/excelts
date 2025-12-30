@@ -29,6 +29,7 @@ class XLSX extends XLSXBase {
 
   private static async *iterateZipEntries(parser: Parse): AsyncGenerator<ZipEntry> {
     const queue: ZipEntry[] = [];
+    let head = 0;
     let done = false;
     let error: unknown;
     let notify: (() => void) | null = null;
@@ -54,12 +55,18 @@ class XLSX extends XLSXBase {
       wake();
     });
 
-    while (!done || queue.length > 0) {
+    while (!done || head < queue.length) {
       if (error) {
         throw error;
       }
-      if (queue.length > 0) {
-        yield queue.shift()!;
+      if (head < queue.length) {
+        const entry = queue[head++]!;
+        // Periodically compact to avoid unbounded growth.
+        if (head > 1024 && head > queue.length / 2) {
+          queue.splice(0, head);
+          head = 0;
+        }
+        yield entry;
         continue;
       }
       await new Promise<void>(resolve => {
