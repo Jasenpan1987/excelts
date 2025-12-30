@@ -20,7 +20,8 @@ import { AppXform } from "../xlsx/xform/core/app-xform";
 import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { theme1Xml } from "../xlsx/xml/theme1";
-import { Writable, stringToUint8Array } from "../modules/stream";
+import type { Writable } from "../modules/stream";
+import { Writeable, stringToUint8Array } from "../modules/stream";
 import {
   mediaPath,
   OOXML_PATHS,
@@ -199,10 +200,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
    */
   protected _createOutputStream(options: WorkbookWriterOptions): OutputStreamLike {
     if (options.stream) {
-      if (typeof WritableStream !== "undefined" && options.stream instanceof WritableStream) {
-        return new Writable({ stream: options.stream as any }) as unknown as OutputStreamLike;
-      }
-      return options.stream as unknown as OutputStreamLike;
+      return Writeable(options.stream);
     }
     return new StreamBuf();
   }

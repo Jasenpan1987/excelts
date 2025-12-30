@@ -32,7 +32,7 @@ import {
   BufferChunk as StandaloneBufferChunk
 } from "./buffered-stream";
 
-import { concatUint8Arrays, textDecoder } from "./shared";
+import { concatUint8Arrays, getTextDecoder, textDecoder } from "./shared";
 
 // =============================================================================
 // Readable Stream Wrapper
@@ -46,6 +46,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _reader: ReadableStreamDefaultReader<T> | null = null;
   private _buffer: T[] = [];
   private _bufferIndex: number = 0;
+  private _unshiftBuffer: T[] = [];
   private _bufferSize: number = 0;
   private _reading: boolean = false;
   private _ended: boolean = false;
@@ -60,6 +61,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     { data: (chunk: T) => void; end: () => void; error: (err: Error) => void }
   > = new Map();
   private _encoding: string | null = null;
+  private _decoder: TextDecoder | null = null;
   private _didRead: boolean = false;
   private _aborted: boolean = false;
   // Whether this stream uses push() mode (true) or Web Stream mode (false)
@@ -286,14 +288,21 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   }
 
   private _bufferedLength(): number {
-    return this._buffer.length - this._bufferIndex;
+    return this._unshiftBuffer.length + (this._buffer.length - this._bufferIndex);
   }
 
   private _bufferPeek(): T | null {
+    const unshiftLen = this._unshiftBuffer.length;
+    if (unshiftLen > 0) {
+      return this._unshiftBuffer[unshiftLen - 1]!;
+    }
     return this._bufferIndex < this._buffer.length ? this._buffer[this._bufferIndex] : null;
   }
 
   private _bufferShift(): T {
+    if (this._unshiftBuffer.length > 0) {
+      return this._unshiftBuffer.pop()!;
+    }
     const chunk = this._buffer[this._bufferIndex++]!;
 
     // Fast reset when emptied
@@ -314,7 +323,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
 
   private _bufferUnshift(chunk: T): void {
     if (this._bufferIndex === 0) {
-      this._buffer.unshift(chunk);
+      // Avoid O(n) Array.unshift() by using a small front stack.
+      // Semantics: last unshifted chunk is returned first.
+      this._unshiftBuffer.push(chunk);
       return;
     }
 
@@ -334,17 +345,22 @@ export class Readable<T = Uint8Array> extends EventEmitter {
    */
   setEncoding(encoding: string): this {
     this._encoding = encoding;
+    // Fast path: reuse cached utf-8 decoder; otherwise lazy-create on first decode.
+    if (encoding === "utf-8" || encoding === "utf8") {
+      this._decoder = textDecoder;
+    } else {
+      this._decoder = null;
+    }
     return this;
   }
 
   private _applyEncoding(chunk: T): T {
     if (this._encoding && chunk instanceof Uint8Array) {
-      // Use cached decoder for utf-8, create new one for other encodings
-      const decoder =
-        this._encoding === "utf-8" || this._encoding === "utf8"
-          ? textDecoder
-          : new TextDecoder(this._encoding);
-      return decoder.decode(chunk) as unknown as T;
+      // Use cached decoder instances (module-level for utf-8, cached per encoding otherwise).
+      if (!this._decoder) {
+        this._decoder = getTextDecoder(this._encoding);
+      }
+      return this._decoder.decode(chunk) as unknown as T;
     }
     return chunk;
   }
@@ -1515,6 +1531,20 @@ export class Writable<T = Uint8Array> extends EventEmitter {
 }
 
 // =============================================================================
+// Cross-environment stream normalization
+// =============================================================================
+
+/**
+ * Normalize a user-provided writable into this module's Writable.
+ * Keeps Web/Node branching at the stream-module boundary.
+ */
+export function normalizeWritable<T = Uint8Array>(
+  stream: Writable<T> | WritableStream<T>
+): Writable<T> {
+  return stream instanceof Writable ? stream : new Writable<T>({ stream });
+}
+
+// =============================================================================
 // Transform Stream Wrapper
 // =============================================================================
 
@@ -1836,6 +1866,7 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
   private _readableConsuming: boolean = false;
   /** @internal - buffer for auto-consumed data */
   private _autoConsumedBuffer: TOutput[] = [];
+  private _autoConsumedBufferIndex: number = 0;
   /** @internal - whether auto-consume has ended */
   private _autoConsumeEnded: boolean = false;
   /** @internal - promise that resolves when auto-consume finishes */
@@ -1963,9 +1994,12 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     if (this._autoConsumePromise) {
       await this._autoConsumePromise;
       // Yield all buffered data
-      while (this._autoConsumedBuffer.length > 0) {
-        yield this._autoConsumedBuffer.shift()!;
+      while (this._autoConsumedBufferIndex < this._autoConsumedBuffer.length) {
+        yield this._autoConsumedBuffer[this._autoConsumedBufferIndex++]!;
       }
+      // Reset when drained to avoid prefix growth
+      this._autoConsumedBuffer.length = 0;
+      this._autoConsumedBufferIndex = 0;
       return;
     }
 
@@ -3003,9 +3037,7 @@ export async function streamToString(
   encoding?: string
 ): Promise<string> {
   const buffer = await streamToUint8Array(stream);
-  // Use cached decoder for default encoding, create new one only for custom encoding
-  const decoder = encoding ? new TextDecoder(encoding) : textDecoder;
-  return decoder.decode(buffer);
+  return getTextDecoder(encoding).decode(buffer);
 }
 
 /**

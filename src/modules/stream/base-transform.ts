@@ -24,6 +24,7 @@ export abstract class BaseTransform<
   TOutput = Uint8Array
 > extends EventEmitter {
   protected _buffer: TInput[] = [];
+  protected _bufferIndex: number = 0;
   protected _isProcessing: boolean = false;
   protected _isDestroyed: boolean = false;
   protected _isFinished: boolean = false;
@@ -61,7 +62,7 @@ export abstract class BaseTransform<
     this._buffer.push(chunk);
     this._processNext();
 
-    return this._buffer.length < this._highWaterMark;
+    return this._buffer.length - this._bufferIndex < this._highWaterMark;
   }
 
   /**
@@ -74,7 +75,7 @@ export abstract class BaseTransform<
 
     // Wait for buffer to drain, then flush
     const checkAndFlush = (): void => {
-      if (this._buffer.length === 0 && !this._isProcessing) {
+      if (this._buffer.length === this._bufferIndex && !this._isProcessing) {
         this.processFlush((err, data) => {
           if (err) {
             this._emitError(err);
@@ -104,6 +105,7 @@ export abstract class BaseTransform<
     this._isDestroyed = true;
     // Reuse array if possible
     this._buffer.length = 0;
+    this._bufferIndex = 0;
 
     if (error) {
       this._emitError(error);
@@ -117,12 +119,21 @@ export abstract class BaseTransform<
    */
   private _processNext(): void {
     // Combined early exit check
-    if (this._isProcessing || this._isDestroyed || this._buffer.length === 0) {
+    if (this._isProcessing || this._isDestroyed || this._bufferIndex >= this._buffer.length) {
       return;
     }
 
     this._isProcessing = true;
-    const chunk = this._buffer.shift()!;
+    const chunk = this._buffer[this._bufferIndex++]!;
+
+    // Reset/compact when we consume a lot of the prefix to avoid unbounded growth.
+    if (this._bufferIndex === this._buffer.length) {
+      this._buffer.length = 0;
+      this._bufferIndex = 0;
+    } else if (this._bufferIndex > 1024 && this._bufferIndex * 2 > this._buffer.length) {
+      this._buffer = this._buffer.slice(this._bufferIndex);
+      this._bufferIndex = 0;
+    }
 
     try {
       this.processChunk(chunk, (err, data) => {

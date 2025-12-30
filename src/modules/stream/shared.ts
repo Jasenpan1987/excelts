@@ -21,6 +21,27 @@ export const textEncoder = new TextEncoder();
  */
 export const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
+// Cache non-default decoders by encoding to avoid repeated allocations.
+const _decoderCache = new Map<string, TextDecoder>();
+
+/**
+ * Get a cached TextDecoder instance.
+ *
+ * Note: For the default UTF-8 path we reuse the module-level `textDecoder`.
+ */
+export function getTextDecoder(encoding?: string): TextDecoder {
+  if (!encoding || encoding === "utf-8" || encoding === "utf8") {
+    return textDecoder;
+  }
+  const key = encoding;
+  let decoder = _decoderCache.get(key);
+  if (!decoder) {
+    decoder = new TextDecoder(key);
+    _decoderCache.set(key, decoder);
+  }
+  return decoder;
+}
+
 // =============================================================================
 // Binary Operations
 // =============================================================================
@@ -36,8 +57,7 @@ export function stringToUint8Array(str: string): Uint8Array {
  * Convert Uint8Array to string using cached decoder
  */
 export function uint8ArrayToString(arr: Uint8Array, encoding?: string): string {
-  const dec = encoding ? new TextDecoder(encoding) : textDecoder;
-  return dec.decode(arr);
+  return getTextDecoder(encoding).decode(arr);
 }
 
 /**
@@ -156,6 +176,5 @@ export function bufferToString(
     return input;
   }
   const arr = toUint8Array(input);
-  const dec = encoding ? new TextDecoder(encoding) : textDecoder;
-  return dec.decode(arr);
+  return getTextDecoder(encoding).decode(arr);
 }

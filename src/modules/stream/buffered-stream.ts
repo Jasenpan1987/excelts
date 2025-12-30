@@ -6,7 +6,7 @@
  */
 
 import { EventEmitter } from "./event-emitter";
-import { textEncoder, concatUint8Arrays } from "./shared";
+import { textEncoder } from "./shared";
 
 /**
  * Represents a chunk of data with copy capabilities
@@ -142,7 +142,9 @@ export interface BufferedStreamOptions {
  */
 export class BufferedStream extends EventEmitter {
   private _chunks: DataChunk[] = [];
+  private _chunkReadIndex: number = 0;
   private _buffers: ReadWriteBuffer[] = [];
+  private _bufferReadIndex: number = 0;
   private readonly _batchSize: number;
   private _finished: boolean = false;
   private _destroyed: boolean = false;
@@ -177,10 +179,20 @@ export class BufferedStream extends EventEmitter {
 
     if (!buffer) {
       // Create new buffers from pending chunks
-      while (this._chunks.length > 0) {
-        const chunk = this._chunks.shift()!;
+      while (this._chunkReadIndex < this._chunks.length) {
+        const chunk = this._chunks[this._chunkReadIndex++]!;
         this._addChunkToBuffers(chunk);
       }
+
+      // Reset/compact chunk queue when drained
+      if (this._chunkReadIndex === this._chunks.length) {
+        this._chunks.length = 0;
+        this._chunkReadIndex = 0;
+      } else if (this._chunkReadIndex > 1024 && this._chunkReadIndex * 2 > this._chunks.length) {
+        this._chunks = this._chunks.slice(this._chunkReadIndex);
+        this._chunkReadIndex = 0;
+      }
+
       buffer = this._getBuffer(size);
     }
 
@@ -209,7 +221,9 @@ export class BufferedStream extends EventEmitter {
 
     this._destroyed = true;
     this._chunks = [];
+    this._chunkReadIndex = 0;
     this._buffers = [];
+    this._bufferReadIndex = 0;
     this._totalLength = 0;
 
     if (error) {
@@ -230,26 +244,40 @@ export class BufferedStream extends EventEmitter {
    * Get buffer of specified size from internal buffers
    */
   private _getBuffer(size?: number): Uint8Array | null {
-    if (this._buffers.length === 0) {
-      return null;
+    while (this._bufferReadIndex < this._buffers.length) {
+      const buf = this._buffers[this._bufferReadIndex]!;
+      if (buf.isEOD) {
+        this._bufferReadIndex++;
+        continue;
+      }
+
+      // Track length reduction
+      const beforeLen = buf.length;
+      const data = buf.read(size);
+      this._totalLength -= beforeLen - buf.length;
+
+      if (buf.isEOD) {
+        this._bufferReadIndex++;
+      }
+
+      // Reset/compact buffer queue occasionally
+      if (this._bufferReadIndex === this._buffers.length) {
+        this._buffers.length = 0;
+        this._bufferReadIndex = 0;
+      } else if (this._bufferReadIndex > 1024 && this._bufferReadIndex * 2 > this._buffers.length) {
+        this._buffers = this._buffers.slice(this._bufferReadIndex);
+        this._bufferReadIndex = 0;
+      }
+
+      return data;
     }
 
-    const buf = this._buffers[0];
-    if (buf.isEOD) {
-      this._buffers.shift();
-      return this._getBuffer(size);
+    // Queue drained
+    if (this._bufferReadIndex !== 0) {
+      this._buffers.length = 0;
+      this._bufferReadIndex = 0;
     }
-
-    // Track length reduction
-    const beforeLen = buf.length;
-
-    const data = buf.read(size);
-    // Update tracked length
-    this._totalLength -= beforeLen - buf.length;
-    if (buf.isEOD) {
-      this._buffers.shift();
-    }
-    return data;
+    return null;
   }
 
   /**
@@ -277,26 +305,31 @@ export class BufferedStream extends EventEmitter {
    */
   toUint8Array(): Uint8Array {
     // Fast path: no data
-    const chunkLen = this._chunks.length;
-    const bufLen = this._buffers.length;
-    if (chunkLen === 0 && bufLen === 0) {
+    if (this._totalLength === 0) {
       return new Uint8Array(0);
     }
 
-    const arrays: Uint8Array[] = [];
+    // Allocate exactly once, then copy remaining chunks/buffers.
+    const out = new Uint8Array(this._totalLength);
+    let offset = 0;
 
-    for (let i = 0; i < chunkLen; i++) {
-      arrays.push(this._chunks[i].toUint8Array());
+    for (let i = this._chunkReadIndex; i < this._chunks.length; i++) {
+      const chunk = this._chunks[i]!;
+      offset += chunk.copy(out, offset, 0, chunk.length);
     }
 
-    for (let i = 0; i < bufLen; i++) {
-      const buf = this._buffers[i];
-      if (!buf.isEOD) {
-        arrays.push(buf.toUint8Array());
+    for (let i = this._bufferReadIndex; i < this._buffers.length; i++) {
+      const buf = this._buffers[i]!;
+      if (buf.isEOD) {
+        continue;
       }
+      const view = buf.toUint8Array();
+      out.set(view, offset);
+      offset += view.length;
     }
 
-    return concatUint8Arrays(arrays);
+    // Defensive: if internal counters drift, avoid returning trailing zeros.
+    return offset === out.length ? out : out.subarray(0, offset);
   }
 
   /**

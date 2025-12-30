@@ -145,6 +145,7 @@ import {
   getDefaultHighWaterMark,
   setDefaultHighWaterMark,
   duplexPair,
+  normalizeWritable as Writeable,
   consumers,
   promises
 } from "./streams";
@@ -199,6 +200,7 @@ export {
   getDefaultHighWaterMark,
   setDefaultHighWaterMark,
   duplexPair,
+  Writeable,
   consumers,
   promises
 };

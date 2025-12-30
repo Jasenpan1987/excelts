@@ -98,6 +98,31 @@ export class Writable<T = Uint8Array> extends NodeWritable {
 
 export { Readable, Transform, Duplex, PassThrough };
 
+// =============================================================================
+// Cross-environment stream normalization
+// =============================================================================
+
+/**
+ * Normalize a user-provided writable into a Node.js-compatible Writable.
+ *
+ * This keeps Web/Node branching at the stream-module boundary.
+ */
+export function normalizeWritable<T = Uint8Array>(
+  stream: Writable<T> | NodeWritable | WritableStream<T>
+): NodeWritable {
+  if (stream instanceof NodeWritable) {
+    return stream;
+  }
+
+  // Web WritableStream: detect by getWriter() (avoid relying on global WritableStream).
+  if ((stream as any)?.getWriter) {
+    return (NodeWritable as any).fromWeb(stream as any);
+  }
+
+  // Assume it already matches Node's Writable surface (structural).
+  return stream as unknown as NodeWritable;
+}
+
 // Import for internal use
 import { textDecoder } from "./shared";
 
@@ -464,6 +489,14 @@ export async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buf
     chunks.push(buf);
     totalLength += buf.length;
   }
+
+  if (chunks.length === 0) {
+    return Buffer.alloc(0);
+  }
+  if (chunks.length === 1) {
+    return chunks[0]!;
+  }
+
   // Use pre-calculated length for faster concat
   return Buffer.concat(chunks, totalLength);
 }
@@ -473,6 +506,7 @@ export async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buf
  */
 export async function streamToUint8Array(stream: NodeJS.ReadableStream): Promise<Uint8Array> {
   const buffer = await streamToBuffer(stream);
+  // Return a plain Uint8Array view for consistent cross-platform behavior.
   return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 }
 
