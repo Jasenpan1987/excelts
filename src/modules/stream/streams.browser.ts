@@ -32,7 +32,7 @@ import {
   BufferChunk as StandaloneBufferChunk
 } from "./buffered-stream";
 
-import { textDecoder, concatUint8Arrays as sharedConcatUint8Arrays } from "./shared";
+import { concatUint8Arrays, textDecoder } from "./shared";
 
 // =============================================================================
 // Readable Stream Wrapper
@@ -3072,12 +3072,6 @@ export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, star
 
   return -1;
 }
-
-/**
- * Concatenate multiple Uint8Arrays
- * Re-exported from shared.ts for convenience
- */
-export const concatUint8Arrays = sharedConcatUint8Arrays;
 
 // =============================================================================
 // Type Guards
