@@ -1,7 +1,6 @@
 import zlib from "zlib";
-import { type Transform, PassThrough, pipeline } from "../stream";
+import { Transform, PassThrough, pipeline } from "../stream";
 import { PullStream } from "./pull-stream";
-import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
 import { readUint32LE, writeUint32LE } from "./utils/binary";
@@ -68,7 +67,7 @@ export interface ZipEntry extends PassThrough {
   extraFields: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
-  autodrain: () => NoopStream & { promise: () => Promise<void> };
+  autodrain: () => Transform & { promise: () => Promise<void> };
   buffer: () => Promise<Uint8Array>;
 }
 
@@ -184,7 +183,13 @@ export class Parse extends PullStream {
 
     entry.autodrain = function () {
       __autodraining = true;
-      const draining = entry.pipe(new NoopStream()) as NoopStream & {
+      const draining = entry.pipe(
+        new Transform({
+          transform(_chunk: Uint8Array, _encoding: string, callback: () => void) {
+            callback();
+          }
+        })
+      ) as Transform & {
         promise: () => Promise<void>;
       };
       draining.promise = function () {

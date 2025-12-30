@@ -6,8 +6,7 @@
  * Uses the browser Duplex stream implementation for compatibility.
  */
 
-import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
-import { NoopStream } from "./noop-stream";
+import { Duplex, PassThrough, Transform, pipeline, concatUint8Arrays } from "../stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
 import { readUint32LE, writeUint32LE } from "./utils/binary";
@@ -388,7 +387,7 @@ export interface ZipEntry extends PassThrough {
   extraFields: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
-  autodrain: () => NoopStream & { promise: () => Promise<void> };
+  autodrain: () => Transform & { promise: () => Promise<void> };
   buffer: () => Promise<Uint8Array>;
 }
 
@@ -863,7 +862,13 @@ export class Parse extends Duplex {
     entry.autodrain = function () {
       autodraining = true;
       // Use type assertion for cross-platform compatibility
-      const draining = (entry as any).pipe(new NoopStream()) as NoopStream & {
+      const draining = (entry as any).pipe(
+        new Transform({
+          transform(_chunk: Uint8Array, _encoding: string, callback: () => void) {
+            callback();
+          }
+        })
+      ) as Transform & {
         promise: () => Promise<void>;
       };
       draining.promise = () =>
