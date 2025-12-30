@@ -107,6 +107,13 @@ export class PullStream extends EventEmitter {
     return this._pullPattern(sizeOrPattern, includePattern ?? false);
   }
 
+  /**
+   * Pull until pattern is found (alias for pull(pattern, includePattern))
+   */
+  pullUntil(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array> {
+    return this._pullPattern(pattern, includePattern ?? false);
+  }
+
   private _pullSize(size: number): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       const tryPull = (): void => {

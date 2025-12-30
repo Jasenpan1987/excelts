@@ -21,223 +21,25 @@ import type {
   DataChunk
 } from "./types";
 
+import { EventEmitter } from "./event-emitter";
+export { EventEmitter };
 import {
-  textEncoder,
+  PullStream as StandalonePullStream,
+  type PullStreamOptions as StandalonePullStreamOptions
+} from "./pull-stream";
+import {
+  BufferedStream as StandaloneBufferedStream,
+  StringChunk as StandaloneStringChunk,
+  BufferChunk as StandaloneBufferChunk
+} from "./buffered-stream";
+
+import {
   textDecoder,
   concatUint8Arrays as sharedConcatUint8Arrays,
   stringToUint8Array
 } from "./shared";
 
 export { stringToUint8Array };
-
-// =============================================================================
-// EventEmitter Implementation for Browser
-// =============================================================================
-
-type EventListener = (...args: any[]) => void;
-
-/**
- * Browser-compatible EventEmitter (Node.js compatible)
- */
-export class EventEmitter {
-  private _listeners: Map<string | symbol, EventListener[]> = new Map();
-  private _maxListeners: number = 10;
-
-  /**
-   * Alias for on()
-   */
-  addListener(event: string | symbol, listener: EventListener): this {
-    return this.on(event, listener);
-  }
-
-  on(event: string | symbol, listener: EventListener): this {
-    let listeners = this._listeners.get(event);
-    if (!listeners) {
-      listeners = [];
-      this._listeners.set(event, listeners);
-    }
-
-    // Warn if exceeding max listeners (skip check if maxListeners is 0 = unlimited)
-    if (this._maxListeners > 0 && listeners.length >= this._maxListeners) {
-      console.warn(
-        `MaxListenersExceededWarning: Possible EventEmitter memory leak detected. ` +
-          `${listeners.length + 1} ${String(event)} listeners added. ` +
-          `Use emitter.setMaxListeners() to increase limit`
-      );
-    }
-
-    listeners.push(listener);
-    this.emit("newListener", event, listener);
-    return this;
-  }
-
-  /**
-   * Add listener at the beginning of the array
-   */
-  prependListener(event: string | symbol, listener: EventListener): this {
-    if (!this._listeners.has(event)) {
-      this._listeners.set(event, []);
-    }
-    this._listeners.get(event)!.unshift(listener);
-    this.emit("newListener", event, listener);
-    return this;
-  }
-
-  once(event: string | symbol, listener: EventListener): this {
-    const onceWrapper = (...args: any[]): void => {
-      this.off(event, onceWrapper);
-      listener.apply(this, args);
-    };
-    (onceWrapper as any).listener = listener;
-    return this.on(event, onceWrapper);
-  }
-
-  /**
-   * Add once listener at the beginning of the array
-   */
-  prependOnceListener(event: string | symbol, listener: EventListener): this {
-    const onceWrapper = (...args: any[]): void => {
-      this.off(event, onceWrapper);
-      listener.apply(this, args);
-    };
-    (onceWrapper as any).listener = listener;
-    return this.prependListener(event, onceWrapper);
-  }
-
-  /**
-   * Alias for off()
-   */
-  removeListener(event: string | symbol, listener: EventListener): this {
-    return this.off(event, listener);
-  }
-
-  off(event: string | symbol, listener: EventListener): this {
-    const listeners = this._listeners.get(event);
-    if (!listeners) {
-      return this;
-    }
-
-    // Fast path: direct match (most common case)
-    const directIdx = listeners.indexOf(listener);
-    if (directIdx !== -1) {
-      listeners.splice(directIdx, 1);
-      this.emit("removeListener", event, listener);
-      return this;
-    }
-
-    // Slow path: check for once wrapper
-    for (let i = 0, len = listeners.length; i < len; i++) {
-      if ((listeners[i] as any).listener === listener) {
-        listeners.splice(i, 1);
-        this.emit("removeListener", event, listener);
-        return this;
-      }
-    }
-    return this;
-  }
-
-  emit(event: string | symbol, ...args: any[]): boolean {
-    const listeners = this._listeners.get(event);
-    if (!listeners || listeners.length === 0) {
-      return false;
-    }
-
-    const len = listeners.length;
-    // Fast path for common single listener case - no array copy needed
-    if (len === 1) {
-      try {
-        listeners[0].apply(this, args);
-      } catch (err) {
-        if (event !== "error") {
-          this.emit("error", err);
-        }
-      }
-      return true;
-    }
-
-    // For 2 listeners, unroll loop to avoid array copy
-    if (len === 2) {
-      const l0 = listeners[0];
-      const l1 = listeners[1];
-      try {
-        l0.apply(this, args);
-      } catch (err) {
-        if (event !== "error") {
-          this.emit("error", err);
-        }
-      }
-      try {
-        l1.apply(this, args);
-      } catch (err) {
-        if (event !== "error") {
-          this.emit("error", err);
-        }
-      }
-      return true;
-    }
-
-    // Copy listeners to avoid issues with removal during iteration
-    const snapshot = listeners.slice();
-    for (let i = 0; i < len; i++) {
-      try {
-        snapshot[i].apply(this, args);
-      } catch (err) {
-        if (event !== "error") {
-          this.emit("error", err);
-        }
-      }
-    }
-    return true;
-  }
-
-  removeAllListeners(event?: string | symbol): this {
-    if (event) {
-      this._listeners.delete(event);
-    } else {
-      this._listeners.clear();
-    }
-    return this;
-  }
-
-  listenerCount(event: string | symbol): number {
-    return this._listeners.get(event)?.length ?? 0;
-  }
-
-  /**
-   * Get array of listeners for an event
-   */
-  listeners(event: string | symbol): EventListener[] {
-    return [...(this._listeners.get(event) ?? [])];
-  }
-
-  /**
-   * Get raw listeners including once wrappers
-   */
-  rawListeners(event: string | symbol): EventListener[] {
-    return [...(this._listeners.get(event) ?? [])];
-  }
-
-  /**
-   * Get array of event names with listeners
-   */
-  eventNames(): (string | symbol)[] {
-    return [...this._listeners.keys()].filter(key => this._listeners.get(key)!.length > 0);
-  }
-
-  setMaxListeners(n: number): this {
-    this._maxListeners = n;
-    return this;
-  }
-
-  getMaxListeners(): number {
-    return this._maxListeners;
-  }
-
-  /**
-   * Static default max listeners
-   */
-  static defaultMaxListeners: number = 10;
-}
 
 // =============================================================================
 // Readable Stream Wrapper
@@ -250,6 +52,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _stream: ReadableStream<T>;
   private _reader: ReadableStreamDefaultReader<T> | null = null;
   private _buffer: T[] = [];
+  private _bufferSize: number = 0;
   private _reading: boolean = false;
   private _ended: boolean = false;
   private _destroyed: boolean = false;
@@ -428,6 +231,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       // const chunkStrBuf = chunk instanceof Uint8Array ? new TextDecoder().decode((chunk as Uint8Array).slice(0, 50)) : String(chunk).slice(0, 50);
       // console.log(`[Readable#${this._id}.push PAUSED->BUFFER] buffer len:${this._buffer.length}->${this._buffer.length + 1} start:"${chunkStrBuf}"`);
       this._buffer.push(chunk);
+      if (!this.objectMode) {
+        this._bufferSize += this._getChunkSize(chunk);
+      }
       // NOTE: Do NOT enqueue to Web Stream controller here!
       // In push mode, _buffer is the only source of data for data events.
       // Web Stream is only used for async iteration when not in push mode.
@@ -442,14 +248,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       if (this.objectMode) {
         return this._buffer.length < this.readableHighWaterMark;
       }
-      // For binary mode, calculate byte size
-      let bufferSize = 0;
-      const buf = this._buffer;
-      for (let i = 0, len = buf.length; i < len; i++) {
-        const c = buf[i];
-        bufferSize += c instanceof Uint8Array ? c.byteLength : 1;
-      }
-      return bufferSize < this.readableHighWaterMark;
+      // For binary mode, use tracked buffer size (O(1))
+      return this._bufferSize < this.readableHighWaterMark;
     }
   }
 
@@ -462,6 +262,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return;
     }
     this._buffer.unshift(chunk);
+    if (!this.objectMode) {
+      this._bufferSize += this._getChunkSize(chunk);
+    }
   }
 
   /**
@@ -473,13 +276,26 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     if (this._buffer.length > 0) {
       if (this.objectMode || size === undefined) {
         const chunk = this._buffer.shift()!;
+        if (!this.objectMode) {
+          this._bufferSize -= this._getChunkSize(chunk);
+        }
         return this._applyEncoding(chunk);
       }
       // For binary mode, handle size
       const chunk = this._buffer.shift()!;
+      if (!this.objectMode) {
+        this._bufferSize -= this._getChunkSize(chunk);
+      }
       return this._applyEncoding(chunk);
     }
     return null;
+  }
+
+  private _getChunkSize(chunk: T): number {
+    // Keep semantics aligned with previous implementation:
+    // - Uint8Array counts by byteLength
+    // - other types count as 1
+    return chunk instanceof Uint8Array ? chunk.byteLength : 1;
   }
 
   /**
@@ -536,6 +352,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     // Emit any buffered data first
     while (this._buffer.length > 0 && this._flowing) {
       const chunk = this._buffer.shift()!;
+      if (!this.objectMode) {
+        this._bufferSize -= this._getChunkSize(chunk);
+      }
       this.emit("data", chunk);
     }
 
@@ -800,6 +619,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
             this.emit("data", value);
           } else {
             this._buffer.push(value);
+            if (!this.objectMode) {
+              this._bufferSize += this._getChunkSize(value);
+            }
           }
         }
       }
@@ -817,7 +639,11 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   async *[Symbol.asyncIterator](): AsyncIterableIterator<T> {
     // First yield any buffered data
     while (this._buffer.length > 0) {
-      yield this._buffer.shift()!;
+      const chunk = this._buffer.shift()!;
+      if (!this.objectMode) {
+        this._bufferSize -= this._getChunkSize(chunk);
+      }
+      yield chunk;
     }
 
     // If already ended, we're done
@@ -2648,410 +2474,21 @@ export class Collector<T = Uint8Array> extends Writable<T> {
 }
 
 // =============================================================================
-// Pull Stream
+// PullStream / BufferedStream / DataChunk helpers
 // =============================================================================
 
-/**
- * A stream that allows pulling data from internal buffer with pattern matching
- */
-export class PullStream extends EventEmitter {
-  // Use chunked buffer storage to avoid repeated concat
-  protected _bufferChunks: Uint8Array[] = [];
-  protected _totalLength: number = 0;
-  protected _finished: boolean = false;
-  protected _match?: number;
-  private _destroyed: boolean = false;
-  __emittedError?: Error;
-
-  constructor(_options?: PullStreamOptions) {
-    super();
-  }
-
-  // Consolidate chunks into single buffer when needed
-  protected get buffer(): Uint8Array {
-    if (this._bufferChunks.length === 0) {
-      return new Uint8Array(0);
-    }
-    if (this._bufferChunks.length === 1) {
-      return this._bufferChunks[0];
-    }
-    // Consolidate multiple chunks
-    const buf = concatUint8Arrays(this._bufferChunks);
-    this._bufferChunks = [buf];
-    return buf;
-  }
-
-  protected set buffer(buf: Uint8Array) {
-    this._bufferChunks = buf.length > 0 ? [buf] : [];
-    this._totalLength = buf.length;
-  }
-
-  /**
-   * Write data to the stream
-   */
-  write(chunk: Uint8Array): boolean {
-    if (this._destroyed) {
-      this.emit("error", new Error("Cannot write to destroyed stream"));
-      return false;
-    }
-
-    this._bufferChunks.push(chunk);
-    this._totalLength += chunk.length;
-    this.emit("chunk");
-    return true;
-  }
-
-  /**
-   * Signal end of input
-   */
-  end(chunk?: Uint8Array): void {
-    if (chunk !== undefined) {
-      this.write(chunk);
-    }
-    this._finished = true;
-    this.emit("chunk");
-    this.emit("finish");
-    this.emit("end");
-  }
-
-  /**
-   * Destroy the stream
-   */
-  destroy(error?: Error): void {
-    if (this._destroyed) {
-      return;
-    }
-
-    this._destroyed = true;
-    this.buffer = new Uint8Array(0);
-
-    if (error) {
-      this.emit("error", error);
-    }
-
-    this.emit("close");
-  }
-
-  /**
-   * Pull exactly N bytes from buffer
-   */
-  pull(size: number): Promise<Uint8Array>;
-  pull(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array>;
-  pull(sizeOrPattern: number | Uint8Array, includePattern?: boolean): Promise<Uint8Array> {
-    if (typeof sizeOrPattern === "number") {
-      return this._pullSize(sizeOrPattern);
-    }
-    return this._pullPattern(sizeOrPattern, includePattern ?? false);
-  }
-
-  private _pullSize(size: number): Promise<Uint8Array> {
-    return new Promise((resolve, reject) => {
-      const tryPull = (): void => {
-        if (this._destroyed) {
-          reject(new Error("Stream destroyed"));
-          return;
-        }
-
-        // Use _totalLength for fast check before consolidating
-        if (this._totalLength >= size) {
-          const buf = this.buffer;
-          const result = buf.slice(0, size);
-          this.buffer = buf.slice(size);
-          resolve(result);
-          return;
-        }
-
-        if (this._finished) {
-          const result = this.buffer.slice();
-          this.buffer = new Uint8Array(0);
-          resolve(result);
-          return;
-        }
-
-        this.once("chunk", tryPull);
-      };
-
-      tryPull();
-    });
-  }
-
-  /**
-   * Pull until pattern is found (alias for pull(pattern, includePattern))
-   * @param pattern The pattern to search for
-   * @param includePattern Whether to include the pattern in the result
-   */
-  pullUntil(pattern: Uint8Array, includePattern?: boolean): Promise<Uint8Array> {
-    return this._pullPattern(pattern, includePattern ?? false);
-  }
-
-  private _pullPattern(pattern: Uint8Array, includePattern: boolean): Promise<Uint8Array> {
-    return new Promise((resolve, reject) => {
-      const tryPull = (): void => {
-        if (this._destroyed) {
-          reject(new Error("Stream destroyed"));
-          return;
-        }
-
-        const matchIndex = uint8ArrayIndexOf(this.buffer, pattern);
-
-        if (matchIndex !== -1) {
-          this._match = matchIndex;
-
-          let endIndex = matchIndex;
-          if (includePattern) {
-            endIndex += pattern.length;
-          }
-
-          const result = this.buffer.slice(0, endIndex);
-          this.buffer = this.buffer.slice(includePattern ? endIndex : matchIndex + pattern.length);
-          resolve(result);
-          return;
-        }
-
-        if (this._finished) {
-          const result = this.buffer.slice();
-          this.buffer = new Uint8Array(0);
-          resolve(result);
-          return;
-        }
-
-        this.once("chunk", tryPull);
-      };
-
-      tryPull();
-    });
-  }
-
-  /**
-   * Create a readable stream that reads until EOF pattern or size
-   */
-  stream(eof: number | Uint8Array): Readable<Uint8Array> {
-    let remaining = typeof eof === "number" ? eof : Infinity;
-    const pattern = typeof eof === "number" ? null : eof;
-
-    const readable = new Readable<Uint8Array>();
-
-    const processData = async (): Promise<void> => {
-      try {
-        while (remaining > 0 && !this._destroyed) {
-          if (pattern) {
-            const matchIndex = uint8ArrayIndexOf(this.buffer, pattern);
-            if (matchIndex !== -1) {
-              if (matchIndex > 0) {
-                const chunk = this.buffer.slice(0, matchIndex);
-                this.buffer = this.buffer.slice(matchIndex);
-                readable.push(chunk);
-              }
-              remaining = 0;
-              readable.push(null);
-              return;
-            }
-
-            const safeLength = Math.max(0, this.buffer.length - pattern.length + 1);
-            if (safeLength > 0) {
-              const chunk = this.buffer.slice(0, safeLength);
-              this.buffer = this.buffer.slice(safeLength);
-              readable.push(chunk);
-              continue;
-            }
-
-            if (this._finished) {
-              const chunk = this.buffer;
-              this.buffer = new Uint8Array(0);
-              if (chunk.length > 0) {
-                readable.push(chunk);
-              }
-              readable.push(null);
-              return;
-            }
-
-            await new Promise<void>(resolve => this.once("chunk", resolve));
-          } else {
-            if (this.buffer.length > 0) {
-              const toRead = Math.min(remaining, this.buffer.length);
-              const chunk = this.buffer.slice(0, toRead);
-              this.buffer = this.buffer.slice(toRead);
-              remaining -= toRead;
-              readable.push(chunk);
-              continue;
-            }
-
-            if (this._finished) {
-              readable.push(null);
-              return;
-            }
-
-            await new Promise<void>(resolve => this.once("chunk", resolve));
-          }
-        }
-
-        readable.push(null);
-      } catch (err) {
-        readable.destroy(err as Error);
-      }
-    };
-
-    processData();
-    return readable;
-  }
-
-  /**
-   * Get the match position from last pattern match
-   */
-  get matchPosition(): number | undefined {
-    return this._match;
-  }
-
-  /**
-   * Get remaining buffer length
-   */
-  get length(): number {
-    return this._totalLength;
-  }
-
-  /**
-   * Check if stream is finished
-   */
-  get isFinished(): boolean {
-    return this._finished;
-  }
-
-  /**
-   * Check if stream is destroyed
-   */
-  get destroyed(): boolean {
-    return this._destroyed;
+export class PullStream extends StandalonePullStream {
+  // Keep constructor signature aligned with streams.browser.ts public API
+  constructor(options?: PullStreamOptions | StandalonePullStreamOptions) {
+    super(options as any);
   }
 }
 
-// =============================================================================
-// Buffered Stream
-// =============================================================================
-
-/**
- * String chunk implementation
- */
-export class StringChunk implements DataChunk {
-  private _data: string;
-  private _buffer?: Uint8Array;
-
-  constructor(data: string) {
-    this._data = data;
-  }
-
-  get length(): number {
-    return this.toUint8Array().length;
-  }
-
-  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number {
-    const source = this.toUint8Array();
-    const copyLength = Math.min(length, source.length - offset);
-    target.set(source.subarray(offset, offset + copyLength), targetOffset);
-    return copyLength;
-  }
-
-  toUint8Array(): Uint8Array {
-    if (!this._buffer) {
-      this._buffer = textEncoder.encode(this._data);
-    }
-    return this._buffer;
-  }
-}
-
-/**
- * Uint8Array chunk implementation
- */
-export class BufferChunk implements DataChunk {
-  private _data: Uint8Array;
-
-  constructor(data: Uint8Array) {
-    this._data = data;
-  }
-
-  get length(): number {
-    return this._data.length;
-  }
-
-  copy(target: Uint8Array, targetOffset: number, offset: number, length: number): number {
-    const copyLength = Math.min(length, this._data.length - offset);
-    target.set(this._data.subarray(offset, offset + copyLength), targetOffset);
-    return copyLength;
-  }
-
-  toUint8Array(): Uint8Array {
-    return this._data;
-  }
-}
-
-/**
- * Buffered stream with efficient chunk management
- */
-export class BufferedStream extends Duplex<Uint8Array, Uint8Array | string> {
-  private _chunks: DataChunk[] = [];
-  private _batchSize: number;
-
+export class StringChunk extends StandaloneStringChunk implements DataChunk {}
+export class BufferChunk extends StandaloneBufferChunk implements DataChunk {}
+export class BufferedStream extends StandaloneBufferedStream {
   constructor(options?: BufferedStreamOptions) {
-    super({
-      readableHighWaterMark: options?.batchSize,
-      writableHighWaterMark: options?.batchSize
-    });
-    this._batchSize = options?.batchSize ?? 16384;
-  }
-
-  override write(chunk: Uint8Array | string, callback?: (error?: Error | null) => void): boolean {
-    if (this.destroyed) {
-      const err = new Error("Cannot write after stream destroyed");
-      callback?.(err);
-      return false;
-    }
-
-    const dataChunk = typeof chunk === "string" ? new StringChunk(chunk) : new BufferChunk(chunk);
-
-    this._chunks.push(dataChunk);
-    this.push(dataChunk.toUint8Array());
-
-    callback?.();
-    return true;
-  }
-
-  /**
-   * Get all buffered data as a single Uint8Array
-   */
-  toUint8Array(): Uint8Array {
-    const chunks = this._chunks;
-    const len = chunks.length;
-    if (len === 0) {
-      return new Uint8Array(0);
-    }
-    if (len === 1) {
-      return chunks[0].toUint8Array();
-    }
-
-    const arrays = new Array<Uint8Array>(len);
-    for (let i = 0; i < len; i++) {
-      arrays[i] = chunks[i].toUint8Array();
-    }
-    return concatUint8Arrays(arrays);
-  }
-
-  /**
-   * Get total buffered length
-   */
-  get bufferedLength(): number {
-    const chunks = this._chunks;
-    const len = chunks.length;
-    let sum = 0;
-    for (let i = 0; i < len; i++) {
-      sum += chunks[i].length;
-    }
-    return sum;
-  }
-
-  /**
-   * Check if stream is finished
-   */
-  get isFinished(): boolean {
-    return this.writableFinished;
+    super(options);
   }
 }
 
