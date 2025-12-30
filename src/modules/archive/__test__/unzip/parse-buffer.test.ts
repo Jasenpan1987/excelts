@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parse } from "../../parse-buffer";
+import { parse } from "../../utils/parse-buffer";
 
 // Test buffer from original unzipper tests
 const buf = Buffer.from([

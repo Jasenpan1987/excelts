@@ -12,7 +12,7 @@
 import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
-import { parseExtraField, type ExtraField } from "./parse-extra-field";
+import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
 import { parseDateTime } from "./utils/parse-datetime";
 import { parse as parseBuffer } from "./utils/parse-buffer";
 import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
@@ -411,7 +411,9 @@ export interface ZipEntry extends PassThrough {
   props: EntryProps;
   type: "Directory" | "File";
   vars: EntryVars;
-  extra: ExtraField;
+  extraFields: ZipExtraFields;
+  /** @deprecated Use `extraFields` instead. */
+  extra: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
   autodrain: () => NoopStream & { promise: () => Promise<void> };
@@ -900,7 +902,8 @@ export class Parse extends Duplex {
     };
     entry.type = vars.uncompressedSize === 0 && /[/\\]$/.test(fileName) ? "Directory" : "File";
     entry.vars = vars;
-    entry.extra = extra;
+    entry.extraFields = extra;
+    entry.extra = entry.extraFields;
 
     entry.autodrain = function () {
       autodraining = true;

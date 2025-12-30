@@ -11,7 +11,7 @@ import { type Transform, PassThrough, pipeline } from "../stream";
 import { PullStream } from "./pull-stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
-import { parseExtraField, type ExtraField } from "./parse-extra-field";
+import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
 import { parseDateTime } from "./utils/parse-datetime";
 import { parse as parseBuffer } from "./utils/parse-buffer";
 import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
@@ -84,7 +84,7 @@ export interface ZipEntry extends PassThrough {
   props: EntryProps;
   type: "Directory" | "File";
   vars: EntryVars;
-  extra: ExtraField;
+  extraFields: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
   autodrain: () => NoopStream & { promise: () => Promise<void> };
@@ -254,7 +254,7 @@ export class Parse extends PullStream {
     }
 
     entry.vars = vars;
-    entry.extra = extra;
+    entry.extraFields = extra;
 
     if (this._opts.forceStream) {
       this.push(entry);
@@ -271,7 +271,7 @@ export class Parse extends PullStream {
       console.log({
         filename: fileName,
         vars: vars,
-        extra: extra
+        extraFields: entry.extraFields
       });
     }
 
