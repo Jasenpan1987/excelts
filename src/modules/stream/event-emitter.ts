@@ -8,9 +8,12 @@
 export type EventListener = (...args: any[]) => void;
 
 type ListenerList = EventListener[];
+type ListenerValue = EventListener | ListenerList;
+
+const isListenerList = (value: ListenerValue): value is ListenerList => Array.isArray(value);
 
 export class EventEmitter {
-  private _listeners: Map<string | symbol, ListenerList> = new Map();
+  private _listeners: Map<string | symbol, ListenerValue> = new Map();
   private _maxListeners: number = EventEmitter.defaultMaxListeners;
 
   static defaultMaxListeners: number = 10;
@@ -19,39 +22,59 @@ export class EventEmitter {
     return this.on(event, listener);
   }
 
-  on(event: string | symbol, listener: EventListener): this {
-    let listeners = this._listeners.get(event);
-    if (!listeners) {
-      listeners = [];
-      this._listeners.set(event, listeners);
+  private _listenerCount(value: ListenerValue | undefined): number {
+    if (!value) {
+      return 0;
     }
+    return isListenerList(value) ? value.length : 1;
+  }
+
+  private _hasListeners(event: string | symbol): boolean {
+    return this._listenerCount(this._listeners.get(event)) > 0;
+  }
+
+  on(event: string | symbol, listener: EventListener): this {
+    const existing = this._listeners.get(event);
 
     // Warn if exceeding max listeners (skip check if maxListeners is 0 = unlimited)
-    if (this._maxListeners > 0 && listeners.length >= this._maxListeners) {
-      // Avoid hard dependency on console for bundle/minified builds
-      console?.warn?.(
-        `MaxListenersExceededWarning: Possible EventEmitter memory leak detected. ` +
-          `${listeners.length + 1} ${String(event)} listeners added. ` +
-          `Use emitter.setMaxListeners() to increase limit`
-      );
+    if (this._maxListeners > 0) {
+      const count = this._listenerCount(existing);
+      if (count >= this._maxListeners) {
+        // Avoid hard dependency on console for bundle/minified builds
+        console?.warn?.(
+          `MaxListenersExceededWarning: Possible EventEmitter memory leak detected. ` +
+            `${count + 1} ${String(event)} listeners added. ` +
+            `Use emitter.setMaxListeners() to increase limit`
+        );
+      }
     }
 
-    listeners.push(listener);
+    if (!existing) {
+      this._listeners.set(event, listener);
+    } else if (isListenerList(existing)) {
+      existing.push(listener);
+    } else {
+      this._listeners.set(event, [existing, listener]);
+    }
+
     // Node emits 'newListener' only if someone is listening to it.
-    if (event !== "newListener" && (this._listeners.get("newListener")?.length ?? 0) > 0) {
+    if (event !== "newListener" && this._hasListeners("newListener")) {
       this.emit("newListener", event, listener);
     }
     return this;
   }
 
   prependListener(event: string | symbol, listener: EventListener): this {
-    let listeners = this._listeners.get(event);
-    if (!listeners) {
-      listeners = [];
-      this._listeners.set(event, listeners);
+    const existing = this._listeners.get(event);
+    if (!existing) {
+      this._listeners.set(event, listener);
+    } else if (isListenerList(existing)) {
+      existing.unshift(listener);
+    } else {
+      this._listeners.set(event, [listener, existing]);
     }
-    listeners.unshift(listener);
-    if (event !== "newListener" && (this._listeners.get("newListener")?.length ?? 0) > 0) {
+
+    if (event !== "newListener" && this._hasListeners("newListener")) {
       this.emit("newListener", event, listener);
     }
     return this;
@@ -80,8 +103,24 @@ export class EventEmitter {
   }
 
   off(event: string | symbol, listener: EventListener): this {
-    const listeners = this._listeners.get(event);
-    if (!listeners || listeners.length === 0) {
+    const existing = this._listeners.get(event);
+    if (!existing) {
+      return this;
+    }
+
+    if (!isListenerList(existing)) {
+      if (existing === listener || (existing as any).listener === listener) {
+        this._listeners.delete(event);
+        if (event !== "removeListener" && this._hasListeners("removeListener")) {
+          this.emit("removeListener", event, listener);
+        }
+      }
+      return this;
+    }
+
+    const listeners = existing;
+    if (listeners.length === 0) {
+      this._listeners.delete(event);
       return this;
     }
 
@@ -89,36 +128,52 @@ export class EventEmitter {
     const directIdx = listeners.indexOf(listener);
     if (directIdx !== -1) {
       listeners.splice(directIdx, 1);
-      if (event !== "removeListener" && (this._listeners.get("removeListener")?.length ?? 0) > 0) {
-        this.emit("removeListener", event, listener);
+    } else {
+      // Slow path: check for once wrapper
+      for (let i = 0, len = listeners.length; i < len; i++) {
+        if ((listeners[i] as any).listener === listener) {
+          listeners.splice(i, 1);
+          break;
+        }
       }
-      return this;
     }
 
-    // Slow path: check for once wrapper
-    for (let i = 0, len = listeners.length; i < len; i++) {
-      if ((listeners[i] as any).listener === listener) {
-        listeners.splice(i, 1);
-        if (
-          event !== "removeListener" &&
-          (this._listeners.get("removeListener")?.length ?? 0) > 0
-        ) {
-          this.emit("removeListener", event, listener);
-        }
-        return this;
-      }
+    if (listeners.length === 0) {
+      this._listeners.delete(event);
+    } else if (listeners.length === 1) {
+      this._listeners.set(event, listeners[0]);
+    }
+
+    if (event !== "removeListener" && this._hasListeners("removeListener")) {
+      this.emit("removeListener", event, listener);
     }
 
     return this;
   }
 
   emit(event: string | symbol, ...args: any[]): boolean {
-    const listeners = this._listeners.get(event);
-    if (!listeners || listeners.length === 0) {
+    const existing = this._listeners.get(event);
+    if (!existing) {
       return false;
     }
 
+    if (!isListenerList(existing)) {
+      try {
+        existing.apply(this, args);
+      } catch (err) {
+        if (event !== "error") {
+          this.emit("error", err);
+        }
+      }
+      return true;
+    }
+
+    const listeners = existing;
     const len = listeners.length;
+    if (len === 0) {
+      return false;
+    }
+
     if (len === 1) {
       try {
         listeners[0].apply(this, args);
@@ -174,21 +229,27 @@ export class EventEmitter {
   }
 
   listenerCount(event: string | symbol): number {
-    return this._listeners.get(event)?.length ?? 0;
+    return this._listenerCount(this._listeners.get(event));
   }
 
   listeners(event: string | symbol): EventListener[] {
-    const list = this._listeners.get(event);
-    return list ? list.slice() : [];
+    const value = this._listeners.get(event);
+    if (!value) {
+      return [];
+    }
+    return isListenerList(value) ? value.slice() : [value];
   }
 
   rawListeners(event: string | symbol): EventListener[] {
-    const list = this._listeners.get(event);
-    return list ? list.slice() : [];
+    const value = this._listeners.get(event);
+    if (!value) {
+      return [];
+    }
+    return isListenerList(value) ? value.slice() : [value];
   }
 
   eventNames(): (string | symbol)[] {
-    return [...this._listeners.keys()].filter(key => (this._listeners.get(key)?.length ?? 0) > 0);
+    return [...this._listeners.keys()];
   }
 
   setMaxListeners(n: number): this {

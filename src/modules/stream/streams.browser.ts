@@ -52,6 +52,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _stream: ReadableStream<T>;
   private _reader: ReadableStreamDefaultReader<T> | null = null;
   private _buffer: T[] = [];
+  private _bufferIndex: number = 0;
   private _bufferSize: number = 0;
   private _reading: boolean = false;
   private _ended: boolean = false;
@@ -227,7 +228,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       return true;
     } else {
       // In paused mode, buffer for later
-      const wasEmpty = this._buffer.length === 0;
+      const wasEmpty = this._bufferedLength() === 0;
       // const chunkStrBuf = chunk instanceof Uint8Array ? new TextDecoder().decode((chunk as Uint8Array).slice(0, 50)) : String(chunk).slice(0, 50);
       // console.log(`[Readable#${this._id}.push PAUSED->BUFFER] buffer len:${this._buffer.length}->${this._buffer.length + 1} start:"${chunkStrBuf}"`);
       this._buffer.push(chunk);
@@ -246,7 +247,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       // Return false if buffer exceeds high water mark (backpressure signal)
       // Fast path for object mode - just count items
       if (this.objectMode) {
-        return this._buffer.length < this.readableHighWaterMark;
+        return this._bufferedLength() < this.readableHighWaterMark;
       }
       // For binary mode, use tracked buffer size (O(1))
       return this._bufferSize < this.readableHighWaterMark;
@@ -261,7 +262,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     if (this._destroyed) {
       return;
     }
-    this._buffer.unshift(chunk);
+    this._bufferUnshift(chunk);
     if (!this.objectMode) {
       this._bufferSize += this._getChunkSize(chunk);
     }
@@ -273,22 +274,59 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   read(size?: number): T | null {
     this._didRead = true;
 
-    if (this._buffer.length > 0) {
+    if (this._bufferedLength() > 0) {
       if (this.objectMode || size === undefined) {
-        const chunk = this._buffer.shift()!;
+        const chunk = this._bufferShift();
         if (!this.objectMode) {
           this._bufferSize -= this._getChunkSize(chunk);
         }
         return this._applyEncoding(chunk);
       }
       // For binary mode, handle size
-      const chunk = this._buffer.shift()!;
+      const chunk = this._bufferShift();
       if (!this.objectMode) {
         this._bufferSize -= this._getChunkSize(chunk);
       }
       return this._applyEncoding(chunk);
     }
     return null;
+  }
+
+  private _bufferedLength(): number {
+    return this._buffer.length - this._bufferIndex;
+  }
+
+  private _bufferPeek(): T | null {
+    return this._bufferIndex < this._buffer.length ? this._buffer[this._bufferIndex] : null;
+  }
+
+  private _bufferShift(): T {
+    const chunk = this._buffer[this._bufferIndex++]!;
+
+    // Fast reset when emptied
+    if (this._bufferIndex === this._buffer.length) {
+      this._buffer.length = 0;
+      this._bufferIndex = 0;
+      return chunk;
+    }
+
+    // Occasionally compact to avoid unbounded growth of the unused prefix
+    if (this._bufferIndex > 1024 && this._bufferIndex * 2 > this._buffer.length) {
+      this._buffer = this._buffer.slice(this._bufferIndex);
+      this._bufferIndex = 0;
+    }
+
+    return chunk;
+  }
+
+  private _bufferUnshift(chunk: T): void {
+    if (this._bufferIndex === 0) {
+      this._buffer.unshift(chunk);
+      return;
+    }
+
+    this._bufferIndex--;
+    this._buffer[this._bufferIndex] = chunk;
   }
 
   private _getChunkSize(chunk: T): number {
@@ -350,8 +388,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     this._flowing = true;
 
     // Emit any buffered data first
-    while (this._buffer.length > 0 && this._flowing) {
-      const chunk = this._buffer.shift()!;
+    while (this._bufferedLength() > 0 && this._flowing) {
+      const chunk = this._bufferShift();
       if (!this.objectMode) {
         this._bufferSize -= this._getChunkSize(chunk);
       }
@@ -359,7 +397,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     }
 
     // If already ended, emit end event
-    if (this._ended && this._buffer.length === 0) {
+    if (this._ended && this._bufferedLength() === 0) {
       this.emit("end");
     } else if (this._read) {
       // Call user-provided read function asynchronously
@@ -529,7 +567,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   }
 
   get readableLength(): number {
-    return this._buffer.length;
+    return this._bufferedLength();
   }
 
   /** Whether the stream has been destroyed */
@@ -581,8 +619,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
    */
   get readableBuffer(): { length: number; head: T | null } {
     return {
-      length: this._buffer.length,
-      head: this._buffer.length > 0 ? this._buffer[0] : null
+      length: this._bufferedLength(),
+      head: this._bufferPeek()
     };
   }
 
@@ -638,8 +676,8 @@ export class Readable<T = Uint8Array> extends EventEmitter {
    */
   async *[Symbol.asyncIterator](): AsyncIterableIterator<T> {
     // First yield any buffered data
-    while (this._buffer.length > 0) {
-      const chunk = this._buffer.shift()!;
+    while (this._bufferedLength() > 0) {
+      const chunk = this._bufferShift();
       if (!this.objectMode) {
         this._bufferSize -= this._getChunkSize(chunk);
       }
@@ -660,6 +698,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       let rejectNext: ((error: Error) => void) | null = null;
       let done = false;
       let streamError: Error | null = null;
+      let dataQueueIndex = 0;
 
       const dataHandler = (chunk: T): void => {
         if (resolveNext) {
@@ -710,13 +749,18 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         // Enter flowing mode
         this.resume();
 
-        while (!done || dataQueue.length > 0) {
+        while (!done || dataQueueIndex < dataQueue.length) {
           // Check for error before processing
           if (streamError) {
             throw streamError;
           }
-          if (dataQueue.length > 0) {
-            yield dataQueue.shift()!;
+          if (dataQueueIndex < dataQueue.length) {
+            const chunk = dataQueue[dataQueueIndex++]!;
+            if (dataQueueIndex >= 1024 && dataQueueIndex * 2 >= dataQueue.length) {
+              dataQueue.splice(0, dataQueueIndex);
+              dataQueueIndex = 0;
+            }
+            yield chunk;
           } else if (!done) {
             const chunk = await new Promise<T | null>((resolve, reject) => {
               resolveNext = resolve;
