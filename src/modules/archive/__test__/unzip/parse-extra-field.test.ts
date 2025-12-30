@@ -102,5 +102,25 @@ describe("parse-extra-field", () => {
       expect(result.offsetToLocalFileHeader).toBe(0x300000000);
       expect(vars.offsetToLocalFileHeader).toBe(0x300000000);
     });
+
+    it("should parse extended timestamp (0x5455) mtime", () => {
+      // Extended Timestamp header: signature 0x5455, partSize 5, flags=mtime present, mtime=123456789
+      const extraField = Buffer.alloc(9);
+      extraField.writeUInt16LE(0x5455, 0);
+      extraField.writeUInt16LE(5, 2);
+      extraField.writeUInt8(0x01, 4);
+      extraField.writeUInt32LE(123456789, 5);
+
+      const vars: ZipVars = {
+        compressedSize: 100,
+        uncompressedSize: 200
+      };
+
+      const result = parseExtraField(extraField, vars);
+      expect(result.mtimeUnixSeconds).toBe(123456789);
+      // Sizes unchanged
+      expect(vars.compressedSize).toBe(100);
+      expect(vars.uncompressedSize).toBe(200);
+    });
   });
 });

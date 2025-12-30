@@ -13,8 +13,9 @@ import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
-import { parseDateTime } from "./parse-datetime";
-import { parse as parseBuffer } from "./parse-buffer";
+import { parseDateTime } from "./utils/parse-datetime";
+import { parse as parseBuffer } from "./utils/parse-buffer";
+import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
 
@@ -877,6 +878,15 @@ export class Parse extends Duplex {
 
     const extraFieldData = await this._pull(vars.extraFieldLength || 0);
     const extra = parseExtraField(extraFieldData, vars);
+
+    const unixSecondsMtime = extra.mtimeUnixSeconds;
+    if (unixSecondsMtime !== undefined) {
+      vars.lastModifiedDateTime = resolveZipLastModifiedDateFromUnixSeconds(
+        vars.lastModifiedDate || 0,
+        vars.lastModifiedTime || 0,
+        unixSecondsMtime
+      );
+    }
 
     // Create entry
     const entry = new PassThrough() as ZipEntry;

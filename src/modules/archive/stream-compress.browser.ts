@@ -9,7 +9,7 @@
 
 import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
-import { concatUint8Arrays } from "./bytes";
+import { concatUint8Arrays } from "./utils/bytes";
 
 export interface StreamCompressOptions {
   level?: number;

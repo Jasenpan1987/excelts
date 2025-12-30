@@ -25,8 +25,12 @@
 
 import { crc32Update, crc32Finalize } from "./crc32";
 import { createDeflateStream } from "./stream-compress";
-import { dateToDos } from "./dos-date-time";
-import { encodeUtf8 } from "./text";
+import {
+  buildZipTimestampExtraField,
+  dateToZipDos,
+  type ZipTimestampMode
+} from "./utils/timestamps";
+import { encodeUtf8 } from "./utils/text";
 import {
   CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
@@ -45,6 +49,7 @@ import {
  */
 interface ZipEntryInfo {
   name: Uint8Array;
+  extra: Uint8Array;
   crc: number;
   compressedSize: number;
   uncompressedSize: number;
@@ -78,15 +83,22 @@ export class ZipDeflateFile {
   readonly nameBytes: Uint8Array;
   readonly dosTime: number;
   readonly dosDate: number;
+  readonly extra: Uint8Array;
 
-  constructor(name: string, options?: { level?: number }) {
+  constructor(
+    name: string,
+    options?: { level?: number; modTime?: Date; timestamps?: ZipTimestampMode }
+  ) {
     this.name = name;
     this.level = options?.level ?? 6;
     this.nameBytes = encodeUtf8(name);
 
-    const [dosTime, dosDate] = dateToDos(new Date());
+    const timestamps: ZipTimestampMode = options?.timestamps ?? "dos+utc";
+    const modTime = options?.modTime ?? new Date();
+    const { dosTime, dosDate } = dateToZipDos(modTime);
     this.dosTime = dosTime;
     this.dosDate = dosDate;
+    this.extra = buildZipTimestampExtraField(modTime, timestamps);
 
     // Create deflate stream for compression
     if (this.level > 0) {
@@ -208,7 +220,7 @@ export class ZipDeflateFile {
    * Emit local file header with Data Descriptor flag
    */
   private _emitHeader(): void {
-    const header = new Uint8Array(30 + this.nameBytes.length);
+    const header = new Uint8Array(30 + this.nameBytes.length + this.extra.length);
     const view = new DataView(header.buffer);
 
     const compressionMethod = this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
@@ -225,9 +237,12 @@ export class ZipDeflateFile {
     view.setUint32(18, 0, true);
     view.setUint32(22, 0, true);
     view.setUint16(26, this.nameBytes.length, true);
-    view.setUint16(28, 0, true);
+    view.setUint16(28, this.extra.length, true);
 
     header.set(this.nameBytes, 30);
+    if (this.extra.length > 0) {
+      header.set(this.extra, 30 + this.nameBytes.length);
+    }
     this._enqueueData(header, false);
   }
 
@@ -249,6 +264,7 @@ export class ZipDeflateFile {
     // Store entry info for central directory
     this._entryInfo = {
       name: this.nameBytes,
+      extra: this.extra,
       crc: crcValue,
       compressedSize: this._compressedSize,
       uncompressedSize: this._uncompressedSize,
@@ -340,10 +356,10 @@ export class StreamingZip {
     this.ended = true;
 
     const centralDirOffset = this.currentOffset;
-    const centralDirChunks: Uint8Array[] = [];
+    let centralDirSize = 0;
 
     for (const entry of this.entries) {
-      const header = new Uint8Array(46 + entry.name.length);
+      const header = new Uint8Array(46 + entry.name.length + entry.extra.length);
       const view = new DataView(header.buffer);
 
       const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
@@ -359,7 +375,7 @@ export class StreamingZip {
       view.setUint32(20, entry.compressedSize, true);
       view.setUint32(24, entry.uncompressedSize, true);
       view.setUint16(28, entry.name.length, true);
-      view.setUint16(30, 0, true);
+      view.setUint16(30, entry.extra.length, true);
       view.setUint16(32, 0, true);
       view.setUint16(34, 0, true);
       view.setUint16(36, 0, true);
@@ -367,14 +383,13 @@ export class StreamingZip {
       view.setUint32(42, entry.offset, true);
 
       header.set(entry.name, 46);
-      centralDirChunks.push(header);
-    }
+      if (entry.extra.length > 0) {
+        header.set(entry.extra, 46 + entry.name.length);
+      }
 
-    for (const chunk of centralDirChunks) {
-      this.callback(null, chunk, false);
+      centralDirSize += header.length;
+      this.callback(null, header, false);
     }
-
-    const centralDirSize = centralDirChunks.reduce((sum, c) => sum + c.length, 0);
 
     const eocd = new Uint8Array(22);
     const eocdView = new DataView(eocd.buffer);

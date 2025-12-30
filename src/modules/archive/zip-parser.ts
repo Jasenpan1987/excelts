@@ -5,8 +5,9 @@
  */
 
 import { decompress, decompressSync } from "./compress";
-import { BinaryReader } from "./binary";
-import { parseDosDateTimeUTC } from "./dos-date-time";
+import { BinaryReader } from "./utils/binary";
+import { parseExtendedTimestampMtimeUnixSeconds } from "./utils/zip-extra";
+import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 import {
   CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
@@ -269,6 +270,14 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
     const isDirectory = fileName.endsWith("/") || (externalAttributes & 0x10) !== 0;
     const isEncrypted = (flags & 0x01) !== 0;
 
+    const unixSecondsMtime =
+      extraFieldLength > 0 ? parseExtendedTimestampMtimeUnixSeconds(extraField) : undefined;
+    const lastModified = resolveZipLastModifiedDateFromUnixSeconds(
+      lastModDate,
+      lastModTime,
+      unixSecondsMtime
+    );
+
     entries.push({
       path: fileName,
       isDirectory,
@@ -276,7 +285,7 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
       uncompressedSize,
       compressionMethod,
       crc32,
-      lastModified: parseDosDateTimeUTC(lastModDate, lastModTime),
+      lastModified,
       localHeaderOffset,
       comment,
       externalAttributes,

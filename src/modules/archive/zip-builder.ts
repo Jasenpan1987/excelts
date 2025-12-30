@@ -24,9 +24,13 @@
 
 import { crc32 } from "./crc32";
 import { compress, compressSync, type CompressOptions } from "./compress";
-import { concatUint8Arrays, sumUint8ArrayLengths } from "./bytes";
-import { dateToDos } from "./dos-date-time";
-import { encodeUtf8 } from "./text";
+import { concatUint8Arrays, sumUint8ArrayLengths } from "./utils/bytes";
+import {
+  buildZipTimestampExtraField,
+  dateToZipDos,
+  type ZipTimestampMode
+} from "./utils/timestamps";
+import { encodeUtf8 } from "./utils/text";
 import {
   CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
@@ -58,6 +62,13 @@ export interface ZipEntry {
 export interface ZipOptions extends CompressOptions {
   /** ZIP file comment (optional) */
   comment?: string;
+
+  /**
+   * Timestamp writing strategy.
+   * - "dos": only write DOS date/time fields (smallest output)
+   * - "dos+utc": also write UTC mtime in 0x5455 extra field (default, best practice)
+   */
+  timestamps?: ZipTimestampMode;
 }
 
 /**
@@ -71,6 +82,7 @@ interface ProcessedEntry {
   compressionMethod: number;
   modTime: number;
   modDate: number;
+  extra: Uint8Array;
   comment: Uint8Array;
   offset: number;
 }
@@ -83,7 +95,7 @@ function encodeString(value: string): Uint8Array {
  * Build Local File Header (30 bytes + filename + extra)
  */
 function buildLocalFileHeader(entry: ProcessedEntry): Uint8Array {
-  const header = new Uint8Array(30 + entry.name.length);
+  const header = new Uint8Array(30 + entry.name.length + entry.extra.length);
   const view = new DataView(header.buffer);
 
   view.setUint32(0, LOCAL_FILE_HEADER_SIG, true); // Signature
@@ -96,9 +108,12 @@ function buildLocalFileHeader(entry: ProcessedEntry): Uint8Array {
   view.setUint32(18, entry.compressedData.length, true); // Compressed size
   view.setUint32(22, entry.data.length, true); // Uncompressed size
   view.setUint16(26, entry.name.length, true); // Filename length
-  view.setUint16(28, 0, true); // Extra field length
+  view.setUint16(28, entry.extra.length, true); // Extra field length
 
   header.set(entry.name, 30);
+  if (entry.extra.length > 0) {
+    header.set(entry.extra, 30 + entry.name.length);
+  }
 
   return header;
 }
@@ -107,7 +122,7 @@ function buildLocalFileHeader(entry: ProcessedEntry): Uint8Array {
  * Build Central Directory Header (46 bytes + filename + extra + comment)
  */
 function buildCentralDirHeader(entry: ProcessedEntry): Uint8Array {
-  const header = new Uint8Array(46 + entry.name.length + entry.comment.length);
+  const header = new Uint8Array(46 + entry.name.length + entry.extra.length + entry.comment.length);
   const view = new DataView(header.buffer);
 
   view.setUint32(0, CENTRAL_DIR_HEADER_SIG, true); // Signature
@@ -121,7 +136,7 @@ function buildCentralDirHeader(entry: ProcessedEntry): Uint8Array {
   view.setUint32(20, entry.compressedData.length, true); // Compressed size
   view.setUint32(24, entry.data.length, true); // Uncompressed size
   view.setUint16(28, entry.name.length, true); // Filename length
-  view.setUint16(30, 0, true); // Extra field length
+  view.setUint16(30, entry.extra.length, true); // Extra field length
   view.setUint16(32, entry.comment.length, true); // Comment length
   view.setUint16(34, 0, true); // Disk number start
   view.setUint16(36, 0, true); // Internal file attributes
@@ -129,8 +144,11 @@ function buildCentralDirHeader(entry: ProcessedEntry): Uint8Array {
   view.setUint32(42, entry.offset, true); // Relative offset of local header
 
   header.set(entry.name, 46);
+  if (entry.extra.length > 0) {
+    header.set(entry.extra, 46 + entry.name.length);
+  }
   if (entry.comment.length > 0) {
-    header.set(entry.comment, 46 + entry.name.length);
+    header.set(entry.comment, 46 + entry.name.length + entry.extra.length);
   }
 
   return header;
@@ -184,6 +202,7 @@ export async function createZip(
   options: ZipOptions = {}
 ): Promise<Uint8Array> {
   const level = options.level ?? 6;
+  const timestamps: ZipTimestampMode = options.timestamps ?? "dos+utc";
   const zipComment = encodeUtf8(options.comment ?? "");
   const now = new Date();
 
@@ -195,7 +214,8 @@ export async function createZip(
     const nameBytes = encodeUtf8(entry.name);
     const commentBytes = encodeUtf8(entry.comment ?? "");
     const modDate = entry.modTime ?? now;
-    const [dosTime, dosDate] = dateToDos(modDate);
+    const { dosTime, dosDate } = dateToZipDos(modDate);
+    const extra = buildZipTimestampExtraField(modDate, timestamps);
 
     // Compress data
     const isCompressed = level > 0 && entry.data.length > 0;
@@ -209,12 +229,13 @@ export async function createZip(
       compressionMethod: isCompressed ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
       modTime: dosTime,
       modDate: dosDate,
+      extra,
       comment: commentBytes,
       offset: currentOffset
     };
 
     // Calculate offset for next entry
-    currentOffset += 30 + nameBytes.length + compressedData.length;
+    currentOffset += 30 + nameBytes.length + extra.length + compressedData.length;
 
     processedEntries.push(processedEntry);
   }
@@ -258,6 +279,7 @@ export async function createZip(
  */
 export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Uint8Array {
   const level = options.level ?? 6;
+  const timestamps: ZipTimestampMode = options.timestamps ?? "dos+utc";
   const zipComment = encodeString(options.comment ?? "");
   const now = new Date();
 
@@ -269,7 +291,8 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
     const nameBytes = encodeString(entry.name);
     const commentBytes = encodeString(entry.comment ?? "");
     const modDate = entry.modTime ?? now;
-    const [dosTime, dosDate] = dateToDos(modDate);
+    const { dosTime, dosDate } = dateToZipDos(modDate);
+    const extra = buildZipTimestampExtraField(modDate, timestamps);
 
     // Compress data
     const isCompressed = level > 0 && entry.data.length > 0;
@@ -283,11 +306,12 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
       compressionMethod: isCompressed ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
       modTime: dosTime,
       modDate: dosDate,
+      extra,
       comment: commentBytes,
       offset: currentOffset
     };
 
-    currentOffset += 30 + nameBytes.length + compressedData.length;
+    currentOffset += 30 + nameBytes.length + extra.length + compressedData.length;
 
     processedEntries.push(processedEntry);
   }
@@ -330,6 +354,7 @@ export class ZipBuilder {
   private currentOffset = 0;
   private level: number;
   private zipComment: Uint8Array;
+  private timestamps: ZipTimestampMode;
   private finalized = false;
 
   /**
@@ -339,6 +364,7 @@ export class ZipBuilder {
   constructor(options: ZipOptions = {}) {
     this.level = options.level ?? 6;
     this.zipComment = encodeString(options.comment ?? "");
+    this.timestamps = options.timestamps ?? "dos+utc";
   }
 
   /**
@@ -353,7 +379,9 @@ export class ZipBuilder {
 
     const nameBytes = encodeString(entry.name);
     const commentBytes = encodeString(entry.comment ?? "");
-    const [dosTime, dosDate] = dateToDos(entry.modTime ?? new Date());
+    const modDate = entry.modTime ?? new Date();
+    const { dosTime, dosDate } = dateToZipDos(modDate);
+    const extra = buildZipTimestampExtraField(modDate, this.timestamps);
 
     // Compress data
     const isCompressed = this.level > 0 && entry.data.length > 0;
@@ -369,12 +397,13 @@ export class ZipBuilder {
       compressionMethod: isCompressed ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
       modTime: dosTime,
       modDate: dosDate,
+      extra,
       comment: commentBytes,
       offset: this.currentOffset
     };
 
     this.entries.push(processedEntry);
-    this.currentOffset += 30 + nameBytes.length + compressedData.length;
+    this.currentOffset += 30 + nameBytes.length + extra.length + compressedData.length;
 
     return [buildLocalFileHeader(processedEntry), compressedData];
   }
@@ -391,7 +420,9 @@ export class ZipBuilder {
 
     const nameBytes = encodeString(entry.name);
     const commentBytes = encodeString(entry.comment ?? "");
-    const [dosTime, dosDate] = dateToDos(entry.modTime ?? new Date());
+    const modDate = entry.modTime ?? new Date();
+    const { dosTime, dosDate } = dateToZipDos(modDate);
+    const extra = buildZipTimestampExtraField(modDate, this.timestamps);
 
     // Compress data
     const isCompressed = this.level > 0 && entry.data.length > 0;
@@ -407,12 +438,13 @@ export class ZipBuilder {
       compressionMethod: isCompressed ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
       modTime: dosTime,
       modDate: dosDate,
+      extra,
       comment: commentBytes,
       offset: this.currentOffset
     };
 
     this.entries.push(processedEntry);
-    this.currentOffset += 30 + nameBytes.length + compressedData.length;
+    this.currentOffset += 30 + nameBytes.length + extra.length + compressedData.length;
 
     return [buildLocalFileHeader(processedEntry), compressedData];
   }

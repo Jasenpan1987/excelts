@@ -100,10 +100,19 @@ export class ByteQueue {
       return;
     }
     if (length >= this.length) {
+      // Release backing storage for the same reason as read(): previously
+      // returned views may still be referenced by consumers.
+      this._buf = new Uint8Array(0);
       this._start = 0;
       this._end = 0;
       return;
     }
     this._start += length;
+
+    if (this._start === this._end) {
+      this._buf = new Uint8Array(0);
+      this._start = 0;
+      this._end = 0;
+    }
   }
 }

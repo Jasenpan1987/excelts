@@ -12,8 +12,9 @@ import { PullStream } from "./pull-stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
-import { parseDateTime } from "./parse-datetime";
-import { parse as parseBuffer } from "./parse-buffer";
+import { parseDateTime } from "./utils/parse-datetime";
+import { parse as parseBuffer } from "./utils/parse-buffer";
+import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 
 /**
  * Creates an InflateRaw stream using Node.js native zlib.
@@ -242,6 +243,15 @@ export class Parse extends PullStream {
 
     const extraFieldData = await this.pull(vars.extraFieldLength || 0);
     const extra = parseExtraField(extraFieldData, vars);
+
+    const unixSecondsMtime = extra.mtimeUnixSeconds;
+    if (unixSecondsMtime !== undefined) {
+      vars.lastModifiedDateTime = resolveZipLastModifiedDateFromUnixSeconds(
+        vars.lastModifiedDate || 0,
+        vars.lastModifiedTime || 0,
+        unixSecondsMtime
+      );
+    }
 
     entry.vars = vars;
     entry.extra = extra;
