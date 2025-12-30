@@ -11,6 +11,7 @@
 
 import type * as zlibType from "zlib";
 import { isNode } from "../../utils/env";
+import { crc32JS, crc32UpdateJS, crc32Finalize } from "./crc32.base";
 
 // Lazy-loaded zlib module for Node.js
 let _zlib: typeof zlibType | null = null;
@@ -27,34 +28,6 @@ if (isNode()) {
       _zlib = null;
       return null;
     });
-}
-
-/**
- * Pre-computed CRC32 lookup table (256 entries)
- * Generated using the standard polynomial 0xEDB88320
- * Used as fallback when native zlib is not available
- */
-const CRC32_TABLE = /* @__PURE__ */ (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let crc = i;
-    for (let j = 0; j < 8; j++) {
-      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-    }
-    table[i] = crc;
-  }
-  return table;
-})();
-
-/**
- * JavaScript fallback CRC32 implementation using lookup table
- */
-function crc32JS(data: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < data.length; i++) {
-    crc = CRC32_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
 }
 
 /**
@@ -120,10 +93,7 @@ export function crc32Update(crc: number, data: Uint8Array): number {
     return (nextFinal ^ 0xffffffff) >>> 0;
   }
 
-  for (let i = 0; i < data.length; i++) {
-    crc = CRC32_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
-  }
-  return crc;
+  return crc32UpdateJS(crc, data);
 }
 
 /**
@@ -133,6 +103,4 @@ export function crc32Update(crc: number, data: Uint8Array): number {
  * @param crc - CRC value from crc32Update
  * @returns Final CRC32 checksum
  */
-export function crc32Finalize(crc: number): number {
-  return (crc ^ 0xffffffff) >>> 0;
-}
+export { crc32Finalize };
