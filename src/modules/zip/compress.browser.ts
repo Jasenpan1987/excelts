@@ -1,3 +1,5 @@
+export * from "../archive/compress.browser";
+export * from "../archive/compress.browser";
 /**
  * Browser compression utilities
  *

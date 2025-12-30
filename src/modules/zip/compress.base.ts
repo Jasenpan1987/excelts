@@ -1,3 +1,5 @@
+export * from "../archive/compress.base";
+export * from "../archive/compress.base";
 /**
  * Base compression utilities using Web Streams API
  * Shared between Node.js and Browser implementations

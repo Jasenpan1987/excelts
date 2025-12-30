@@ -1,3 +1,5 @@
+export * from "../archive/streaming-zip";
+export * from "../archive/streaming-zip";
 /**
  * True Streaming ZIP creator - fflate-compatible API
  *

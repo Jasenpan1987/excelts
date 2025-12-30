@@ -1,3 +1,5 @@
+export * from "../archive/deflate-fallback";
+export * from "../archive/deflate-fallback";
 /**
  * Pure JavaScript DEFLATE implementation for browsers without CompressionStream support
  *

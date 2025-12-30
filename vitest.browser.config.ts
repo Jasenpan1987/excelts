@@ -2,8 +2,7 @@ import path from "path";
 import { defineConfig, type Plugin } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 
-const zipDir = path.resolve("./src/modules/zip");
-const unzipDir = path.resolve("./src/modules/unzip");
+const archiveDir = path.resolve("./src/modules/archive");
 const streamDir = path.resolve("./src/modules/stream");
 const utilsDir = path.resolve("./src/utils");
 const xlsxDir = path.resolve("./src/xlsx");
@@ -14,17 +13,13 @@ const streamWriterDir = path.resolve("./src/stream");
  */
 function browserRedirect(): Plugin {
   const redirects: Record<string, Record<string, string>> = {
-    "/modules/zip/": {
-      "./compress": `${zipDir}/compress.browser.ts`,
-      "./crc32": `${zipDir}/crc32.browser.ts`,
-      "./stream-compress": `${zipDir}/stream-compress.browser.ts`,
-      "../stream/streams": `${streamDir}/streams.browser.ts`
-    },
-    "/modules/unzip/": {
-      "../zip/compress": `${zipDir}/compress.browser.ts`,
-      "./parse": `${unzipDir}/parse.browser.ts`,
-      "./noop-stream": `${unzipDir}/noop-stream.browser.ts`,
-      "./buffer-stream": `${unzipDir}/buffer-stream.browser.ts`,
+    "/modules/archive/": {
+      "./compress": `${archiveDir}/compress.browser.ts`,
+      "./crc32": `${archiveDir}/crc32.browser.ts`,
+      "./stream-compress": `${archiveDir}/stream-compress.browser.ts`,
+      "./parse": `${archiveDir}/parse.browser.ts`,
+      "./noop-stream": `${archiveDir}/noop-stream.browser.ts`,
+      "./buffer-stream": `${archiveDir}/buffer-stream.browser.ts`,
       "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/stream/": {
@@ -41,7 +36,7 @@ function browserRedirect(): Plugin {
     // xlsx imports
     "/xlsx/": {
       "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`
+      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`
     },
     // doc imports
     "/doc/": {
@@ -53,7 +48,7 @@ function browserRedirect(): Plugin {
     // stream writer/reader imports (src/stream/)
     "/stream/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "../modules/unzip/parse": `${unzipDir}/parse.browser.ts`,
+      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
       "./workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
       "./workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`,
       "./worksheet-reader": `${streamWriterDir}/worksheet-reader.base.ts`,

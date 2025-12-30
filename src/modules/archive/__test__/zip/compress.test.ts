@@ -5,8 +5,8 @@ import {
   decompress,
   decompressSync,
   hasCompressionStream
-} from "../compress";
-import { isNode } from "../../../utils/env";
+} from "../../compress";
+import { isNode } from "../../../../utils/env";
 
 describe("compress", () => {
   describe("environment detection", () => {

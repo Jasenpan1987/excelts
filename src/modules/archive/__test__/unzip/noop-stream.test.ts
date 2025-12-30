@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { NoopStream } from "../noop-stream";
-import { Readable } from "../../stream";
+import { NoopStream } from "../../noop-stream";
+import { Readable } from "../../../stream";
 
 describe("noop-stream", () => {
   describe("NoopStream", () => {

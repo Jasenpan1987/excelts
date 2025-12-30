@@ -21,11 +21,11 @@ beforeAll(async () => {
   WorkbookWriter = excelModule.WorkbookWriter;
   WorkbookReader = excelModule.WorkbookReader;
 
-  const zipModule = await import("../../modules/zip/streaming-zip");
+  const zipModule = await import("../../modules/archive/streaming-zip");
   StreamingZip = zipModule.StreamingZip;
   ZipDeflateFile = zipModule.ZipDeflateFile;
 
-  const unzipModule = await import("../../modules/unzip");
+  const unzipModule = await import("../../modules/archive");
   unzip = unzipModule;
 });
 

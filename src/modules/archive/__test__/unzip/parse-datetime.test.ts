@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDateTime } from "../parse-datetime";
+import { parseDateTime } from "../../parse-datetime";
 
 describe("parse-datetime", () => {
   describe("parseDateTime", () => {

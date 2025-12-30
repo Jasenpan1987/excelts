@@ -48,35 +48,5 @@
  * ```
  */
 
-// CRC32 utilities
-export { crc32, crc32Update, crc32Finalize } from "./crc32";
-
-// Compression utilities
-export {
-  compress,
-  compressSync,
-  decompress,
-  decompressSync,
-  hasCompressionStream,
-  type CompressOptions
-} from "./compress";
-
-// Streaming compression
-export {
-  createDeflateStream,
-  createInflateStream,
-  hasDeflateRaw,
-  type StreamCompressOptions
-} from "./stream-compress";
-
-// ZIP builder
-export {
-  createZip,
-  createZipSync,
-  ZipBuilder,
-  type ZipEntry,
-  type ZipOptions
-} from "./zip-builder";
-
-// Streaming ZIP
-export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip";
+// Re-export from unified archive module
+export * from "../archive/index";

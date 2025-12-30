@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { createReadStream } from "fs";
 import { join } from "path";
-import { PassThrough } from "../../stream";
-import { Parse, createParse, type ZipEntry } from "../parse";
+import { PassThrough } from "../../../stream";
+import { Parse, createParse, type ZipEntry } from "../../parse";
 
 // Path to test xlsx file (xlsx files are zip archives)
-const testFilePath = join(__dirname, "../../../__test__/integration/data/formulas.xlsx");
+const testFilePath = join(__dirname, "../../../../__test__/integration/data/formulas.xlsx");
 
 describe("parse", () => {
   describe("Parse class", () => {
@@ -234,7 +234,7 @@ describe("parse", () => {
     it("should emit error for non-archive file (invalid signature)", async () => {
       const parse = new Parse();
       // Use package.json as a non-archive file
-      const nonArchive = join(__dirname, "../../../../package.json");
+      const nonArchive = join(__dirname, "../../../../../package.json");
       const stream = createReadStream(nonArchive);
 
       stream.pipe(parse);

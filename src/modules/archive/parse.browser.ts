@@ -15,7 +15,7 @@ import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
-import { inflateRaw as fallbackInflateRaw } from "../zip/deflate-fallback";
+import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 
 // =============================================================================
 // Browser Support Detection

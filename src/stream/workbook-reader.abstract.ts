@@ -19,7 +19,7 @@ import { parseSax } from "../utils/parse-sax";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";
 import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { RelationshipsXform } from "../xlsx/xform/core/relationships-xform";
-import { createParse } from "../modules/unzip/parse";
+import { createParse } from "../modules/archive/parse";
 import type { WorksheetState, Font, WorkbookProperties } from "../types";
 
 // ============================================================================

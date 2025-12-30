@@ -1,3 +1,5 @@
+export * from "../archive/compress";
+export * from "../archive/compress";
 /**
  * Node.js compression utilities using native zlib
  *

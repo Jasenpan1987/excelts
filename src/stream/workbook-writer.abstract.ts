@@ -6,7 +6,7 @@
  * 2. Handle image loading from file (Node.js only)
  */
 
-import { Zip, ZipDeflate } from "../modules/zip/streaming-zip";
+import { Zip, ZipDeflate } from "../modules/archive/streaming-zip";
 import { StreamBuf } from "../utils/stream-buf";
 import { base64ToUint8Array } from "../utils/utils";
 import { RelType } from "../xlsx/rel-type";

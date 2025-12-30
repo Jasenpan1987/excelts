@@ -1,3 +1,5 @@
+export * from "../archive/stream-compress";
+export * from "../archive/stream-compress";
 /**
  * Node.js True Streaming Compression
  *

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { inflateRaw, deflateRawStore, deflateRawCompressed } from "../deflate-fallback";
+import { inflateRaw, deflateRawStore, deflateRawCompressed } from "../../deflate-fallback";
 import { deflateRawSync, inflateRawSync } from "zlib";
 
 describe("DEFLATE Fallback", () => {

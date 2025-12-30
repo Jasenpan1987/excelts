@@ -32,8 +32,8 @@ import { theme1Xml } from "./xml/theme1";
 import { RelType } from "./rel-type";
 import { StreamBuf } from "../utils/stream-buf";
 import { bufferToString, base64ToUint8Array } from "../utils/utils";
-import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip";
-import { ZipParser } from "../modules/unzip";
+import { StreamingZip, ZipDeflateFile } from "../modules/archive/streaming-zip";
+import { ZipParser } from "../modules/archive";
 import { PassThrough, concatUint8Arrays, type IEventEmitter } from "../modules/stream";
 import type { Workbook } from "../doc/workbook";
 import {
@@ -445,7 +445,7 @@ class XLSX {
    * Internal: Load workbook from an async stream of ZIP entries.
    *
    * This is the foundation for TRUE streaming reads on platforms that have a
-   * streaming ZIP parser (e.g. Node.js `modules/unzip` Parse).
+   * streaming ZIP parser (e.g. Node.js `modules/archive` Parse).
    */
   protected async loadFromZipEntries(
     entries: AsyncIterable<ZipEntryLike>,

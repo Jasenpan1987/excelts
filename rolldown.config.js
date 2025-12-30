@@ -41,18 +41,24 @@ const browserAlias = {
   [path.join(srcPath, "utils/encryptor")]: path.join(srcPath, "utils/encryptor.browser.ts"),
 
   // ZIP utilities - browser versions use CompressionStream instead of Node.js zlib
-  [path.join(srcPath, "modules/zip/crc32")]: path.join(srcPath, "modules/zip/crc32.browser.ts"),
-  [path.join(srcPath, "modules/zip/compress")]: path.join(
+  [path.join(srcPath, "modules/archive/crc32")]: path.join(
     srcPath,
-    "modules/zip/compress.browser.ts"
+    "modules/archive/crc32.browser.ts"
   ),
-  [path.join(srcPath, "modules/zip/stream-compress")]: path.join(
+  [path.join(srcPath, "modules/archive/compress")]: path.join(
     srcPath,
-    "modules/zip/stream-compress.browser.ts"
+    "modules/archive/compress.browser.ts"
+  ),
+  [path.join(srcPath, "modules/archive/stream-compress")]: path.join(
+    srcPath,
+    "modules/archive/stream-compress.browser.ts"
   ),
 
-  // Unzip module - browser version uses native DecompressionStream
-  [path.join(srcPath, "modules/unzip/parse")]: path.join(srcPath, "modules/unzip/parse.browser.ts")
+  // Archive unzip stream parser - browser version uses native DecompressionStream
+  [path.join(srcPath, "modules/archive/parse")]: path.join(
+    srcPath,
+    "modules/archive/parse.browser.ts"
+  )
 };
 
 // Common config shared by both builds

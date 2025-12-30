@@ -1,3 +1,5 @@
+export * from "../archive/streaming-zip.browser";
+export * from "../archive/streaming-zip.browser";
 /**
  * True Streaming ZIP creator - Browser Version
  *

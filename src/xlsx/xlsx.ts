@@ -17,7 +17,7 @@
 import fs from "fs";
 import { fileExists } from "../utils/utils";
 import { XLSX as XLSXBase } from "./xlsx.browser";
-import { Parse, type ZipEntry } from "../modules/unzip";
+import { Parse, type StreamZipEntry as ZipEntry } from "../modules/archive";
 import { Writable, pipeline } from "../modules/stream";
 
 class XLSX extends XLSXBase {

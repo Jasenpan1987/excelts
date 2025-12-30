@@ -15,7 +15,7 @@ import {
   hasDeflateRaw,
   Zip,
   ZipDeflate
-} from "../../modules/zip/index.browser";
+} from "../../modules/archive/index.browser";
 
 describe("True Streaming Verification - Browser", () => {
   describe("CompressionStream availability", () => {

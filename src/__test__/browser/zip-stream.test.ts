@@ -6,12 +6,12 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { Zip, ZipDeflate, createDeflateStream } from "../../modules/zip/index.browser";
-import { ZipParser } from "../../modules/unzip/zip-parser";
+import { Zip, ZipDeflate, createDeflateStream } from "../../modules/archive/index.browser";
+import { ZipParser } from "../../modules/archive/zip-parser";
 import {
   runStreamingZipTests,
   type StreamingZipModuleImports
-} from "../../modules/zip/__test__/streaming-zip.shared";
+} from "../../modules/archive/__test__/zip/streaming-zip.shared";
 
 // =============================================================================
 // Run Shared Tests

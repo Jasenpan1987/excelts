@@ -1,3 +1,5 @@
+export * from "../archive/stream-compress.browser";
+export * from "../archive/stream-compress.browser";
 /**
  * Browser True Streaming Compression
  *

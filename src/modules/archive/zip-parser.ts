@@ -4,34 +4,20 @@
  * No dependency on Node.js stream module
  */
 
-import { decompress, decompressSync } from "../zip/compress";
-
-// ZIP file signatures
-const LOCAL_FILE_HEADER_SIG = 0x04034b50;
-const CENTRAL_DIR_HEADER_SIG = 0x02014b50;
-const END_OF_CENTRAL_DIR_SIG = 0x06054b50;
-const ZIP64_END_OF_CENTRAL_DIR_SIG = 0x06064b50;
-const ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIG = 0x07064b50;
-
-// Compression methods
-const COMPRESSION_STORED = 0;
-const COMPRESSION_DEFLATE = 8;
-
-/**
- * Parse DOS date/time format to JavaScript Date
- * Dates in zip file entries are stored as DosDateTime
- * Spec: https://docs.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-dosdatetimetofiletime
- */
-function parseDateTime(date: number, time?: number): Date {
-  const day = date & 0x1f;
-  const month = (date >> 5) & 0x0f;
-  const year = ((date >> 9) & 0x7f) + 1980;
-  const seconds = time ? (time & 0x1f) * 2 : 0;
-  const minutes = time ? (time >> 5) & 0x3f : 0;
-  const hours = time ? time >> 11 : 0;
-
-  return new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds));
-}
+import { decompress, decompressSync } from "./compress";
+import { BinaryReader } from "./binary";
+import { parseDosDateTimeUTC } from "./dos-date-time";
+import {
+  CENTRAL_DIR_HEADER_SIG,
+  COMPRESSION_DEFLATE,
+  COMPRESSION_STORE,
+  END_OF_CENTRAL_DIR_SIG,
+  LOCAL_FILE_HEADER_SIG,
+  UINT16_MAX,
+  UINT32_MAX,
+  ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIG,
+  ZIP64_END_OF_CENTRAL_DIR_SIG
+} from "./zip-constants";
 
 /**
  * Parse ZIP64 extra field
@@ -53,15 +39,15 @@ function parseZip64ExtraField(
       // ZIP64 extended information
       let fieldOffset = offset + 4;
 
-      if (uncompressedSize === 0xffffffff && fieldOffset + 8 <= offset + 4 + partSize) {
+      if (uncompressedSize === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
         uncompressedSize = Number(view.getBigUint64(fieldOffset, true));
         fieldOffset += 8;
       }
-      if (compressedSize === 0xffffffff && fieldOffset + 8 <= offset + 4 + partSize) {
+      if (compressedSize === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
         compressedSize = Number(view.getBigUint64(fieldOffset, true));
         fieldOffset += 8;
       }
-      if (localHeaderOffset === 0xffffffff && fieldOffset + 8 <= offset + 4 + partSize) {
+      if (localHeaderOffset === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
         localHeaderOffset = Number(view.getBigUint64(fieldOffset, true));
       }
       break;
@@ -107,84 +93,6 @@ export interface ZipEntryInfo {
 export interface ZipParseOptions {
   /** Whether to decode file names as UTF-8 (default: true) */
   decodeStrings?: boolean;
-}
-
-/**
- * DataView helper for reading little-endian values
- */
-class BinaryReader {
-  private view: DataView;
-  private offset: number;
-  private data: Uint8Array;
-
-  constructor(data: Uint8Array, offset = 0) {
-    this.data = data;
-    this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    this.offset = offset;
-  }
-
-  get position(): number {
-    return this.offset;
-  }
-
-  set position(value: number) {
-    this.offset = value;
-  }
-
-  get remaining(): number {
-    return this.data.length - this.offset;
-  }
-
-  readUint8(): number {
-    const value = this.view.getUint8(this.offset);
-    this.offset += 1;
-    return value;
-  }
-
-  readUint16(): number {
-    const value = this.view.getUint16(this.offset, true);
-    this.offset += 2;
-    return value;
-  }
-
-  readUint32(): number {
-    const value = this.view.getUint32(this.offset, true);
-    this.offset += 4;
-    return value;
-  }
-
-  readBigUint64(): bigint {
-    const value = this.view.getBigUint64(this.offset, true);
-    this.offset += 8;
-    return value;
-  }
-
-  readBytes(length: number): Uint8Array {
-    const bytes = this.data.subarray(this.offset, this.offset + length);
-    this.offset += length;
-    return bytes;
-  }
-
-  readString(length: number, utf8 = true): string {
-    const bytes = this.readBytes(length);
-    if (utf8) {
-      return new TextDecoder("utf-8").decode(bytes);
-    }
-    // Fallback to ASCII/Latin-1
-    return String.fromCharCode(...bytes);
-  }
-
-  skip(length: number): void {
-    this.offset += length;
-  }
-
-  slice(start: number, end: number): Uint8Array {
-    return this.data.subarray(start, end);
-  }
-
-  peekUint32(offset: number): number {
-    return this.view.getUint32(offset, true);
-  }
 }
 
 /**
@@ -279,10 +187,10 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
       const zip64CentralDirOffset = Number(zip64Reader.readBigUint64());
 
       // Use ZIP64 values if standard values are maxed out
-      if (totalEntries === 0xffff) {
+      if (totalEntries === UINT16_MAX) {
         totalEntries = zip64TotalEntries;
       }
-      if (centralDirOffset === 0xffffffff) {
+      if (centralDirOffset === UINT32_MAX) {
         centralDirOffset = zip64CentralDirOffset;
       }
     }
@@ -368,7 +276,7 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
       uncompressedSize,
       compressionMethod,
       crc32,
-      lastModified: parseDateTime(lastModDate, lastModTime),
+      lastModified: parseDosDateTimeUTC(lastModDate, lastModTime),
       localHeaderOffset,
       comment,
       externalAttributes,
@@ -417,7 +325,7 @@ export async function extractEntryData(data: Uint8Array, entry: ZipEntryInfo): P
   const compressedData = reader.readBytes(entry.compressedSize);
 
   // Decompress if needed
-  if (entry.compressionMethod === COMPRESSION_STORED) {
+  if (entry.compressionMethod === COMPRESSION_STORE) {
     return compressedData;
   } else if (entry.compressionMethod === COMPRESSION_DEFLATE) {
     return decompress(compressedData);
@@ -464,7 +372,7 @@ export function extractEntryDataSync(data: Uint8Array, entry: ZipEntryInfo): Uin
   const compressedData = reader.readBytes(entry.compressedSize);
 
   // Decompress if needed
-  if (entry.compressionMethod === COMPRESSION_STORED) {
+  if (entry.compressionMethod === COMPRESSION_STORE) {
     return compressedData;
   } else if (entry.compressionMethod === COMPRESSION_DEFLATE) {
     return decompressSync(compressedData);
