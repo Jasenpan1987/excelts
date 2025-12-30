@@ -32,42 +32,181 @@ import { theme1Xml } from "./xml/theme1";
 import { RelType } from "./rel-type";
 import { StreamBuf } from "../utils/stream-buf";
 import { bufferToString, base64ToUint8Array } from "../utils/utils";
-import { ZipWriter } from "../modules/zip/streaming-zip";
+import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip";
 import { ZipParser } from "../modules/unzip";
-import { PassThrough, concatUint8Arrays } from "../modules/stream";
+import { PassThrough, concatUint8Arrays, type IEventEmitter } from "../modules/stream";
+import type { Workbook } from "../doc/workbook";
 
-/**
- * Interface for stream-like objects used in parsing
- */
-export interface IParseStream {
-  on(event: string, callback: Function): this;
-  removeListener(event: string, callback: Function): this;
-  pipe(dest: any): any;
-  [Symbol.asyncIterator]?: () => AsyncIterator<any>;
+type StreamListener = Parameters<IEventEmitter["on"]>[1];
+
+interface EmitterLike {
+  on(event: string, listener: StreamListener): this;
+  once(event: string, listener: StreamListener): this;
+  off(event: string, listener: StreamListener): this;
 }
 
-/**
- * Interface for StreamBuf-like objects
- */
-export interface IStreamBuf {
+export interface IParseStream extends EmitterLike {
+  pipe(dest: any): any;
+  [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | string>;
+}
+
+export interface IStreamBuf extends EmitterLike {
   write(data: any): void;
   end(): void;
   read(): any;
   toBuffer?(): any;
-  once(event: string, callback: Function): void;
-  on(event: string, callback: Function): void;
-  removeListener(event: string, callback: Function): void;
   pipe?(dest: any): any;
 }
 
-/**
- * Interface for ZipWriter-like objects
- */
-export interface IZipWriter {
+export interface IZipWriter extends EmitterLike {
   append(data: any, options: { name: string; base64?: boolean }): void;
   pipe(stream: any): void;
-  on(event: string, callback: Function): void;
   finalize(): void;
+}
+
+class StreamingZipWriterAdapter implements IZipWriter {
+  private static textEncoder = new TextEncoder();
+
+  private readonly zip: StreamingZip;
+  private readonly events: Map<string, Set<StreamListener>> = new Map();
+  private pipedStream: Pick<IStreamBuf, "write" | "end"> | null = null;
+  private level: number;
+  private finalized = false;
+
+  constructor(options?: ZipWriterOptions) {
+    this.level = options?.level ?? 6;
+    this.zip = new StreamingZip((err: Error | null, data: Uint8Array, final: boolean) => {
+      if (err) {
+        this._emit("error", err);
+        return;
+      }
+
+      if (data && data.length > 0) {
+        this._emit("data", data);
+        if (this.pipedStream) {
+          this.pipedStream.write(data);
+        }
+      }
+
+      if (final) {
+        if (this.pipedStream) {
+          this.pipedStream.end();
+        }
+        this._emit("finish");
+      }
+    });
+  }
+
+  private _emit(event: string, ...args: any[]): void {
+    const callbacks = this.events.get(event);
+    if (!callbacks) {
+      return;
+    }
+    for (const cb of callbacks) {
+      cb(...args);
+    }
+  }
+
+  on(event: string, callback: StreamListener): this {
+    const callbacks = this.events.get(event) || new Set<StreamListener>();
+    callbacks.add(callback);
+    this.events.set(event, callbacks);
+    return this;
+  }
+
+  once(event: string, callback: StreamListener): this {
+    const wrapped: StreamListener = (...args: any[]) => {
+      this.off(event, wrapped);
+      callback(...args);
+    };
+    return this.on(event, wrapped);
+  }
+
+  off(event: string, callback: StreamListener): this {
+    const callbacks = this.events.get(event);
+    if (!callbacks) {
+      return this;
+    }
+    callbacks.delete(callback);
+    if (callbacks.size === 0) {
+      this.events.delete(event);
+    }
+    return this;
+  }
+
+  pipe(stream: any): void {
+    this.pipedStream = stream;
+  }
+
+  append(data: any, options: { name: string; base64?: boolean }): void {
+    if (this.finalized) {
+      throw new Error("Cannot append after finalize");
+    }
+
+    let buffer: Uint8Array;
+    if (options.base64) {
+      buffer = base64ToUint8Array(typeof data === "string" ? data : String(data));
+    } else if (typeof data === "string") {
+      buffer = StreamingZipWriterAdapter.textEncoder.encode(data);
+    } else if (data instanceof Uint8Array) {
+      buffer = data;
+    } else if (ArrayBuffer.isView(data)) {
+      buffer = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    } else if (data instanceof ArrayBuffer) {
+      buffer = new Uint8Array(data);
+    } else {
+      buffer = data;
+    }
+
+    const file = new ZipDeflateFile(options.name, { level: this.level });
+    this.zip.add(file);
+
+    const pushResult = (file as any).push(buffer, true);
+    if (pushResult && typeof pushResult.catch === "function") {
+      pushResult.catch((err: unknown) => this._emit("error", err));
+    }
+  }
+
+  finalize(): void {
+    if (this.finalized) {
+      return;
+    }
+    this.finalized = true;
+    this.zip.end();
+  }
+}
+
+// =============================================================================
+// Minimal shared types (keep internal model flexible)
+// =============================================================================
+
+export interface XlsxReadOptions {
+  base64?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ZipWriterOptions {
+  level?: number;
+}
+
+export interface XlsxWriteOptions {
+  zip?: ZipWriterOptions;
+  [key: string]: unknown;
+}
+
+export type XlsxOptions = XlsxReadOptions & XlsxWriteOptions;
+
+export interface WorkbookMediaLike {
+  type: string;
+  extension: string;
+  name?: string;
+  filename?: string;
+  buffer?: Uint8Array;
+  base64?: string;
+}
+
+export interface MediaModel {
+  media: WorkbookMediaLike[];
 }
 
 /**
@@ -75,11 +214,11 @@ export interface IZipWriter {
  * Works in both Node.js and Browser environments
  */
 class XLSX {
-  declare public workbook: any;
+  declare public workbook: Workbook;
 
   static RelType = RelType;
 
-  constructor(workbook: any) {
+  constructor(workbook: Workbook) {
     this.workbook = workbook;
   }
 
@@ -93,7 +232,7 @@ class XLSX {
   protected createBinaryStream(data: Uint8Array): IParseStream {
     const stream = new PassThrough();
     stream.end(data);
-    return stream as unknown as IParseStream;
+    return stream;
   }
 
   /**
@@ -102,7 +241,7 @@ class XLSX {
   protected createTextStream(content: string): IParseStream {
     const stream = new PassThrough();
     stream.end(content);
-    return stream as unknown as IParseStream;
+    return stream;
   }
 
   // ===========================================================================
@@ -113,29 +252,29 @@ class XLSX {
    * Create a StreamBuf instance for buffering data
    */
   protected createStreamBuf(): IStreamBuf {
-    return new StreamBuf() as unknown as IStreamBuf;
+    return new StreamBuf();
   }
 
   /**
    * Convert buffer/Uint8Array to string
    */
-  protected bufferToString(data: any): string {
+  protected bufferToString(data: string | ArrayBuffer | Uint8Array): string {
     return bufferToString(data);
   }
 
   /**
-   * Create a ZipWriter instance
-   * Can be overridden by subclasses for platform-specific implementations
+   * Create a ZIP writer adapter.
+   * Can be overridden by subclasses for platform-specific implementations.
    */
-  protected createZipWriter(options?: any): IZipWriter {
-    return new ZipWriter(options) as unknown as IZipWriter;
+  protected createZipWriter(options?: XlsxWriteOptions["zip"]): IZipWriter {
+    return new StreamingZipWriterAdapter(options);
   }
 
   /**
    * Write all workbook content to a ZIP writer
    * Shared by both Node.js write() and browser writeBuffer()
    */
-  protected async writeToZip(zip: IZipWriter, options?: any): Promise<void> {
+  protected async writeToZip(zip: IZipWriter, options?: XlsxWriteOptions): Promise<void> {
     const { model } = this.workbook;
     this.prepareModel(model, options);
 
@@ -160,7 +299,7 @@ class XLSX {
   /**
    * Read workbook from a stream
    */
-  async read(stream: any, options?: any): Promise<any> {
+  async read(stream: IParseStream, options?: XlsxReadOptions): Promise<any> {
     // Collect all stream data into a single buffer
     const chunks: Uint8Array[] = [];
 
@@ -170,16 +309,16 @@ class XLSX {
       };
 
       const onEnd = () => {
-        stream.removeListener("data", onData);
-        stream.removeListener("end", onEnd);
-        stream.removeListener("error", onError);
+        stream.off("data", onData);
+        stream.off("end", onEnd);
+        stream.off("error", onError);
         resolve();
       };
 
       const onError = (err: Error) => {
-        stream.removeListener("data", onData);
-        stream.removeListener("end", onEnd);
-        stream.removeListener("error", onError);
+        stream.off("data", onData);
+        stream.off("end", onEnd);
+        stream.off("error", onError);
         reject(err);
       };
 
@@ -194,7 +333,7 @@ class XLSX {
   /**
    * Write workbook to a stream
    */
-  async write(stream: any, options?: any): Promise<XLSX> {
+  async write(stream: any, options?: XlsxWriteOptions): Promise<XLSX> {
     options = options || {};
     const zip = this.createZipWriter(options.zip);
     zip.pipe(stream);
@@ -206,7 +345,7 @@ class XLSX {
   /**
    * Load workbook from buffer/ArrayBuffer/Uint8Array
    */
-  async load(data: any, options?: any): Promise<any> {
+  async load(data: any, options?: XlsxReadOptions): Promise<any> {
     let buffer: Uint8Array;
 
     // Validate input
@@ -241,7 +380,7 @@ class XLSX {
   /**
    * Internal: Load from Uint8Array buffer
    */
-  protected async loadBuffer(buffer: Uint8Array, options?: any): Promise<any> {
+  protected async loadBuffer(buffer: Uint8Array, options?: XlsxReadOptions): Promise<any> {
     const parser = new ZipParser(buffer);
     const filesMap = await parser.extractAll();
 
@@ -257,7 +396,7 @@ class XLSX {
   /**
    * Write workbook to buffer
    */
-  async writeBuffer(options?: any): Promise<Uint8Array> {
+  async writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array> {
     options = options || {};
     const zip = this.createZipWriter(options.zip);
     const stream = this.createStreamBuf();
@@ -276,28 +415,34 @@ class XLSX {
    * Add media files to ZIP
    * Supports buffer, base64, and filename (if readFileAsync is provided)
    */
-  async addMedia(zip: IZipWriter, model: any): Promise<void> {
+  async addMedia(zip: IZipWriter, model: MediaModel): Promise<void> {
     await Promise.all(
-      model.media.map(async (medium: any) => {
-        if (medium.type === "image") {
-          const filename = `xl/media/${medium.name}.${medium.extension}`;
-          // Support filename if readFileAsync is available (Node.js)
-          if (medium.filename) {
-            if (this.readFileAsync) {
-              const data = await this.readFileAsync(medium.filename);
-              return zip.append(data, { name: filename });
-            }
-            throw new Error("Loading images from filename is not supported in this environment");
-          }
-          if (medium.buffer) {
-            return zip.append(medium.buffer, { name: filename });
-          }
-          if (medium.base64) {
-            const dataimg64 = medium.base64;
-            const content = dataimg64.substring(dataimg64.indexOf(",") + 1);
-            return zip.append(content, { name: filename, base64: true });
-          }
+      model.media.map(async (medium: WorkbookMediaLike) => {
+        if (medium.type !== "image") {
+          throw new Error("Unsupported media");
         }
+
+        // Preserve legacy behavior: `${undefined}` becomes "undefined" in template strings
+        const mediaName = medium.name ?? "undefined";
+        const filename = `xl/media/${mediaName}.${medium.extension}`;
+
+        if (medium.filename) {
+          if (this.readFileAsync) {
+            const data = await this.readFileAsync(medium.filename);
+            return zip.append(data, { name: filename });
+          }
+          throw new Error("Loading images from filename is not supported in this environment");
+        }
+
+        if (medium.buffer) {
+          return zip.append(medium.buffer, { name: filename });
+        }
+
+        if (medium.base64) {
+          const content = medium.base64.substring(medium.base64.indexOf(",") + 1);
+          return zip.append(content, { name: filename, base64: true });
+        }
+
         throw new Error("Unsupported media");
       })
     );
@@ -312,17 +457,17 @@ class XLSX {
   // Parse helpers - shared by all platforms
   // ===========================================================================
 
-  parseRels(stream: any): Promise<any> {
+  parseRels(stream: IParseStream): Promise<any> {
     const xform = new RelationshipsXform();
     return xform.parseStream(stream);
   }
 
-  parseWorkbook(stream: any): Promise<any> {
+  parseWorkbook(stream: IParseStream): Promise<any> {
     const xform = new WorkbookXform();
     return xform.parseStream(stream);
   }
 
-  parseSharedStrings(stream: any): Promise<any> {
+  parseSharedStrings(stream: IParseStream): Promise<any> {
     const xform = new SharedStringsXform();
     return xform.parseStream(stream);
   }
@@ -331,7 +476,7 @@ class XLSX {
   // Reconcile - shared by all platforms
   // ===========================================================================
 
-  reconcile(model: any, options?: any): void {
+  reconcile(model: any, options?: XlsxOptions): void {
     const workbookXform = new WorkbookXform();
     const worksheetXform = new WorkSheetXform(options);
     const drawingXform = new DrawingXform();
@@ -523,10 +668,10 @@ class XLSX {
   // ===========================================================================
 
   async _processWorksheetEntry(
-    stream: any,
+    stream: IParseStream,
     model: any,
     sheetNo: number,
-    options: any,
+    options: XlsxOptions | undefined,
     path: string
   ): Promise<void> {
     const xform = new WorkSheetXform(options);
@@ -539,25 +684,29 @@ class XLSX {
     model.worksheets.push(worksheet);
   }
 
-  async _processCommentEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processCommentEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new CommentsXform();
     const comments = await xform.parseStream(stream);
     model.comments[`../${name}.xml`] = comments;
   }
 
-  async _processTableEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processTableEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new TableXform();
     const table = await xform.parseStream(stream);
     model.tables[`../tables/${name}.xml`] = table;
   }
 
-  async _processWorksheetRelsEntry(stream: any, model: any, sheetNo: number): Promise<void> {
+  async _processWorksheetRelsEntry(
+    stream: IParseStream,
+    model: any,
+    sheetNo: number
+  ): Promise<void> {
     const xform = new RelationshipsXform();
     const relationships = await xform.parseStream(stream);
     model.worksheetRels[sheetNo] = relationships;
   }
 
-  async _processMediaEntry(stream: any, model: any, filename: string): Promise<void> {
+  async _processMediaEntry(stream: IParseStream, model: any, filename: string): Promise<void> {
     const lastDot = filename.lastIndexOf(".");
     if (lastDot >= 1) {
       const extension = filename.substr(lastDot + 1);
@@ -566,9 +715,9 @@ class XLSX {
         const streamBuf = this.createStreamBuf();
 
         const cleanup = () => {
-          stream.removeListener("error", onError);
-          streamBuf.removeListener("error", onError);
-          streamBuf.removeListener("finish", onFinish);
+          stream.off("error", onError);
+          streamBuf.off("error", onError);
+          streamBuf.off("finish", onFinish);
         };
 
         const onFinish = () => {
@@ -616,14 +765,14 @@ class XLSX {
     model.vmlDrawings[`../drawings/${name}.vml`] = vmlDrawing;
   }
 
-  async _processThemeEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processThemeEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const streamBuf = this.createStreamBuf();
 
       const cleanup = () => {
-        stream.removeListener("error", onError);
-        streamBuf.removeListener("error", onError);
-        streamBuf.removeListener("finish", onFinish);
+        stream.off("error", onError);
+        streamBuf.off("error", onError);
+        streamBuf.off("finish", onFinish);
       };
 
       const onFinish = () => {
@@ -649,7 +798,7 @@ class XLSX {
     });
   }
 
-  async _processPivotTableEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processPivotTableEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new PivotTableXform();
     const pivotTable = await xform.parseStream(stream);
     if (pivotTable) {
@@ -657,13 +806,17 @@ class XLSX {
     }
   }
 
-  async _processPivotTableRelsEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processPivotTableRelsEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new RelationshipsXform();
     const relationships = await xform.parseStream(stream);
     model.pivotTableRels[name] = relationships;
   }
 
-  async _processPivotCacheDefinitionEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processPivotCacheDefinitionEntry(
+    stream: IParseStream,
+    model: any,
+    name: string
+  ): Promise<void> {
     const xform = new PivotCacheDefinitionXform();
     const cacheDefinition = await xform.parseStream(stream);
     if (cacheDefinition) {
@@ -672,7 +825,7 @@ class XLSX {
   }
 
   async _processPivotCacheDefinitionRelsEntry(
-    stream: any,
+    stream: IParseStream,
     model: any,
     name: string
   ): Promise<void> {
@@ -681,7 +834,11 @@ class XLSX {
     model.pivotCacheDefinitionRels[name] = relationships;
   }
 
-  async _processPivotCacheRecordsEntry(stream: any, model: any, name: string): Promise<void> {
+  async _processPivotCacheRecordsEntry(
+    stream: IParseStream,
+    model: any,
+    name: string
+  ): Promise<void> {
     const xform = new PivotCacheRecordsXform();
     const cacheRecords = await xform.parseStream(stream);
     if (cacheRecords) {

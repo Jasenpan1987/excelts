@@ -2,20 +2,37 @@
  * Debug test to verify StreamingZip produces correct ZIP files
  */
 import { describe, it, expect } from "vitest";
-import { ZipWriter } from "../../modules/zip/streaming-zip.browser";
+import { StreamingZip, ZipDeflateFile } from "../../modules/zip/streaming-zip.browser";
 
 describe("Debug ZIP output", () => {
   it("should produce ZIP with data descriptor", async () => {
     const chunks: Uint8Array[] = [];
-    const zip = new ZipWriter();
 
-    zip.on("data", (chunk: Uint8Array) => {
-      chunks.push(chunk);
+    let resolveFinish: (() => void) | undefined;
+    const finishPromise = new Promise<void>(resolve => {
+      resolveFinish = resolve;
+    });
+
+    const zip = new StreamingZip((err: Error | null, data: Uint8Array, final: boolean) => {
+      if (err) {
+        throw err;
+      }
+      if (data && data.length > 0) {
+        chunks.push(data);
+      }
+      if (final) {
+        resolveFinish?.();
+      }
     });
 
     // Add a file and await completion
-    await zip.append("Hello, World!", { name: "test.txt" });
-    await zip.finalize();
+    const file = new ZipDeflateFile("test.txt", { level: 6 });
+    zip.add(file);
+    file.push(new TextEncoder().encode("Hello, World!"), true);
+    await file.complete();
+
+    zip.end();
+    await finishPromise;
 
     // Concatenate all chunks
     const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);

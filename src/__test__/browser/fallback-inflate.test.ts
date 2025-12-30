@@ -1,9 +1,9 @@
 /**
  * Test that Parse.browser.ts (with FallbackInflateRaw) can parse
- * ZIP files created by StreamingZip/ZipWriter
+ * ZIP files created by StreamingZip
  */
 import { describe, it, expect } from "vitest";
-import { ZipWriter } from "../../modules/zip/streaming-zip.browser";
+import { StreamingZip, ZipDeflateFile } from "../../modules/zip/streaming-zip.browser";
 import { Parse } from "../../modules/unzip/parse.browser";
 
 // Type helper for browser Parse which has different methods than Node version
@@ -14,17 +14,34 @@ type BrowserParse = Parse & {
 };
 
 describe("FallbackInflateRaw", () => {
-  it("should parse ZIP created by ZipWriter", async () => {
-    // Create a ZIP file with ZipWriter
+  it("should parse ZIP created by StreamingZip", async () => {
+    // Create a ZIP file with StreamingZip/ZipDeflateFile
     const chunks: Uint8Array[] = [];
-    const zip = new ZipWriter({ level: 6 } as any);
 
-    zip.on("data", (chunk: Uint8Array) => {
-      chunks.push(chunk);
+    let resolveFinish: () => void;
+    const finishPromise = new Promise<void>(resolve => {
+      resolveFinish = resolve;
     });
 
-    await zip.append("Hello, World!", { name: "test.txt" });
-    await zip.finalize();
+    const zip = new StreamingZip((err: Error | null, data: Uint8Array, final: boolean) => {
+      if (err) {
+        throw err;
+      }
+      if (data && data.length > 0) {
+        chunks.push(data);
+      }
+      if (final) {
+        resolveFinish();
+      }
+    });
+
+    const file = new ZipDeflateFile("test.txt", { level: 6 });
+    zip.add(file);
+    file.push(new TextEncoder().encode("Hello, World!"), true);
+    await file.complete();
+
+    zip.end();
+    await finishPromise;
 
     // Concatenate all chunks
     const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);
@@ -105,16 +122,43 @@ describe("FallbackInflateRaw", () => {
   it("should parse ZIP with multiple files", async () => {
     // Create a ZIP file with multiple files
     const chunks: Uint8Array[] = [];
-    const zip = new ZipWriter({ level: 6 } as any);
 
-    zip.on("data", (chunk: Uint8Array) => {
-      chunks.push(chunk);
+    let resolveFinish: () => void;
+    const finishPromise = new Promise<void>(resolve => {
+      resolveFinish = resolve;
     });
 
-    await zip.append("File 1 content", { name: "file1.txt" });
-    await zip.append("File 2 content", { name: "file2.txt" });
-    await zip.append("File 3 content", { name: "dir/file3.txt" });
-    await zip.finalize();
+    const zip = new StreamingZip((err: Error | null, data: Uint8Array, final: boolean) => {
+      if (err) {
+        throw err;
+      }
+      if (data && data.length > 0) {
+        chunks.push(data);
+      }
+      if (final) {
+        resolveFinish();
+      }
+    });
+
+    const encoder = new TextEncoder();
+
+    const file1 = new ZipDeflateFile("file1.txt", { level: 6 });
+    zip.add(file1);
+    file1.push(encoder.encode("File 1 content"), true);
+    await file1.complete();
+
+    const file2 = new ZipDeflateFile("file2.txt", { level: 6 });
+    zip.add(file2);
+    file2.push(encoder.encode("File 2 content"), true);
+    await file2.complete();
+
+    const file3 = new ZipDeflateFile("dir/file3.txt", { level: 6 });
+    zip.add(file3);
+    file3.push(encoder.encode("File 3 content"), true);
+    await file3.complete();
+
+    zip.end();
+    await finishPromise;
 
     // Concatenate all chunks
     const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);

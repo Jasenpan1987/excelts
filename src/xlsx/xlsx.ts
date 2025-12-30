@@ -44,32 +44,46 @@ class XLSX extends XLSXBase {
     const stream = fs.createWriteStream(filename);
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+
       const cleanup = () => {
-        stream.removeListener("finish", onFinish);
-        stream.removeListener("error", onError);
+        stream.off("finish", onFinish);
+        stream.off("error", onError);
+        stream.off("close", onClose);
       };
 
       const onFinish = () => {
-        cleanup();
-        resolve();
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
       };
 
       const onError = (error: Error) => {
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+      };
+
+      const onClose = () => {
         cleanup();
-        reject(error);
       };
 
       stream.once("finish", onFinish);
-      stream.on("error", onError);
+      stream.once("error", onError);
+      stream.once("close", onClose);
 
-      this.write(stream, options)
-        .then(() => {
-          stream.end();
-        })
-        .catch(err => {
-          cleanup();
+      this.write(stream, options).catch(err => {
+        if (!settled) {
+          settled = true;
           reject(err);
-        });
+        }
+        // Ensure the underlying FD is closed on failure. Keep listeners
+        // attached until the stream closes, otherwise the emitted 'error'
+        // event can become an uncaught exception.
+        stream.destroy(err);
+      });
     });
   }
 }
