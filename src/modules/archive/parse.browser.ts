@@ -412,8 +412,6 @@ export interface ZipEntry extends PassThrough {
   type: "Directory" | "File";
   vars: EntryVars;
   extraFields: ZipExtraFields;
-  /** @deprecated Use `extraFields` instead. */
-  extra: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
   autodrain: () => NoopStream & { promise: () => Promise<void> };
@@ -903,7 +901,6 @@ export class Parse extends Duplex {
     entry.type = vars.uncompressedSize === 0 && /[/\\]$/.test(fileName) ? "Directory" : "File";
     entry.vars = vars;
     entry.extraFields = extra;
-    entry.extra = entry.extraFields;
 
     entry.autodrain = function () {
       autodraining = true;

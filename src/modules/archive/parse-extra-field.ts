@@ -14,7 +14,7 @@ export interface ZipVars {
   offsetToLocalFileHeader?: number;
 }
 
-export interface ExtraField {
+export interface ZipExtraFields {
   uncompressedSize?: number;
   compressedSize?: number;
   offsetToLocalFileHeader?: number;
@@ -22,16 +22,8 @@ export interface ExtraField {
   mtimeUnixSeconds?: number;
 }
 
-/**
- * ZIP extra fields parsed from the "extra field" byte block.
- *
- * This is a friendlier name than `ExtraField`, but we keep `ExtraField` as the
- * exported back-compat type.
- */
-export type ZipExtraFields = ExtraField;
-
-export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ExtraField {
-  const extra: ExtraField = {};
+export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ZipExtraFields {
+  const extra: ZipExtraFields = {};
 
   // Parse known headers (ZIP64 and 0x5455 timestamp) if present.
   while (extraField && extraField.length >= 4) {
@@ -66,7 +58,10 @@ export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ExtraFie
         fieldsToExpect.push(["offsetToLocalFileHeader", 8]);
       }
 
-      const zip64 = parse(extraField.subarray(dataStart, dataEnd), fieldsToExpect) as ExtraField;
+      const zip64 = parse(
+        extraField.subarray(dataStart, dataEnd),
+        fieldsToExpect
+      ) as ZipExtraFields;
       if (zip64.uncompressedSize != null) {
         extra.uncompressedSize = zip64.uncompressedSize;
       }
