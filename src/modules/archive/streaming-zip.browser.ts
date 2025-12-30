@@ -8,7 +8,7 @@
  */
 
 import { crc32Update, crc32Finalize } from "./crc32.browser";
-import { createDeflateStream } from "./stream-compress.browser";
+import { createDeflateStream } from "./streaming-compress.browser";
 import {
   buildZipTimestampExtraField,
   dateToZipDos,

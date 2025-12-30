@@ -23,7 +23,7 @@ export {
   createInflateStream,
   hasDeflateRaw,
   type StreamCompressOptions
-} from "./stream-compress.browser";
+} from "./streaming-compress.browser";
 
 // ZIP builders (cross-platform)
 export {

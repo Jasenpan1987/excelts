@@ -24,7 +24,7 @@
  */
 
 import { crc32Update, crc32Finalize } from "./crc32";
-import { createDeflateStream } from "./stream-compress";
+import { createDeflateStream } from "./streaming-compress";
 import {
   buildZipTimestampExtraField,
   dateToZipDos,

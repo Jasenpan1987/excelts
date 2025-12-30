@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { createDeflateStream } from "../../stream-compress";
+import { createDeflateStream } from "../../streaming-compress";
 import { Zip, ZipDeflate } from "../../streaming-zip";
 
 describe("True Streaming Verification - Node.js", () => {

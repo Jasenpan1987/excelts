@@ -24,7 +24,7 @@ export {
   createInflateStream,
   hasDeflateRaw,
   type StreamCompressOptions
-} from "./stream-compress";
+} from "./streaming-compress";
 
 // ZIP builders
 export {

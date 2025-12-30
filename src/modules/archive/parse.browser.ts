@@ -6,15 +6,28 @@
  * Uses the browser Duplex stream implementation for compatibility.
  */
 
-import { Duplex, PassThrough, Transform, pipeline, concatUint8Arrays } from "../stream";
-import { bufferStream } from "./buffer-stream";
-import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
+import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { readUint32LE, writeUint32LE } from "./utils/binary";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
-import { parse as parseBuffer } from "./utils/parse-buffer";
-import { parseDosDateTimeUTC, resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
+import {
+  autodrain,
+  bufferStream,
+  buildZipEntryProps,
+  consumeCentralDirectoryFileHeader,
+  consumeEndOfCentralDirectoryRecord,
+  decodeZipEntryPath,
+  type DrainStream,
+  getZipEntryType,
+  isFileSizeKnown,
+  parseExtraField,
+  type ZipExtraFields,
+  readCrxHeader,
+  readDataDescriptor,
+  readLocalFileHeader,
+  resolveZipEntryLastModifiedDateTime
+} from "./parse.base";
 import {
   CENTRAL_DIR_HEADER_SIG,
   DATA_DESCRIPTOR_SIG,
@@ -387,7 +400,7 @@ export interface ZipEntry extends PassThrough {
   extraFields: ZipExtraFields;
   size?: number;
   __autodraining?: boolean;
-  autodrain: () => Transform & { promise: () => Promise<void> };
+  autodrain: () => DrainStream;
   buffer: () => Promise<Uint8Array>;
 }
 
@@ -791,92 +804,40 @@ export class Parse extends Duplex {
   }
 
   private async _readCrxHeader(): Promise<void> {
-    const data = await this._pull(12);
-    this.crxHeader = parseBuffer(data, [
-      ["version", 4],
-      ["pubKeyLength", 4],
-      ["signatureLength", 4]
-    ]) as unknown as CrxHeader;
-
-    const keyAndSig = await this._pull(
-      (this.crxHeader.pubKeyLength || 0) + (this.crxHeader.signatureLength || 0)
-    );
-    this.crxHeader.publicKey = keyAndSig.subarray(0, this.crxHeader.pubKeyLength || 0);
-    this.crxHeader.signature = keyAndSig.subarray(this.crxHeader.pubKeyLength || 0);
+    this.crxHeader = await readCrxHeader(async length => this._pull(length));
     this.emit("crx-header", this.crxHeader);
   }
 
   private async _readFile(): Promise<void> {
-    const headerData = await this._pull(26);
-    const vars = parseBuffer(headerData, [
-      ["versionsNeededToExtract", 2],
-      ["flags", 2],
-      ["compressionMethod", 2],
-      ["lastModifiedTime", 2],
-      ["lastModifiedDate", 2],
-      ["crc32", 4],
-      ["compressedSize", 4],
-      ["uncompressedSize", 4],
-      ["fileNameLength", 2],
-      ["extraFieldLength", 2]
-    ]) as unknown as EntryVars;
-
-    vars.lastModifiedDateTime = parseDosDateTimeUTC(
-      vars.lastModifiedDate || 0,
-      vars.lastModifiedTime || 0
-    );
+    const {
+      vars: headerVars,
+      fileNameBuffer,
+      extraFieldData
+    } = await readLocalFileHeader(async length => this._pull(length));
+    const vars = headerVars as unknown as EntryVars;
 
     if (this.crxHeader) {
       vars.crxHeader = this.crxHeader;
     }
 
-    const fileNameBuffer = await this._pull(vars.fileNameLength || 0);
-    const fileName = new TextDecoder().decode(fileNameBuffer);
-
-    const extraFieldData = await this._pull(vars.extraFieldLength || 0);
+    const fileName = decodeZipEntryPath(fileNameBuffer);
     const extra = parseExtraField(extraFieldData, vars);
 
-    const unixSecondsMtime = extra.mtimeUnixSeconds;
-    if (unixSecondsMtime !== undefined) {
-      vars.lastModifiedDateTime = resolveZipLastModifiedDateFromUnixSeconds(
-        vars.lastModifiedDate || 0,
-        vars.lastModifiedTime || 0,
-        unixSecondsMtime
-      );
-    }
+    vars.lastModifiedDateTime = resolveZipEntryLastModifiedDateTime(vars, extra);
 
     // Create entry
     const entry = new PassThrough() as ZipEntry;
     let autodraining = false;
 
     entry.path = fileName;
-    entry.props = {
-      path: fileName,
-      pathBuffer: fileNameBuffer,
-      flags: { isUnicode: ((vars.flags || 0) & 0x800) !== 0 }
-    };
-    entry.type = vars.uncompressedSize === 0 && /[/\\]$/.test(fileName) ? "Directory" : "File";
+    entry.props = buildZipEntryProps(fileName, fileNameBuffer, vars.flags) as EntryProps;
+    entry.type = getZipEntryType(fileName, vars.uncompressedSize);
     entry.vars = vars;
     entry.extraFields = extra;
 
     entry.autodrain = function () {
       autodraining = true;
-      // Use type assertion for cross-platform compatibility
-      const draining = (entry as any).pipe(
-        new Transform({
-          transform(_chunk: Uint8Array, _encoding: string, callback: () => void) {
-            callback();
-          }
-        })
-      ) as Transform & {
-        promise: () => Promise<void>;
-      };
-      draining.promise = () =>
-        new Promise<void>((resolve, reject) => {
-          draining.on("finish", resolve);
-          draining.on("error", reject);
-        });
-      return draining;
+      return autodrain(entry as any);
     };
 
     // Use type assertion for cross-platform compatibility
@@ -893,8 +854,7 @@ export class Parse extends Duplex {
     }
 
     // Read file content setup
-    const hasDataDescriptor = ((vars.flags || 0) & 0x08) !== 0;
-    const fileSizeKnown = !hasDataDescriptor || vars.compressedSize > 0;
+    const fileSizeKnown = isFileSizeKnown(vars.flags, vars.compressedSize);
 
     entry.__autodraining = autodraining;
     const inflater =
@@ -936,55 +896,16 @@ export class Parse extends Duplex {
   }
 
   private async _processDataDescriptor(entry: ZipEntry): Promise<void> {
-    const data = await this._pull(16);
-    const vars = parseBuffer(data, [
-      ["dataDescriptorSignature", 4],
-      ["crc32", 4],
-      ["compressedSize", 4],
-      ["uncompressedSize", 4]
-    ]);
+    const vars = await readDataDescriptor(async length => this._pull(length));
     entry.size = vars.uncompressedSize || 0;
   }
 
   private async _readCentralDirectoryFileHeader(): Promise<void> {
-    const data = await this._pull(42);
-    const vars = parseBuffer(data, [
-      ["versionMadeBy", 2],
-      ["versionsNeededToExtract", 2],
-      ["flags", 2],
-      ["compressionMethod", 2],
-      ["lastModifiedTime", 2],
-      ["lastModifiedDate", 2],
-      ["crc32", 4],
-      ["compressedSize", 4],
-      ["uncompressedSize", 4],
-      ["fileNameLength", 2],
-      ["extraFieldLength", 2],
-      ["fileCommentLength", 2],
-      ["diskNumber", 2],
-      ["internalFileAttributes", 2],
-      ["externalFileAttributes", 4],
-      ["offsetToLocalFileHeader", 4]
-    ]);
-
-    await this._pull(vars.fileNameLength || 0);
-    await this._pull(vars.extraFieldLength || 0);
-    await this._pull(vars.fileCommentLength || 0);
+    await consumeCentralDirectoryFileHeader(async length => this._pull(length));
   }
 
   private async _readEndOfCentralDirectoryRecord(): Promise<void> {
-    const data = await this._pull(18);
-    const vars = parseBuffer(data, [
-      ["diskNumber", 2],
-      ["diskStart", 2],
-      ["numberOfRecordsOnDisk", 2],
-      ["numberOfRecords", 2],
-      ["sizeOfCentralDirectory", 4],
-      ["offsetToStartOfCentralDirectory", 4],
-      ["commentLength", 2]
-    ]);
-
-    await this._pull(vars.commentLength || 0);
+    await consumeEndOfCentralDirectoryRecord(async length => this._pull(length));
 
     // Signal end
     this.push(null);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bufferStream } from "../../buffer-stream";
+import { bufferStream } from "../../parse.base";
 import { Readable } from "../../../stream";
 
 const decoder = new TextDecoder();
