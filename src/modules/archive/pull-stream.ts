@@ -1,39 +1,8 @@
-/**
- * Unzipper pull-stream module
- * Original source: https://github.com/ZJONSSON/node-unzipper
- * License: MIT
- * Copyright (c) 2012 - 2013 Near Infinity Corporation
- * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
- */
-
 import { Duplex, PassThrough, Transform, concatUint8Arrays } from "../stream";
 import { ByteQueue } from "./byte-queue";
+import { indexOfUint8ArrayPattern } from "./utils/bytes";
 
 const STR_FUNCTION = "function";
-
-/**
- * Find index of pattern in Uint8Array
- */
-function indexOf(buffer: Uint8Array, pattern: Uint8Array): number {
-  const bufLen = buffer.length;
-  const patLen = pattern.length;
-  if (patLen === 0) {
-    return 0;
-  }
-  if (patLen > bufLen) {
-    return -1;
-  }
-
-  outer: for (let i = 0; i <= bufLen - patLen; i++) {
-    for (let j = 0; j < patLen; j++) {
-      if (buffer[i + j] !== pattern[j]) {
-        continue outer;
-      }
-    }
-    return i;
-  }
-  return -1;
-}
 
 export class PullStream extends Duplex {
   private readonly _queue = new ByteQueue();
@@ -96,7 +65,7 @@ export class PullStream extends Duplex {
           done = done || eof === 0;
         } else {
           const view = this._queue.view();
-          let match = indexOf(view, eof);
+          let match = indexOfUint8ArrayPattern(view, eof);
           if (match !== -1) {
             // store signature match byte offset to allow us to reference
             // this for zip64 offset

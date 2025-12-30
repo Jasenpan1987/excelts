@@ -1,12 +1,4 @@
 /**
- * Unzipper parse-buffer module
- * Original source: https://github.com/ZJONSSON/node-unzipper
- * License: MIT
- * Copyright (c) 2012 - 2013 Near Infinity Corporation
- * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
- */
-
-/**
  * Read unsigned little-endian integer from Uint8Array
  */
 function readUIntLE(buffer: Uint8Array, offset: number, size: number): number {

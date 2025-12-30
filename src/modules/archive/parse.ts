@@ -1,20 +1,18 @@
-/**
- * Unzipper parse module - Node.js Version
- * Original source: https://github.com/ZJONSSON/node-unzipper
- * License: MIT
- * Copyright (c) 2012 - 2013 Near Infinity Corporation
- * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
- */
-
 import zlib from "zlib";
 import { type Transform, PassThrough, pipeline } from "../stream";
 import { PullStream } from "./pull-stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
-import { parseDateTime } from "./utils/parse-datetime";
+import { readUint32LE, writeUint32LE } from "./utils/binary";
 import { parse as parseBuffer } from "./utils/parse-buffer";
-import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
+import { parseDosDateTimeUTC, resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
+import {
+  CENTRAL_DIR_HEADER_SIG,
+  DATA_DESCRIPTOR_SIG,
+  END_OF_CENTRAL_DIR_SIG,
+  LOCAL_FILE_HEADER_SIG
+} from "./zip-constants";
 
 /**
  * Creates an InflateRaw stream using Node.js native zlib.
@@ -23,25 +21,8 @@ function createInflateRaw(): Transform {
   return zlib.createInflateRaw() as unknown as Transform;
 }
 
-/**
- * Write a 32-bit unsigned integer to Uint8Array in little-endian format
- */
-function writeUInt32LE(value: number): Uint8Array {
-  const arr = new Uint8Array(4);
-  const view = new DataView(arr.buffer);
-  view.setUint32(0, value, true);
-  return arr;
-}
-
-/**
- * Read a 32-bit unsigned integer from Uint8Array in little-endian format
- */
-function readUInt32LE(arr: Uint8Array, offset: number): number {
-  const view = new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
-  return view.getUint32(offset, true);
-}
-
-const endDirectorySignature = writeUInt32LE(0x06054b50);
+const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
+const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 export interface ParseOptions {
   verbose?: boolean;
@@ -118,7 +99,7 @@ export class Parse extends PullStream {
       return;
     }
 
-    const signature = readUInt32LE(data, 0);
+    const signature = readUint32LE(data, 0);
 
     if (signature === 0x34327243) {
       const shouldLoop = await this._readCrxHeader();
@@ -127,20 +108,20 @@ export class Parse extends PullStream {
       }
       return;
     }
-    if (signature === 0x04034b50) {
+    if (signature === LOCAL_FILE_HEADER_SIG) {
       const shouldLoop = await this._readFile();
       if (shouldLoop) {
         return this._readRecord();
       }
       return;
-    } else if (signature === 0x02014b50) {
+    } else if (signature === CENTRAL_DIR_HEADER_SIG) {
       this.reachedCD = true;
       const shouldLoop = await this._readCentralDirectoryFileHeader();
       if (shouldLoop) {
         return this._readRecord();
       }
       return;
-    } else if (signature === 0x06054b50) {
+    } else if (signature === END_OF_CENTRAL_DIR_SIG) {
       await this._readEndOfCentralDirectoryRecord();
       return;
     } else if (this.reachedCD) {
@@ -187,7 +168,7 @@ export class Parse extends PullStream {
       ["extraFieldLength", 2]
     ]) as unknown as EntryVars;
 
-    vars.lastModifiedDateTime = parseDateTime(
+    vars.lastModifiedDateTime = parseDosDateTimeUTC(
       vars.lastModifiedDate || 0,
       vars.lastModifiedTime || 0
     );
@@ -286,7 +267,7 @@ export class Parse extends PullStream {
       entry.size = vars.uncompressedSize;
       eof = vars.compressedSize;
     } else {
-      eof = writeUInt32LE(0x08074b50);
+      eof = dataDescriptorSignature;
     }
 
     return new Promise<boolean>((resolve, reject) => {

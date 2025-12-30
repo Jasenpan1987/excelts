@@ -4,20 +4,24 @@
  * A streaming ZIP parser for browsers using native DecompressionStream.
  * Falls back to pure JavaScript implementation for older browsers.
  * Uses the browser Duplex stream implementation for compatibility.
- *
- * Original source: https://github.com/ZJONSSON/node-unzipper
- * License: MIT
  */
 
 import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { NoopStream } from "./noop-stream";
 import { bufferStream } from "./buffer-stream";
 import { parseExtraField, type ZipExtraFields } from "./parse-extra-field";
-import { parseDateTime } from "./utils/parse-datetime";
+import { readUint32LE, writeUint32LE } from "./utils/binary";
+import { indexOfUint8ArrayPattern } from "./utils/bytes";
 import { parse as parseBuffer } from "./utils/parse-buffer";
-import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
+import { parseDosDateTimeUTC, resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
+import {
+  CENTRAL_DIR_HEADER_SIG,
+  DATA_DESCRIPTOR_SIG,
+  END_OF_CENTRAL_DIR_SIG,
+  LOCAL_FILE_HEADER_SIG
+} from "./zip-constants";
 
 // =============================================================================
 // Browser Support Detection
@@ -333,40 +337,10 @@ function createInflateRaw(): Duplex {
 // Utilities
 // =============================================================================
 
-function writeUInt32LE(value: number): Uint8Array {
-  const arr = new Uint8Array(4);
-  const view = new DataView(arr.buffer);
-  view.setUint32(0, value, true);
-  return arr;
-}
-
-function readUInt32LE(arr: Uint8Array, offset: number): number {
-  const view = new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
-  return view.getUint32(offset, true);
-}
-
-function indexOf(buffer: Uint8Array, pattern: Uint8Array): number {
-  const bufLen = buffer.length;
-  const patLen = pattern.length;
-  if (patLen === 0) {
-    return 0;
-  }
-  if (patLen > bufLen) {
-    return -1;
-  }
-
-  outer: for (let i = 0; i <= bufLen - patLen; i++) {
-    for (let j = 0; j < patLen; j++) {
-      if (buffer[i + j] !== pattern[j]) {
-        continue outer;
-      }
-    }
-    return i;
-  }
-  return -1;
-}
-
-const endDirectorySignature = writeUInt32LE(0x06054b50);
+const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
+const localFileHeaderSignature = writeUint32LE(LOCAL_FILE_HEADER_SIG);
+const centralDirHeaderSignature = writeUint32LE(CENTRAL_DIR_HEADER_SIG);
+const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 // =============================================================================
 // Types
@@ -539,7 +513,7 @@ export class Parse extends Duplex {
     const chunks: Uint8Array[] = [];
 
     while (true) {
-      const match = indexOf(this._buffer.view(), pattern);
+      const match = indexOfUint8ArrayPattern(this._buffer.view(), pattern);
 
       if (match !== -1) {
         const toRead = match + (includeEof ? pattern.length : 0);
@@ -614,30 +588,21 @@ export class Parse extends Duplex {
         return;
       }
 
-      // Look for next ZIP signature (local file or central directory)
-      let matchPos = -1;
-      let _matchType = "";
-
+      // Find the next local file header or central directory signature.
+      // We require an offset >= 16 so we don't match the current entry header.
       const view = this._buffer.view();
-      for (let i = 0; i <= view.length - 4; i++) {
-        if (view[i] === 0x50 && view[i + 1] === 0x4b) {
-          if (view[i + 2] === 0x03 && view[i + 3] === 0x04) {
-            // Local file header - but skip if it's at position 0 (current entry)
-            // We need to find it after the data descriptor (16 bytes minimum)
-            if (i >= 16) {
-              matchPos = i;
-              _matchType = "local";
-              break;
-            }
-          } else if (view[i + 2] === 0x01 && view[i + 3] === 0x02) {
-            // Central directory
-            if (i >= 16) {
-              matchPos = i;
-              _matchType = "central";
-              break;
-            }
-          }
-        }
+      const search = view.subarray(16);
+
+      const localPos = indexOfUint8ArrayPattern(search, localFileHeaderSignature);
+      const centralPos = indexOfUint8ArrayPattern(search, centralDirHeaderSignature);
+
+      let matchPos = -1;
+      if (localPos !== -1) {
+        matchPos = localPos + 16;
+      }
+      if (centralPos !== -1) {
+        const absoluteCentralPos = centralPos + 16;
+        matchPos = matchPos === -1 ? absoluteCentralPos : Math.min(matchPos, absoluteCentralPos);
       }
 
       if (matchPos !== -1) {
@@ -656,23 +621,16 @@ export class Parse extends Duplex {
 
       if (this._finished) {
         // At end of file, look for data descriptor signature
-        const dataDescSig = new Uint8Array([0x50, 0x4b, 0x07, 0x08]);
         const eofView = this._buffer.view();
-        for (let i = 0; i <= eofView.length - 4; i++) {
-          if (
-            eofView[i] === dataDescSig[0] &&
-            eofView[i + 1] === dataDescSig[1] &&
-            eofView[i + 2] === dataDescSig[2] &&
-            eofView[i + 3] === dataDescSig[3]
-          ) {
-            if (i > 0) {
-              output.write(this._buffer.read(i));
-            }
-            done = true;
-            this.removeListener("data-available", pull);
-            output.end();
-            return;
+        const i = indexOfUint8ArrayPattern(eofView, dataDescriptorSignature);
+        if (i !== -1) {
+          if (i > 0) {
+            output.write(this._buffer.read(i));
           }
+          done = true;
+          this.removeListener("data-available", pull);
+          output.end();
+          return;
         }
         // No data descriptor found, output everything
         done = true;
@@ -704,7 +662,7 @@ export class Parse extends Duplex {
     compressedSizePromise: Promise<number>;
   } {
     const output = new PassThrough();
-    const dataDescSig = writeUInt32LE(0x08074b50);
+    const dataDescSig = dataDescriptorSignature;
     let done = false;
     let resolveSize: (size: number) => void;
     const compressedSizePromise = new Promise<number>(resolve => {
@@ -717,7 +675,7 @@ export class Parse extends Duplex {
       }
 
       // Look for data descriptor signature
-      const match = indexOf(this._buffer.view(), dataDescSig);
+      const match = indexOfUint8ArrayPattern(this._buffer.view(), dataDescSig);
 
       if (match !== -1) {
         // Found data descriptor signature
@@ -761,7 +719,7 @@ export class Parse extends Duplex {
         return;
       }
 
-      const match = indexOf(this._buffer.view(), pattern);
+      const match = indexOfUint8ArrayPattern(this._buffer.view(), pattern);
 
       if (match !== -1) {
         if (match > 0) {
@@ -803,23 +761,23 @@ export class Parse extends Duplex {
       return;
     }
 
-    const signature = readUInt32LE(data, 0);
+    const signature = readUint32LE(data, 0);
 
     switch (signature) {
       case 0x34327243: // CRX
         await this._readCrxHeader();
         return this._readRecord();
 
-      case 0x04034b50: // Local file header
+      case LOCAL_FILE_HEADER_SIG: // Local file header
         await this._readFile();
         return this._readRecord();
 
-      case 0x02014b50: // Central directory
+      case CENTRAL_DIR_HEADER_SIG: // Central directory
         this._reachedCD = true;
         await this._readCentralDirectoryFileHeader();
         return this._readRecord();
 
-      case 0x06054b50: // End of central directory
+      case END_OF_CENTRAL_DIR_SIG: // End of central directory
         await this._readEndOfCentralDirectoryRecord();
         return;
 
@@ -864,7 +822,7 @@ export class Parse extends Duplex {
       ["extraFieldLength", 2]
     ]) as unknown as EntryVars;
 
-    vars.lastModifiedDateTime = parseDateTime(
+    vars.lastModifiedDateTime = parseDosDateTimeUTC(
       vars.lastModifiedDate || 0,
       vars.lastModifiedTime || 0
     );

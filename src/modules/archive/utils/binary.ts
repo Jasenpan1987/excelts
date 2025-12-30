@@ -5,6 +5,18 @@
 
 import { decodeLatin1, decodeUtf8 } from "./text";
 
+export function writeUint32LE(value: number): Uint8Array {
+  const out = new Uint8Array(4);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, value >>> 0, true);
+  return out;
+}
+
+export function readUint32LE(data: Uint8Array, offset: number): number {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return view.getUint32(offset, true);
+}
+
 export class BinaryReader {
   private view: DataView;
   private offset: number;

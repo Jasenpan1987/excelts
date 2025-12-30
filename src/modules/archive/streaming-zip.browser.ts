@@ -15,23 +15,18 @@ import {
   type ZipTimestampMode
 } from "./utils/timestamps";
 
-// ZIP signature constants
-const LOCAL_FILE_HEADER_SIG = 0x04034b50;
-const CENTRAL_DIR_HEADER_SIG = 0x02014b50;
-const END_OF_CENTRAL_DIR_SIG = 0x06054b50;
-const DATA_DESCRIPTOR_SIG = 0x08074b50;
-
-// ZIP version constants
-const VERSION_NEEDED = 20; // 2.0 - supports DEFLATE
-const VERSION_MADE_BY = 20; // 2.0
-
-// Compression methods
-const COMPRESSION_STORE = 0;
-const COMPRESSION_DEFLATE = 8;
-
-// General purpose bit flags
-const FLAG_UTF8 = 0x0800;
-const FLAG_DATA_DESCRIPTOR = 0x0008;
+import {
+  CENTRAL_DIR_HEADER_SIG,
+  COMPRESSION_DEFLATE,
+  COMPRESSION_STORE,
+  DATA_DESCRIPTOR_SIG,
+  END_OF_CENTRAL_DIR_SIG,
+  FLAG_DATA_DESCRIPTOR,
+  FLAG_UTF8,
+  LOCAL_FILE_HEADER_SIG,
+  VERSION_MADE_BY,
+  VERSION_NEEDED
+} from "./zip-constants";
 
 const encoder = new TextEncoder();
 
@@ -43,7 +38,7 @@ const encoder = new TextEncoder();
  */
 interface ZipEntryInfo {
   name: Uint8Array;
-  extra: Uint8Array;
+  extraField: Uint8Array;
   crc: number;
   compressedSize: number;
   uncompressedSize: number;
@@ -81,7 +76,7 @@ export class ZipDeflateFile {
   readonly nameBytes: Uint8Array;
   readonly dosTime: number;
   readonly dosDate: number;
-  readonly extra: Uint8Array;
+  readonly extraField: Uint8Array;
 
   constructor(
     name: string,
@@ -96,7 +91,7 @@ export class ZipDeflateFile {
     const { dosTime, dosDate } = dateToZipDos(modTime);
     this.dosTime = dosTime;
     this.dosDate = dosDate;
-    this.extra = buildZipTimestampExtraField(modTime, timestamps);
+    this.extraField = buildZipTimestampExtraField(modTime, timestamps);
 
     // Create deflate stream for compression
     if (this.level > 0) {
@@ -198,7 +193,7 @@ export class ZipDeflateFile {
    * Emit local file header with Data Descriptor flag
    */
   private _emitHeader(): void {
-    const header = new Uint8Array(30 + this.nameBytes.length + this.extra.length);
+    const header = new Uint8Array(30 + this.nameBytes.length + this.extraField.length);
     const view = new DataView(header.buffer);
 
     const compressionMethod = this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
@@ -215,11 +210,11 @@ export class ZipDeflateFile {
     view.setUint32(18, 0, true);
     view.setUint32(22, 0, true);
     view.setUint16(26, this.nameBytes.length, true);
-    view.setUint16(28, this.extra.length, true);
+    view.setUint16(28, this.extraField.length, true);
 
     header.set(this.nameBytes, 30);
-    if (this.extra.length > 0) {
-      header.set(this.extra, 30 + this.nameBytes.length);
+    if (this.extraField.length > 0) {
+      header.set(this.extraField, 30 + this.nameBytes.length);
     }
     this._enqueueData(header, false);
   }
@@ -242,7 +237,7 @@ export class ZipDeflateFile {
     // Store entry info for central directory
     this._entryInfo = {
       name: this.nameBytes,
-      extra: this.extra,
+      extraField: this.extraField,
       crc: crcValue,
       compressedSize: this._compressedSize,
       uncompressedSize: this._uncompressedSize,
@@ -358,7 +353,7 @@ export class StreamingZip {
     let centralDirSize = 0;
 
     for (const entry of this.entries) {
-      const header = new Uint8Array(46 + entry.name.length + entry.extra.length);
+      const header = new Uint8Array(46 + entry.name.length + entry.extraField.length);
       const view = new DataView(header.buffer);
 
       const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
@@ -374,7 +369,7 @@ export class StreamingZip {
       view.setUint32(20, entry.compressedSize, true);
       view.setUint32(24, entry.uncompressedSize, true);
       view.setUint16(28, entry.name.length, true);
-      view.setUint16(30, entry.extra.length, true);
+      view.setUint16(30, entry.extraField.length, true);
       view.setUint16(32, 0, true);
       view.setUint16(34, 0, true);
       view.setUint16(36, 0, true);
@@ -382,8 +377,8 @@ export class StreamingZip {
       view.setUint32(42, entry.offset, true);
 
       header.set(entry.name, 46);
-      if (entry.extra.length > 0) {
-        header.set(entry.extra, 46 + entry.name.length);
+      if (entry.extraField.length > 0) {
+        header.set(entry.extraField, 46 + entry.name.length);
       }
 
       centralDirSize += header.length;

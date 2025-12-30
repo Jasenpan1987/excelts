@@ -1,12 +1,5 @@
-/**
- * Unzipper parse-extra-field module
- * Original source: https://github.com/ZJONSSON/node-unzipper
- * License: MIT
- * Copyright (c) 2012 - 2013 Near Infinity Corporation
- * Commits in this fork are (c) Ziggy Jonsson (ziggy.jonsson.nyc@gmail.com)
- */
-
 import { parse } from "./utils/parse-buffer";
+import { parseExtendedTimestampMtimeUnixSeconds } from "./utils/zip-extra";
 
 export interface ZipVars {
   uncompressedSize: number;
@@ -72,15 +65,9 @@ export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ZipExtra
         extra.offsetToLocalFileHeader = zip64.offsetToLocalFileHeader;
       }
     } else if (signature === 0x5455) {
-      // Info-ZIP "Extended Timestamp" extra field
-      // payload: flags(1) + [mtime(4)?] + [atime(4)?] + [ctime(4)?]
-      const payload = extraField.subarray(dataStart, dataEnd);
-      if (payload.length >= 5) {
-        const flags = payload[0];
-        if ((flags & 0x01) !== 0) {
-          const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-          extra.mtimeUnixSeconds = view.getUint32(1, true) >>> 0;
-        }
+      const unixSeconds = parseExtendedTimestampMtimeUnixSeconds(extraField.subarray(0, dataEnd));
+      if (unixSeconds !== undefined) {
+        extra.mtimeUnixSeconds = unixSeconds;
       }
     }
 
