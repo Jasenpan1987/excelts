@@ -16,7 +16,6 @@ import {
 } from "stream";
 import type { TransformCallback as NodeTransformCallback, DuplexOptions } from "stream";
 import { promisify as nodePromisify } from "util";
-import { EventEmitter } from "events";
 import type {
   TransformStreamOptions,
   ReadableStreamOptions,
@@ -24,7 +23,8 @@ import type {
   DuplexStreamOptions,
   PullStreamOptions,
   BufferedStreamOptions,
-  DataChunk
+  DataChunk,
+  IEventEmitter
 } from "./types";
 
 import {
@@ -96,10 +96,7 @@ export class Writable<T = Uint8Array> extends NodeWritable {
 // Re-export native classes with our interfaces
 // =============================================================================
 
-export { Readable, Transform, Duplex, PassThrough, EventEmitter };
-
-// Re-export shared utilities
-export { textDecoder, concatUint8Arrays, stringToUint8Array } from "./shared";
+export { Readable, Transform, Duplex, PassThrough };
 
 // Import for internal use
 import { textDecoder } from "./shared";
@@ -218,9 +215,21 @@ export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
       try {
         const result = transformFn(chunk, encoding);
         if (result instanceof Promise) {
-          result.then(data => callback(null, data)).catch(callback);
+          result
+            .then(data => {
+              if (data !== undefined) {
+                callback(null, data);
+              } else {
+                callback();
+              }
+            })
+            .catch(callback);
         } else {
-          callback(null, result);
+          if (result !== undefined) {
+            callback(null, result);
+          } else {
+            callback();
+          }
         }
       } catch (err) {
         callback(err as Error);
@@ -707,7 +716,7 @@ export function createNullWritable<_T = Uint8Array>(options?: WritableStreamOpti
  * Promisified version of once for events
  */
 export function once(
-  emitter: EventEmitter,
+  emitter: IEventEmitter,
   event: string,
   options?: { signal?: AbortSignal }
 ): Promise<any[]> {

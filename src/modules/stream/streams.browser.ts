@@ -22,7 +22,6 @@ import type {
 } from "./types";
 
 import { EventEmitter } from "./event-emitter";
-export { EventEmitter };
 import {
   PullStream as StandalonePullStream,
   type PullStreamOptions as StandalonePullStreamOptions
@@ -33,13 +32,7 @@ import {
   BufferChunk as StandaloneBufferChunk
 } from "./buffered-stream";
 
-import {
-  textDecoder,
-  concatUint8Arrays as sharedConcatUint8Arrays,
-  stringToUint8Array
-} from "./shared";
-
-export { stringToUint8Array };
+import { textDecoder, concatUint8Arrays as sharedConcatUint8Arrays } from "./shared";
 
 // =============================================================================
 // Readable Stream Wrapper

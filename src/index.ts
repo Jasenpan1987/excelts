@@ -128,7 +128,7 @@ export {
   filter,
   // Binary utilities (auto-convert between types!)
   toUint8Array,
-  toString,
+  bufferToString,
   stringToUint8Array,
   uint8ArrayToString,
   uint8ArrayEquals,

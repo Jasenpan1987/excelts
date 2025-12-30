@@ -7,9 +7,6 @@
 
 import { EventEmitter } from "./event-emitter";
 
-// Re-export EventEmitter for backward compatibility
-export { EventEmitter } from "./event-emitter";
-
 export interface BaseTransformOptions {
   /** High water mark for backpressure */
   highWaterMark?: number;
