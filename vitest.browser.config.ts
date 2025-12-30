@@ -16,10 +16,9 @@ function browserRedirect(): Plugin {
     "/modules/archive/": {
       "./compress": `${archiveDir}/compress.browser.ts`,
       "./crc32": `${archiveDir}/crc32.browser.ts`,
-      "./stream-compress": `${archiveDir}/stream-compress.browser.ts`,
+      "./streaming-compress": `${archiveDir}/streaming-compress.browser.ts`,
+      "./streaming-zip": `${archiveDir}/streaming-zip.browser.ts`,
       "./parse": `${archiveDir}/parse.browser.ts`,
-      "./noop-stream": `${archiveDir}/noop-stream.browser.ts`,
-      "./buffer-stream": `${archiveDir}/buffer-stream.browser.ts`,
       "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/stream/": {
@@ -87,7 +86,8 @@ function browserRedirect(): Plugin {
 export default defineConfig({
   plugins: [browserRedirect()],
   define: {
-    global: "globalThis"
+    global: "globalThis",
+    "process.env.CI": JSON.stringify(process.env.CI ?? "")
   },
   test: {
     globals: true,

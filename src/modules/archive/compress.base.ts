@@ -26,6 +26,23 @@ export interface CompressOptions {
    * it uses a fixed level (~6)
    */
   level?: number;
+
+  /**
+   * Threshold (in bytes) to choose the lower-overhead path.
+   *
+   * - Node.js: inputs <= threshold use sync zlib fast-path (avoid threadpool overhead)
+   * - Browser: inputs <= threshold use the pure-JS fallback (avoid stream scheduling overhead)
+   */
+  thresholdBytes?: number;
+
+  /**
+   * Node.js only: if the input is smaller than or equal to this threshold,
+   * the async API may be slower due to threadpool scheduling overhead.
+   *
+   * When set, Node's async {@link compress} / {@link decompress} will use the
+   * sync fast-path for inputs up to this size.
+   */
+  asyncThresholdBytes?: number;
 }
 
 /**
@@ -33,6 +50,74 @@ export interface CompressOptions {
  */
 export function hasCompressionStream(): boolean {
   return typeof CompressionStream !== "undefined";
+}
+
+let _hasDeflateRawCompressionStream: boolean | null = null;
+
+/**
+ * Check if CompressionStream supports the "deflate-raw" format.
+ *
+ * This is a stricter check than {@link hasCompressionStream} because some
+ * environments expose CompressionStream but do not support "deflate-raw".
+ */
+export function hasDeflateRawCompressionStream(): boolean {
+  if (typeof CompressionStream === "undefined") {
+    return false;
+  }
+
+  if (_hasDeflateRawCompressionStream !== null) {
+    return _hasDeflateRawCompressionStream;
+  }
+
+  try {
+    new CompressionStream("deflate-raw");
+    _hasDeflateRawCompressionStream = true;
+  } catch {
+    _hasDeflateRawCompressionStream = false;
+  }
+
+  return _hasDeflateRawCompressionStream;
+}
+
+async function streamToUint8Array(
+  reader: ReadableStreamDefaultReader<Uint8Array>
+): Promise<Uint8Array> {
+  const out = new ByteQueue();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    out.append(value);
+  }
+
+  return out.read(out.length);
+}
+
+async function transformWithStream(
+  data: Uint8Array,
+  stream: CompressionStream | DecompressionStream
+): Promise<Uint8Array> {
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+
+  try {
+    await writer.write(data as unknown as BufferSource);
+    await writer.close();
+    return await streamToUint8Array(reader);
+  } finally {
+    try {
+      writer.releaseLock();
+    } catch {
+      // ignore
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 /**
@@ -44,27 +129,7 @@ export function hasCompressionStream(): boolean {
  */
 export async function compressWithStream(data: Uint8Array): Promise<Uint8Array> {
   const cs = new CompressionStream("deflate-raw");
-  const writer = cs.writable.getWriter();
-  const reader = cs.readable.getReader();
-
-  // Write data and close
-  writer.write(
-    new Uint8Array(data.buffer, data.byteOffset, data.byteLength) as unknown as BufferSource
-  );
-  writer.close();
-
-  // Read all compressed chunks
-  const out = new ByteQueue();
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    out.append(value);
-  }
-
-  return out.read(out.length);
+  return transformWithStream(data, cs);
 }
 
 /**
@@ -75,25 +140,5 @@ export async function compressWithStream(data: Uint8Array): Promise<Uint8Array> 
  */
 export async function decompressWithStream(data: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
-  const writer = ds.writable.getWriter();
-  const reader = ds.readable.getReader();
-
-  // Write data and close
-  writer.write(
-    new Uint8Array(data.buffer, data.byteOffset, data.byteLength) as unknown as BufferSource
-  );
-  writer.close();
-
-  // Read all decompressed chunks
-  const out = new ByteQueue();
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    out.append(value);
-  }
-
-  return out.read(out.length);
+  return transformWithStream(data, ds);
 }

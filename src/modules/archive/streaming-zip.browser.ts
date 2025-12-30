@@ -53,6 +53,7 @@ interface ZipEntryInfo {
  */
 export class ZipDeflateFile {
   private _deflate: ReturnType<typeof createDeflateStream> | null = null;
+  private _compressionMethod: number;
   private _crc: number = 0xffffffff;
   private _uncompressedSize: number = 0;
   private _compressedSize: number = 0;
@@ -93,8 +94,13 @@ export class ZipDeflateFile {
     this.dosDate = dosDate;
     this.extraField = buildZipTimestampExtraField(modTime, timestamps);
 
-    // Create deflate stream for compression
-    if (this.level > 0) {
+    // Create deflate stream for compression.
+    // If CompressionStream is unavailable, createDeflateStream() will fall back to a
+    // buffered implementation (non-streaming) rather than STORE/no-compression.
+    const shouldDeflate = this.level > 0;
+    this._compressionMethod = shouldDeflate ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
+
+    if (shouldDeflate) {
       this._deflate = createDeflateStream({ level: this.level });
 
       // Handle compressed output - this is true streaming!
@@ -196,7 +202,7 @@ export class ZipDeflateFile {
     const header = new Uint8Array(30 + this.nameBytes.length + this.extraField.length);
     const view = new DataView(header.buffer);
 
-    const compressionMethod = this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
+    const compressionMethod = this._compressionMethod;
     const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
 
     view.setUint32(0, LOCAL_FILE_HEADER_SIG, true);
@@ -241,7 +247,7 @@ export class ZipDeflateFile {
       crc: crcValue,
       compressedSize: this._compressedSize,
       uncompressedSize: this._uncompressedSize,
-      compressionMethod: this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
+      compressionMethod: this._compressionMethod,
       dosTime: this.dosTime,
       dosDate: this.dosDate,
       offset: -1

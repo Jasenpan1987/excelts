@@ -72,6 +72,7 @@
     "type": "tsgo --noEmit",
     "format": "prettier --write \"**/*.{js,ts,json,md}\"",
     "benchmark": "rimraf dist && npm run build:esm && node --expose-gc scripts/benchmark.js",
+    "benchmark:compress": "rimraf dist && npm run build:esm && node --expose-gc scripts/benchmark-compress.js",
     "build:esm": "tsc --project tsconfig.esm.json && node scripts/fix-esm-imports.mjs",
     "build:cjs": "tsc --project tsconfig.cjs.json && node scripts/fix-cjs-imports.mjs",
     "build:browser": "rolldown -c rolldown.config.js",

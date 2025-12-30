@@ -49,9 +49,15 @@ const browserAlias = {
     srcPath,
     "modules/archive/compress.browser.ts"
   ),
-  [path.join(srcPath, "modules/archive/stream-compress")]: path.join(
+  [path.join(srcPath, "modules/archive/streaming-compress")]: path.join(
     srcPath,
-    "modules/archive/stream-compress.browser.ts"
+    "modules/archive/streaming-compress.browser.ts"
+  ),
+
+  // Streaming ZIP (browser)
+  [path.join(srcPath, "modules/archive/streaming-zip")]: path.join(
+    srcPath,
+    "modules/archive/streaming-zip.browser.ts"
   ),
 
   // Archive unzip stream parser - browser version uses native DecompressionStream

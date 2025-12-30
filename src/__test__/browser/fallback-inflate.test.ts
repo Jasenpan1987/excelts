@@ -14,6 +14,104 @@ type BrowserParse = Parse & {
 };
 
 describe("FallbackInflateRaw", () => {
+  it("should fall back to non-streaming DEFLATE when CompressionStream is unavailable", async () => {
+    const originalCompressionStream = globalThis.CompressionStream;
+    const originalDecompressionStream = globalThis.DecompressionStream;
+
+    // Simulate an older browser without CompressionStream/DecompressionStream.
+    globalThis.CompressionStream = undefined;
+    globalThis.DecompressionStream = undefined;
+
+    try {
+      const chunks: Uint8Array[] = [];
+
+      let resolveFinish: () => void;
+      const finishPromise = new Promise<void>(resolve => {
+        resolveFinish = resolve;
+      });
+
+      const zip = new StreamingZip((err: Error | null, data: Uint8Array, final: boolean) => {
+        if (err) {
+          throw err;
+        }
+        if (data && data.length > 0) {
+          chunks.push(data);
+        }
+        if (final) {
+          resolveFinish();
+        }
+      });
+
+      const encoder = new TextEncoder();
+      const payload = encoder.encode("stream-me");
+
+      const file = new ZipDeflateFile("test.txt", { level: 6 });
+      zip.add(file);
+
+      // In old browsers without CompressionStream, StreamingZip should still work.
+      // It will fall back to buffered (non-streaming) DEFLATE, so output may not be
+      // emitted until end(), but the resulting ZIP must be valid.
+      file.push(payload, true);
+      await file.complete();
+
+      zip.end();
+      await finishPromise;
+
+      // Concatenate ZIP chunks
+      const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);
+      const fullZip = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        fullZip.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      // Parse the ZIP to ensure it's valid and content matches.
+      const parser = new Parse() as BrowserParse;
+      const entries: Array<{ name: string; content: string }> = [];
+
+      const entryPromise = new Promise<void>((resolve, reject) => {
+        parser.on("entry", async (entry: any) => {
+          if (entry.type === "File") {
+            const readChunks: Uint8Array[] = [];
+            entry.on("data", (chunk: Uint8Array) => {
+              readChunks.push(chunk);
+            });
+            entry.on("end", () => {
+              const len = readChunks.reduce((acc, c) => acc + c.length, 0);
+              const combined = new Uint8Array(len);
+              let pos = 0;
+              for (const c of readChunks) {
+                combined.set(c, pos);
+                pos += c.length;
+              }
+              entries.push({
+                name: entry.path,
+                content: new TextDecoder().decode(combined)
+              });
+              resolve();
+            });
+            entry.on("error", (err: Error) => reject(err));
+          } else {
+            entry.autodrain();
+          }
+        });
+        parser.on("error", (err: Error) => reject(err));
+      });
+
+      parser.write(fullZip);
+      parser.end();
+      await entryPromise;
+
+      expect(entries.length).toBe(1);
+      expect(entries[0].name).toBe("test.txt");
+      expect(entries[0].content).toBe("stream-me");
+    } finally {
+      globalThis.CompressionStream = originalCompressionStream;
+      globalThis.DecompressionStream = originalDecompressionStream;
+    }
+  }, 30000);
+
   it("should parse ZIP created by StreamingZip", async () => {
     // Create a ZIP file with StreamingZip/ZipDeflateFile
     const chunks: Uint8Array[] = [];

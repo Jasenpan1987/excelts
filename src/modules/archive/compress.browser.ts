@@ -11,8 +11,23 @@
  * - Edge >= 89
  */
 
-import { type CompressOptions, compressWithStream, decompressWithStream } from "./compress.base";
-import { inflateRaw, deflateRawCompressed, deflateRawStore } from "./deflate-fallback";
+import {
+  type CompressOptions,
+  compressWithStream,
+  decompressWithStream,
+  hasDeflateRawCompressionStream
+} from "./compress.base";
+import { inflateRaw, deflateRawCompressed } from "./deflate-fallback";
+
+const DEFAULT_THRESHOLD_BYTES = 8 * 1024 * 1024;
+
+function resolveThresholdBytes(options: CompressOptions): number {
+  const value = options.thresholdBytes ?? options.asyncThresholdBytes;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return DEFAULT_THRESHOLD_BYTES;
+  }
+  return value;
+}
 
 // Re-export shared types
 export { type CompressOptions };
@@ -22,36 +37,7 @@ export { type CompressOptions };
  * Note: Chrome 80-102 has CompressionStream but not deflate-raw support
  */
 export function hasCompressionStream(): boolean {
-  if (typeof CompressionStream === "undefined") {
-    return false;
-  }
-  // Test if deflate-raw is supported (not just CompressionStream existence)
-  try {
-    new CompressionStream("deflate-raw");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Cache the detection result for performance
-let _hasDeflateRaw: boolean | null = null;
-
-/**
- * Check if deflate-raw is supported, with caching for performance.
- * The cache is bypassed if CompressionStream is undefined (for testing).
- */
-function hasDeflateRawSupport(): boolean {
-  // If API doesn't exist, return false immediately (bypass cache for tests)
-  if (typeof CompressionStream === "undefined") {
-    return false;
-  }
-
-  // Use cached result for performance
-  if (_hasDeflateRaw === null) {
-    _hasDeflateRaw = hasCompressionStream();
-  }
-  return _hasDeflateRaw;
+  return hasDeflateRawCompressionStream();
 }
 
 /**
@@ -69,17 +55,18 @@ function hasDeflateRawSupport(): boolean {
  */
 export async function compress(
   data: Uint8Array,
-  options: { level?: number } = {}
+  options: CompressOptions = {}
 ): Promise<Uint8Array> {
   const level = options.level ?? 6;
+  const thresholdBytes = resolveThresholdBytes(options);
 
-  // Level 0 means no compression (STORE mode)
+  // Level 0 means no compression
   if (level === 0) {
-    return deflateRawStore(data);
+    return data;
   }
 
-  // Use native CompressionStream if available
-  if (hasDeflateRawSupport()) {
+  // Use native CompressionStream only for larger inputs.
+  if (hasDeflateRawCompressionStream() && data.byteLength > thresholdBytes) {
     return compressWithStream(data);
   }
 
@@ -94,12 +81,12 @@ export async function compress(
  * @param options - Compression options
  * @returns Compressed data
  */
-export function compressSync(data: Uint8Array, options: { level?: number } = {}): Uint8Array {
+export function compressSync(data: Uint8Array, options: CompressOptions = {}): Uint8Array {
   const level = options.level ?? 6;
 
-  // Level 0 means no compression (STORE mode)
+  // Level 0 means no compression
   if (level === 0) {
-    return deflateRawStore(data);
+    return data;
   }
 
   // Pure JS implementation
@@ -112,9 +99,14 @@ export function compressSync(data: Uint8Array, options: { level?: number } = {})
  * @param data - Compressed data (deflate-raw format)
  * @returns Decompressed data
  */
-export async function decompress(data: Uint8Array): Promise<Uint8Array> {
-  // Use native DecompressionStream if available
-  if (hasDeflateRawSupport()) {
+export async function decompress(
+  data: Uint8Array,
+  options: CompressOptions = {}
+): Promise<Uint8Array> {
+  const thresholdBytes = resolveThresholdBytes(options);
+
+  // Use native DecompressionStream only for larger inputs.
+  if (hasDeflateRawCompressionStream() && data.byteLength > thresholdBytes) {
     return decompressWithStream(data);
   }
 
