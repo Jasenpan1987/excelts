@@ -32,7 +32,7 @@ import {
   BufferChunk as StandaloneBufferChunk
 } from "./buffered-stream";
 
-import { concatUint8Arrays, getTextDecoder, textDecoder } from "./shared";
+import { concatUint8Arrays, getTextDecoder, textDecoder, uint8ArrayIndexOf } from "./shared";
 
 // =============================================================================
 // Readable Stream Wrapper
@@ -3063,47 +3063,8 @@ export async function copyStream(
   return finished(destination);
 }
 
-/**
- * Find pattern in Uint8Array
- * Optimized with first-byte check and loop unrolling for small patterns
- */
-export function uint8ArrayIndexOf(haystack: Uint8Array, needle: Uint8Array, start = 0): number {
-  const needleLen = needle.length;
-  if (needleLen === 0) {
-    return start;
-  }
-
-  const haystackLen = haystack.length;
-  if (needleLen > haystackLen - start) {
-    return -1;
-  }
-
-  const first = needle[0];
-  const last = haystackLen - needleLen;
-
-  // Fast path for single byte search
-  if (needleLen === 1) {
-    return haystack.indexOf(first, start);
-  }
-
-  // For longer patterns, use first byte to find candidates
-  outer: for (let i = start; i <= last; i++) {
-    // Quick first byte check
-    if (haystack[i] !== first) {
-      continue;
-    }
-
-    // Verify rest of pattern
-    for (let j = 1; j < needleLen; j++) {
-      if (haystack[i + j] !== needle[j]) {
-        continue outer;
-      }
-    }
-    return i;
-  }
-
-  return -1;
-}
+// Re-export from shared for API compatibility
+export { uint8ArrayIndexOf };
 
 // =============================================================================
 // Type Guards
