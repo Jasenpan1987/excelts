@@ -10,6 +10,7 @@ import { SheetRelsWriter } from "./sheet-rels-writer";
 import { SheetCommentsWriter } from "./sheet-comments-writer";
 import { DataValidations } from "../doc/data-validations";
 import type { StreamBuf } from "../utils/stream-buf";
+import { mediaRelTargetFromRels, worksheetPath } from "../utils/ooxml-paths";
 
 const xmlBuffer = new StringBuf();
 
@@ -284,7 +285,7 @@ class WorksheetWriter {
 
   get stream(): any {
     if (!this._stream) {
-      this._stream = this._workbook._openStream(`xl/worksheets/sheet${this.id}.xml`);
+      this._stream = this._workbook._openStream(worksheetPath(this.id));
 
       // DO NOT pause stream - fflate migration requires data events to flow
       // The stream uses 'data' events to pipe to ZipPassThrough
@@ -792,7 +793,7 @@ class WorksheetWriter {
       if (this._background.imageId !== undefined) {
         const image = this._workbook.getImage(this._background.imageId);
         const pictureId = this._sheetRelsWriter.addMedia({
-          Target: `../media/${image.name}`,
+          Target: mediaRelTargetFromRels(image.name),
           Type: RelType.Image
         });
 

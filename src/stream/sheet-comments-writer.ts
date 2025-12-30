@@ -3,6 +3,12 @@ import { RelType } from "../xlsx/rel-type";
 import { colCache } from "../utils/col-cache";
 import { CommentXform } from "../xlsx/xform/comment/comment-xform";
 import { VmlShapeXform } from "../xlsx/xform/comment/vml-shape-xform";
+import {
+  commentsPath,
+  commentsRelTargetFromWorksheet,
+  vmlDrawingPath,
+  vmlDrawingRelTargetFromWorksheet
+} from "../utils/ooxml-paths";
 
 interface SheetCommentsWriterOptions {
   id: number;
@@ -31,14 +37,14 @@ class SheetCommentsWriter {
 
   get commentsStream(): any {
     if (!this._commentsStream) {
-      this._commentsStream = this._workbook._openStream(`xl/comments${this.id}.xml`);
+      this._commentsStream = this._workbook._openStream(commentsPath(this.id));
     }
     return this._commentsStream;
   }
 
   get vmlStream(): any {
     if (!this._vmlStream) {
-      this._vmlStream = this._workbook._openStream(`xl/drawings/vmlDrawing${this.id}.vml`);
+      this._vmlStream = this._workbook._openStream(vmlDrawingPath(this.id));
     }
     return this._vmlStream;
   }
@@ -46,13 +52,13 @@ class SheetCommentsWriter {
   _addRelationships(): void {
     const commentRel = {
       Type: RelType.Comments,
-      Target: `../comments${this.id}.xml`
+      Target: commentsRelTargetFromWorksheet(this.id)
     };
     this._sheetRelsWriter.addRelationship(commentRel);
 
     const vmlDrawingRel = {
       Type: RelType.VmlDrawing,
-      Target: `../drawings/vmlDrawing${this.id}.vml`
+      Target: vmlDrawingRelTargetFromWorksheet(this.id)
     };
     this.vmlRelId = this._sheetRelsWriter.addRelationship(vmlDrawingRel);
   }

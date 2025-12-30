@@ -1,5 +1,6 @@
 import { xmlEncode } from "../utils/utils";
 import { RelType } from "../xlsx/rel-type";
+import { worksheetRelsPath } from "../utils/ooxml-paths";
 
 interface Hyperlink {
   address: string;
@@ -52,7 +53,7 @@ class SheetRelsWriter {
 
   get stream(): any {
     if (!this._stream) {
-      this._stream = this._workbook._openStream(`xl/worksheets/_rels/sheet${this.id}.xml.rels`);
+      this._stream = this._workbook._openStream(worksheetRelsPath(this.id));
     }
     return this._stream;
   }

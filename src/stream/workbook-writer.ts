@@ -12,6 +12,7 @@ import {
   type ZipOptions,
   type ZlibOptions
 } from "./workbook-writer.abstract";
+import { mediaPath } from "../utils/ooxml-paths";
 
 export type { ZipOptions, ZlibOptions };
 
@@ -52,7 +53,7 @@ class WorkbookWriter extends WorkbookWriterBase<WorksheetWriter> {
     return Promise.all(
       this.media.map(async medium => {
         if (medium.type === "image") {
-          const filename = `xl/media/${medium.name}`;
+          const filename = mediaPath(medium.name);
           // Node.js: support loading from file
           if (medium.filename) {
             const data = await new Promise<Uint8Array>((resolve, reject) => {

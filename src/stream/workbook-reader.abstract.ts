@@ -8,6 +8,13 @@
 
 import { EventEmitter, Readable } from "../modules/stream";
 import { iterateStream } from "../utils/iterate-stream";
+import {
+  getWorksheetNoFromWorksheetPath,
+  getWorksheetNoFromWorksheetRelsPath,
+  normalizeZipPath,
+  OOXML_PATHS,
+  worksheetRelTarget
+} from "../utils/ooxml-paths";
 import { parseSax } from "../utils/parse-sax";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";
 import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
@@ -437,7 +444,7 @@ export abstract class WorkbookReaderBase<
     });
 
     const matchingRel = (this.workbookRels || []).find(
-      rel => rel.Target === `worksheets/sheet${sheetNo}.xml`
+      rel => rel.Target === worksheetRelTarget(sheetNo)
     );
     const matchingSheet =
       matchingRel && this.model?.sheets?.find(sheet => sheet.rId === matchingRel.Id);
@@ -474,31 +481,29 @@ export abstract class WorkbookReaderBase<
     stream.pipe(zip);
 
     for await (const entry of iterateStream(zip)) {
-      let match;
       let sheetNo;
-      const normalizedPath = entry.path.startsWith("/") ? entry.path.slice(1) : entry.path;
+      const normalizedPath = normalizeZipPath(entry.path);
 
       switch (normalizedPath) {
-        case "_rels/.rels":
+        case OOXML_PATHS.rootRels:
           break;
-        case "xl/_rels/workbook.xml.rels":
+        case OOXML_PATHS.xlWorkbookRels:
           await this._parseRels(entry);
           break;
-        case "xl/workbook.xml":
+        case OOXML_PATHS.xlWorkbook:
           await this._parseWorkbook(entry);
           break;
-        case "xl/sharedStrings.xml":
+        case OOXML_PATHS.xlSharedStrings:
           for await (const item of this._parseSharedStrings(entry)) {
             yield { eventType: "shared-strings", value: item };
           }
           break;
-        case "xl/styles.xml":
+        case OOXML_PATHS.xlStyles:
           await this._parseStyles(entry);
           break;
         default:
-          if (normalizedPath.match(/xl\/worksheets\/sheet\d+[.]xml/)) {
-            match = normalizedPath.match(/xl\/worksheets\/sheet(\d+)[.]xml/);
-            sheetNo = match![1];
+          sheetNo = getWorksheetNoFromWorksheetPath(normalizedPath)?.toString();
+          if (sheetNo) {
             if (this.sharedStrings && this.workbookRels) {
               yield* this._parseWorksheet(iterateStream(entry), sheetNo);
               continue;
@@ -506,9 +511,10 @@ export abstract class WorkbookReaderBase<
               yield { eventType: "waiting-worksheet", sheetNo, entry };
               continue;
             }
-          } else if (normalizedPath.match(/xl\/worksheets\/_rels\/sheet\d+[.]xml.rels/)) {
-            match = normalizedPath.match(/xl\/worksheets\/_rels\/sheet(\d+)[.]xml.rels/);
-            sheetNo = match![1];
+          }
+
+          sheetNo = getWorksheetNoFromWorksheetRelsPath(normalizedPath)?.toString();
+          if (sheetNo) {
             yield* this._parseHyperlinks(iterateStream(entry), sheetNo);
             continue;
           }

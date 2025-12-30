@@ -36,6 +36,47 @@ import { StreamingZip, ZipDeflateFile } from "../modules/zip/streaming-zip";
 import { ZipParser } from "../modules/unzip";
 import { PassThrough, concatUint8Arrays, type IEventEmitter } from "../modules/stream";
 import type { Workbook } from "../doc/workbook";
+import {
+  commentsPath,
+  commentsRelTargetFromWorksheetName,
+  drawingPath,
+  drawingRelsPath,
+  OOXML_REL_TARGETS,
+  pivotTableRelTargetFromWorksheetName,
+  pivotCacheDefinitionRelTargetFromWorkbook,
+  getCommentsIndexFromPath,
+  getDrawingNameFromPath,
+  getDrawingNameFromRelsPath,
+  getMediaFilenameFromPath,
+  mediaPath,
+  getPivotCacheDefinitionNameFromPath,
+  getPivotCacheDefinitionNameFromRelsPath,
+  getPivotCacheRecordsNameFromPath,
+  getPivotTableNameFromPath,
+  getPivotTableNameFromRelsPath,
+  pivotCacheDefinitionPath,
+  pivotCacheDefinitionRelsPath,
+  pivotCacheDefinitionRelTargetFromPivotTable,
+  pivotCacheRecordsPath,
+  pivotCacheRecordsRelTarget,
+  pivotTablePath,
+  pivotTableRelsPath,
+  getTableNameFromPath,
+  tablePath,
+  tableRelTargetFromWorksheetName,
+  themePath,
+  getThemeNameFromPath,
+  getVmlDrawingNameFromPath,
+  getWorksheetNoFromWorksheetPath,
+  getWorksheetNoFromWorksheetRelsPath,
+  isBinaryEntryPath,
+  normalizeZipPath,
+  OOXML_PATHS,
+  vmlDrawingRelTargetFromWorksheetName,
+  vmlDrawingPath,
+  worksheetPath,
+  worksheetRelsPath
+} from "../utils/ooxml-paths";
 
 type StreamListener = Parameters<IEventEmitter["on"]>[1];
 
@@ -207,6 +248,13 @@ export interface WorkbookMediaLike {
 
 export interface MediaModel {
   media: WorkbookMediaLike[];
+}
+
+interface ZipEntryLike {
+  name: string;
+  type: "Directory" | "File";
+  stream: IParseStream;
+  drain: () => Promise<void>;
 }
 
 /**
@@ -394,6 +442,124 @@ class XLSX {
   }
 
   /**
+   * Internal: Load workbook from an async stream of ZIP entries.
+   *
+   * This is the foundation for TRUE streaming reads on platforms that have a
+   * streaming ZIP parser (e.g. Node.js `modules/unzip` Parse).
+   */
+  protected async loadFromZipEntries(
+    entries: AsyncIterable<ZipEntryLike>,
+    options?: XlsxOptions
+  ): Promise<any> {
+    const model: any = {
+      worksheets: [],
+      worksheetHash: {},
+      worksheetRels: [],
+      themes: {},
+      media: [],
+      mediaIndex: {},
+      drawings: {},
+      drawingRels: {},
+      comments: {},
+      tables: {},
+      vmlDrawings: {},
+      pivotTables: {},
+      pivotTableRels: {},
+      pivotCacheDefinitions: {},
+      pivotCacheDefinitionRels: {},
+      pivotCacheRecords: {}
+    };
+
+    for await (const entry of entries) {
+      let drained = false;
+      const drainEntry = async () => {
+        if (drained) {
+          return;
+        }
+        drained = true;
+        await entry.drain();
+      };
+
+      if (entry.type === "Directory") {
+        await drainEntry();
+        continue;
+      }
+
+      const entryName = normalizeZipPath(entry.name);
+
+      const stream = entry.stream;
+      try {
+        const sheetNo = getWorksheetNoFromWorksheetPath(entryName);
+        if (sheetNo !== undefined) {
+          await this._processWorksheetEntry(stream, model, sheetNo, options, entryName);
+          continue;
+        }
+
+        switch (entryName) {
+          case OOXML_PATHS.rootRels:
+            model.globalRels = await this.parseRels(stream);
+            break;
+          case OOXML_PATHS.xlWorkbook: {
+            const workbook = await this.parseWorkbook(stream);
+            model.sheets = workbook.sheets;
+            model.definedNames = workbook.definedNames;
+            model.views = workbook.views;
+            model.properties = workbook.properties;
+            model.calcProperties = workbook.calcProperties;
+            model.pivotCaches = workbook.pivotCaches;
+            break;
+          }
+          case OOXML_PATHS.xlSharedStrings:
+            model.sharedStrings = new SharedStringsXform();
+            await model.sharedStrings.parseStream(stream);
+            break;
+          case OOXML_PATHS.xlWorkbookRels:
+            model.workbookRels = await this.parseRels(stream);
+            break;
+          case OOXML_PATHS.docPropsApp: {
+            const appXform = new AppXform();
+            const appProperties = await appXform.parseStream(stream);
+            model.company = appProperties.company;
+            model.manager = appProperties.manager;
+            break;
+          }
+          case OOXML_PATHS.docPropsCore: {
+            const coreXform = new CoreXform();
+            const coreProperties = await coreXform.parseStream(stream);
+            Object.assign(model, coreProperties);
+            break;
+          }
+          case OOXML_PATHS.xlStyles:
+            model.styles = new StylesXform();
+            await model.styles.parseStream(stream);
+            break;
+          default: {
+            const handled = await this._processDefaultEntry(stream, model, entryName);
+            if (!handled) {
+              // Important for true streaming parsers: always consume unknown entries
+              await drainEntry();
+            }
+            break;
+          }
+        }
+      } finally {
+        // Make sure we don't leave the entry stream partially consumed.
+        // This is critical for true streaming parsers which may otherwise abort
+        // the underlying entry stream (showing up as AbortError/ABORT_ERR).
+        try {
+          await drainEntry();
+        } catch {
+          // ignore drain errors; the primary parse error (if any) is more useful
+        }
+      }
+    }
+
+    this.reconcile(model, options);
+    this.workbook.model = model;
+    return this.workbook;
+  }
+
+  /**
    * Write workbook to buffer
    */
   async writeBuffer(options?: XlsxWriteOptions): Promise<Uint8Array> {
@@ -424,7 +590,7 @@ class XLSX {
 
         // Preserve legacy behavior: `${undefined}` becomes "undefined" in template strings
         const mediaName = medium.name ?? "undefined";
-        const filename = `xl/media/${mediaName}.${medium.extension}`;
+        const filename = mediaPath(`${mediaName}.${medium.extension}`);
 
         if (medium.filename) {
           if (this.readFileAsync) {
@@ -610,7 +776,7 @@ class XLSX {
       };
 
       loadedPivotTables.push(completePivotTable);
-      pivotTablesIndexed[`../pivotTables/${pivotName}.xml`] = completePivotTable;
+      pivotTablesIndexed[pivotTableRelTargetFromWorksheetName(pivotName)] = completePivotTable;
     });
 
     loadedPivotTables.sort((a, b) => a.tableNumber - b.tableNumber);
@@ -687,13 +853,13 @@ class XLSX {
   async _processCommentEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new CommentsXform();
     const comments = await xform.parseStream(stream);
-    model.comments[`../${name}.xml`] = comments;
+    model.comments[commentsRelTargetFromWorksheetName(name)] = comments;
   }
 
   async _processTableEntry(stream: IParseStream, model: any, name: string): Promise<void> {
     const xform = new TableXform();
     const table = await xform.parseStream(stream);
-    model.tables[`../tables/${name}.xml`] = table;
+    model.tables[tableRelTargetFromWorksheetName(name)] = table;
   }
 
   async _processWorksheetRelsEntry(
@@ -762,7 +928,7 @@ class XLSX {
   async _processVmlDrawingEntry(entry: any, model: any, name: string): Promise<void> {
     const xform = new VmlNotesXform();
     const vmlDrawing = await xform.parseStream(entry);
-    model.vmlDrawings[`../drawings/${name}.vml`] = vmlDrawing;
+    model.vmlDrawings[vmlDrawingRelTargetFromWorksheetName(name)] = vmlDrawing;
   }
 
   async _processThemeEntry(stream: IParseStream, model: any, name: string): Promise<void> {
@@ -878,28 +1044,23 @@ class XLSX {
 
     for (const entry of entries) {
       if (!entry.dir) {
-        let entryName = entry.name;
-        if (entryName[0] === "/") {
-          entryName = entryName.substr(1);
-        }
+        const entryName = normalizeZipPath(entry.name);
 
         // Create appropriate stream based on entry type
-        const isBinaryEntry =
-          entryName.match(/xl\/media\//) || entryName.match(/xl\/theme\/([a-zA-Z0-9]+)[.]xml/);
+        const isBinaryEntry = isBinaryEntryPath(entryName);
         const stream = isBinaryEntry
           ? this.createBinaryStream(entry.data)
           : this.createTextStream(this.bufferToString(entry.data));
 
-        const match = entryName.match(/xl\/worksheets\/sheet(\d+)[.]xml/);
-        if (match) {
-          const sheetNo = parseInt(match[1], 10);
+        const sheetNo = getWorksheetNoFromWorksheetPath(entryName);
+        if (sheetNo !== undefined) {
           await this._processWorksheetEntry(stream, model, sheetNo, options, entryName);
         } else {
           switch (entryName) {
-            case "_rels/.rels":
+            case OOXML_PATHS.rootRels:
               model.globalRels = await this.parseRels(stream);
               break;
-            case "xl/workbook.xml": {
+            case OOXML_PATHS.xlWorkbook: {
               const workbook = await this.parseWorkbook(stream);
               model.sheets = workbook.sheets;
               model.definedNames = workbook.definedNames;
@@ -909,27 +1070,27 @@ class XLSX {
               model.pivotCaches = workbook.pivotCaches;
               break;
             }
-            case "xl/sharedStrings.xml":
+            case OOXML_PATHS.xlSharedStrings:
               model.sharedStrings = new SharedStringsXform();
               await model.sharedStrings.parseStream(stream);
               break;
-            case "xl/_rels/workbook.xml.rels":
+            case OOXML_PATHS.xlWorkbookRels:
               model.workbookRels = await this.parseRels(stream);
               break;
-            case "docProps/app.xml": {
+            case OOXML_PATHS.docPropsApp: {
               const appXform = new AppXform();
               const appProperties = await appXform.parseStream(stream);
               model.company = appProperties.company;
               model.manager = appProperties.manager;
               break;
             }
-            case "docProps/core.xml": {
+            case OOXML_PATHS.docPropsCore: {
               const coreXform = new CoreXform();
               const coreProperties = await coreXform.parseStream(stream);
               Object.assign(model, coreProperties);
               break;
             }
-            case "xl/styles.xml":
+            case OOXML_PATHS.xlStyles:
               model.styles = new StylesXform();
               await model.styles.parseStream(stream);
               break;
@@ -948,89 +1109,93 @@ class XLSX {
   /**
    * Process default entries (drawings, comments, tables, etc.)
    */
-  protected async _processDefaultEntry(stream: any, model: any, entryName: string): Promise<void> {
-    let match: RegExpMatchArray | null;
-
-    match = entryName.match(/xl\/worksheets\/_rels\/sheet(\d+)[.]xml[.]rels/);
-    if (match) {
-      const sheetNo = parseInt(match[1], 10);
+  protected async _processDefaultEntry(
+    stream: IParseStream,
+    model: any,
+    entryName: string
+  ): Promise<boolean> {
+    const worksheetRelsSheetNo = getWorksheetNoFromWorksheetRelsPath(entryName);
+    if (worksheetRelsSheetNo !== undefined) {
+      const sheetNo = worksheetRelsSheetNo;
       await this._processWorksheetRelsEntry(stream, model, sheetNo);
-      return;
+      return true;
     }
 
-    match = entryName.match(/xl\/media\/([a-zA-Z0-9]+[.][a-zA-Z0-9]{3,4})$/);
-    if (match) {
-      await this._processMediaEntry(stream, model, match[1]);
-      return;
+    const mediaFilename = getMediaFilenameFromPath(entryName);
+    if (mediaFilename) {
+      await this._processMediaEntry(stream, model, mediaFilename);
+      return true;
     }
 
-    match = entryName.match(/xl\/drawings\/(drawing\d+)[.]xml/);
-    if (match) {
-      await this._processDrawingEntry(stream, model, match[1]);
-      return;
+    const drawingName = getDrawingNameFromPath(entryName);
+    if (drawingName) {
+      await this._processDrawingEntry(stream, model, drawingName);
+      return true;
     }
 
-    match = entryName.match(/xl\/drawings\/_rels\/(drawing\d+)[.]xml[.]rels/);
-    if (match) {
-      await this._processDrawingRelsEntry(stream, model, match[1]);
-      return;
+    const drawingRelsName = getDrawingNameFromRelsPath(entryName);
+    if (drawingRelsName) {
+      await this._processDrawingRelsEntry(stream, model, drawingRelsName);
+      return true;
     }
 
-    match = entryName.match(/xl\/drawings\/(vmlDrawing\d+)[.]vml/);
-    if (match) {
-      await this._processVmlDrawingEntry(stream, model, match[1]);
-      return;
+    const vmlDrawingName = getVmlDrawingNameFromPath(entryName);
+    if (vmlDrawingName) {
+      await this._processVmlDrawingEntry(stream, model, vmlDrawingName);
+      return true;
     }
 
-    match = entryName.match(/xl\/comments(\d+)[.]xml/);
-    if (match) {
-      await this._processCommentEntry(stream, model, `comments${match[1]}`);
-      return;
+    const commentsIndex = getCommentsIndexFromPath(entryName);
+    if (commentsIndex) {
+      await this._processCommentEntry(stream, model, `comments${commentsIndex}`);
+      return true;
     }
 
-    match = entryName.match(/xl\/tables\/(table\d+)[.]xml/);
-    if (match) {
-      await this._processTableEntry(stream, model, match[1]);
-      return;
+    const tableName = getTableNameFromPath(entryName);
+    if (tableName) {
+      await this._processTableEntry(stream, model, tableName);
+      return true;
     }
 
-    match = entryName.match(/xl\/theme\/([a-zA-Z0-9]+)[.]xml/);
-    if (match) {
-      await this._processThemeEntry(stream, model, match[1]);
-      return;
+    const themeName = getThemeNameFromPath(entryName);
+    if (themeName) {
+      await this._processThemeEntry(stream, model, themeName);
+      return true;
     }
 
     // Pivot table files
-    match = entryName.match(/xl\/pivotTables\/(pivotTable\d+)[.]xml/);
-    if (match) {
-      await this._processPivotTableEntry(stream, model, match[1]);
-      return;
+    const pivotTableName = getPivotTableNameFromPath(entryName);
+    if (pivotTableName) {
+      await this._processPivotTableEntry(stream, model, pivotTableName);
+      return true;
     }
 
-    match = entryName.match(/xl\/pivotTables\/_rels\/(pivotTable\d+)[.]xml[.]rels/);
-    if (match) {
-      await this._processPivotTableRelsEntry(stream, model, match[1]);
-      return;
+    const pivotTableRelsName = getPivotTableNameFromRelsPath(entryName);
+    if (pivotTableRelsName) {
+      await this._processPivotTableRelsEntry(stream, model, pivotTableRelsName);
+      return true;
     }
 
     // Pivot cache files
-    match = entryName.match(/xl\/pivotCache\/(pivotCacheDefinition\d+)[.]xml/);
-    if (match) {
-      await this._processPivotCacheDefinitionEntry(stream, model, match[1]);
-      return;
+    const pivotCacheDefinitionName = getPivotCacheDefinitionNameFromPath(entryName);
+    if (pivotCacheDefinitionName) {
+      await this._processPivotCacheDefinitionEntry(stream, model, pivotCacheDefinitionName);
+      return true;
     }
 
-    match = entryName.match(/xl\/pivotCache\/_rels\/(pivotCacheDefinition\d+)[.]xml[.]rels/);
-    if (match) {
-      await this._processPivotCacheDefinitionRelsEntry(stream, model, match[1]);
-      return;
+    const pivotCacheDefinitionRelsName = getPivotCacheDefinitionNameFromRelsPath(entryName);
+    if (pivotCacheDefinitionRelsName) {
+      await this._processPivotCacheDefinitionRelsEntry(stream, model, pivotCacheDefinitionRelsName);
+      return true;
     }
 
-    match = entryName.match(/xl\/pivotCache\/(pivotCacheRecords\d+)[.]xml/);
-    if (match) {
-      await this._processPivotCacheRecordsEntry(stream, model, match[1]);
-      return;
+    const pivotCacheRecordsName = getPivotCacheRecordsNameFromPath(entryName);
+    if (pivotCacheRecordsName) {
+      await this._processPivotCacheRecordsEntry(stream, model, pivotCacheRecordsName);
+      return true;
     }
+
+    return false;
   }
 
   // ===========================================================================
@@ -1040,50 +1205,49 @@ class XLSX {
   async addContentTypes(zip: IZipWriter, model: any): Promise<void> {
     const xform = new ContentTypesXform();
     const xml = xform.toXml(model);
-    zip.append(xml, { name: "[Content_Types].xml" });
+    zip.append(xml, { name: OOXML_PATHS.contentTypes });
   }
 
   async addApp(zip: IZipWriter, model: any): Promise<void> {
     const xform = new AppXform();
     const xml = xform.toXml(model);
-    zip.append(xml, { name: "docProps/app.xml" });
+    zip.append(xml, { name: OOXML_PATHS.docPropsApp });
   }
 
   async addCore(zip: IZipWriter, model: any): Promise<void> {
     const xform = new CoreXform();
-    zip.append(xform.toXml(model), { name: "docProps/core.xml" });
+    zip.append(xform.toXml(model), { name: OOXML_PATHS.docPropsCore });
   }
 
   async addThemes(zip: IZipWriter, model: any): Promise<void> {
     const themes = model.themes || { theme1: theme1Xml };
     Object.keys(themes).forEach(name => {
       const xml = themes[name];
-      const path = `xl/theme/${name}.xml`;
-      zip.append(xml, { name: path });
+      zip.append(xml, { name: themePath(name) });
     });
   }
 
   async addOfficeRels(zip: IZipWriter, _model: any): Promise<void> {
     const xform = new RelationshipsXform();
     const xml = xform.toXml([
-      { Id: "rId1", Type: XLSX.RelType.OfficeDocument, Target: "xl/workbook.xml" },
-      { Id: "rId2", Type: XLSX.RelType.CoreProperties, Target: "docProps/core.xml" },
-      { Id: "rId3", Type: XLSX.RelType.ExtenderProperties, Target: "docProps/app.xml" }
+      { Id: "rId1", Type: XLSX.RelType.OfficeDocument, Target: OOXML_PATHS.xlWorkbook },
+      { Id: "rId2", Type: XLSX.RelType.CoreProperties, Target: OOXML_PATHS.docPropsCore },
+      { Id: "rId3", Type: XLSX.RelType.ExtenderProperties, Target: OOXML_PATHS.docPropsApp }
     ]);
-    zip.append(xml, { name: "_rels/.rels" });
+    zip.append(xml, { name: OOXML_PATHS.rootRels });
   }
 
   async addWorkbookRels(zip: IZipWriter, model: any): Promise<void> {
     let count = 1;
     const relationships: any[] = [
-      { Id: `rId${count++}`, Type: XLSX.RelType.Styles, Target: "styles.xml" },
-      { Id: `rId${count++}`, Type: XLSX.RelType.Theme, Target: "theme/theme1.xml" }
+      { Id: `rId${count++}`, Type: XLSX.RelType.Styles, Target: OOXML_REL_TARGETS.workbookStyles },
+      { Id: `rId${count++}`, Type: XLSX.RelType.Theme, Target: OOXML_REL_TARGETS.workbookTheme1 }
     ];
     if (model.sharedStrings.count) {
       relationships.push({
         Id: `rId${count++}`,
         Type: XLSX.RelType.SharedStrings,
-        Target: "sharedStrings.xml"
+        Target: OOXML_REL_TARGETS.workbookSharedStrings
       });
     }
     (model.pivotTables || []).forEach((pivotTable: any) => {
@@ -1091,7 +1255,7 @@ class XLSX {
       relationships.push({
         Id: pivotTable.rId,
         Type: XLSX.RelType.PivotCacheDefinition,
-        Target: `pivotCache/pivotCacheDefinition${pivotTable.tableNumber}.xml`
+        Target: pivotCacheDefinitionRelTargetFromWorkbook(pivotTable.tableNumber)
       });
     });
     model.worksheets.forEach((worksheet: any, index: number) => {
@@ -1105,25 +1269,25 @@ class XLSX {
     });
     const xform = new RelationshipsXform();
     const xml = xform.toXml(relationships);
-    zip.append(xml, { name: "xl/_rels/workbook.xml.rels" });
+    zip.append(xml, { name: OOXML_PATHS.xlWorkbookRels });
   }
 
   async addSharedStrings(zip: IZipWriter, model: any): Promise<void> {
     if (model.sharedStrings && model.sharedStrings.count) {
-      zip.append(model.sharedStrings.xml, { name: "xl/sharedStrings.xml" });
+      zip.append(model.sharedStrings.xml, { name: OOXML_PATHS.xlSharedStrings });
     }
   }
 
   async addStyles(zip: IZipWriter, model: any): Promise<void> {
     const { xml } = model.styles;
     if (xml) {
-      zip.append(xml, { name: "xl/styles.xml" });
+      zip.append(xml, { name: OOXML_PATHS.xlStyles });
     }
   }
 
   async addWorkbook(zip: IZipWriter, model: any): Promise<void> {
     const xform = new WorkbookXform();
-    zip.append(xform.toXml(model), { name: "xl/workbook.xml" });
+    zip.append(xform.toXml(model), { name: OOXML_PATHS.xlWorkbook });
   }
 
   async addWorksheets(zip: IZipWriter, model: any): Promise<void> {
@@ -1136,22 +1300,22 @@ class XLSX {
       const fileIndex = worksheet.fileIndex || index + 1;
       let xmlStream = new XmlStream();
       worksheetXform.render(xmlStream, worksheet);
-      zip.append(xmlStream.xml, { name: `xl/worksheets/sheet${fileIndex}.xml` });
+      zip.append(xmlStream.xml, { name: worksheetPath(fileIndex) });
 
       if (worksheet.rels && worksheet.rels.length) {
         xmlStream = new XmlStream();
         relationshipsXform.render(xmlStream, worksheet.rels);
-        zip.append(xmlStream.xml, { name: `xl/worksheets/_rels/sheet${fileIndex}.xml.rels` });
+        zip.append(xmlStream.xml, { name: worksheetRelsPath(fileIndex) });
       }
 
       if (worksheet.comments.length > 0) {
         xmlStream = new XmlStream();
         commentsXform.render(xmlStream, worksheet);
-        zip.append(xmlStream.xml, { name: `xl/comments${fileIndex}.xml` });
+        zip.append(xmlStream.xml, { name: commentsPath(fileIndex) });
 
         xmlStream = new XmlStream();
         vmlNotesXform.render(xmlStream, worksheet);
-        zip.append(xmlStream.xml, { name: `xl/drawings/vmlDrawing${fileIndex}.vml` });
+        zip.append(xmlStream.xml, { name: vmlDrawingPath(fileIndex) });
       }
     });
   }
@@ -1165,10 +1329,10 @@ class XLSX {
       if (drawing) {
         drawingXform.prepare(drawing);
         let xml = drawingXform.toXml(drawing);
-        zip.append(xml, { name: `xl/drawings/${drawing.name}.xml` });
+        zip.append(xml, { name: drawingPath(drawing.name) });
 
         xml = relsXform.toXml(drawing.rels);
-        zip.append(xml, { name: `xl/drawings/_rels/${drawing.name}.xml.rels` });
+        zip.append(xml, { name: drawingRelsPath(drawing.name) });
       }
     });
   }
@@ -1181,7 +1345,7 @@ class XLSX {
       tables.forEach((table: any) => {
         tableXform.prepare(table, {});
         const tableXml = tableXform.toXml(table);
-        zip.append(tableXml, { name: `xl/tables/${table.target}` });
+        zip.append(tableXml, { name: tablePath(table.target) });
       });
     });
   }
@@ -1203,40 +1367,40 @@ class XLSX {
       if (isLoaded) {
         if (pivotTable.cacheDefinition) {
           const xml = pivotCacheDefinitionXform.toXml(pivotTable.cacheDefinition);
-          zip.append(xml, { name: `xl/pivotCache/pivotCacheDefinition${n}.xml` });
+          zip.append(xml, { name: pivotCacheDefinitionPath(n) });
         }
         if (pivotTable.cacheRecords) {
           const xml = pivotCacheRecordsXform.toXml(pivotTable.cacheRecords);
-          zip.append(xml, { name: `xl/pivotCache/pivotCacheRecords${n}.xml` });
+          zip.append(xml, { name: pivotCacheRecordsPath(n) });
         }
       } else {
         let xml = pivotCacheRecordsXform.toXml(pivotTable);
-        zip.append(xml, { name: `xl/pivotCache/pivotCacheRecords${n}.xml` });
+        zip.append(xml, { name: pivotCacheRecordsPath(n) });
 
         xml = pivotCacheDefinitionXform.toXml(pivotTable);
-        zip.append(xml, { name: `xl/pivotCache/pivotCacheDefinition${n}.xml` });
+        zip.append(xml, { name: pivotCacheDefinitionPath(n) });
       }
 
       let xml = relsXform.toXml([
         {
           Id: "rId1",
           Type: XLSX.RelType.PivotCacheRecords,
-          Target: `pivotCacheRecords${n}.xml`
+          Target: pivotCacheRecordsRelTarget(n)
         }
       ]);
-      zip.append(xml, { name: `xl/pivotCache/_rels/pivotCacheDefinition${n}.xml.rels` });
+      zip.append(xml, { name: pivotCacheDefinitionRelsPath(n) });
 
       xml = pivotTableXform.toXml(pivotTable);
-      zip.append(xml, { name: `xl/pivotTables/pivotTable${n}.xml` });
+      zip.append(xml, { name: pivotTablePath(n) });
 
       xml = relsXform.toXml([
         {
           Id: "rId1",
           Type: XLSX.RelType.PivotCacheDefinition,
-          Target: `../pivotCache/pivotCacheDefinition${n}.xml`
+          Target: pivotCacheDefinitionRelTargetFromPivotTable(n)
         }
       ]);
-      zip.append(xml, { name: `xl/pivotTables/_rels/pivotTable${n}.xml.rels` });
+      zip.append(xml, { name: pivotTableRelsPath(n) });
     });
   }
 

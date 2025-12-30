@@ -21,6 +21,12 @@ import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { SharedStringsXform } from "../xlsx/xform/strings/shared-strings-xform";
 import { theme1Xml } from "../xlsx/xml/theme1";
 import { Writable, stringToUint8Array } from "../modules/stream";
+import {
+  mediaPath,
+  OOXML_PATHS,
+  OOXML_REL_TARGETS,
+  worksheetRelTarget
+} from "../utils/ooxml-paths";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 
 // ============================================================================
@@ -342,14 +348,14 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
 
   addStyles(): Promise<void> {
     return new Promise(resolve => {
-      this._addFile(this.styles.xml, "xl/styles.xml");
+      this._addFile(this.styles.xml, OOXML_PATHS.xlStyles);
       resolve();
     });
   }
 
   addThemes(): Promise<void> {
     return new Promise(resolve => {
-      this._addFile(theme1Xml, "xl/theme/theme1.xml");
+      this._addFile(theme1Xml, OOXML_PATHS.xlTheme1);
       resolve();
     });
   }
@@ -358,11 +364,11 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
     return new Promise(resolve => {
       const xform = new RelationshipsXform();
       const xml = xform.toXml([
-        { Id: "rId1", Type: RelType.OfficeDocument, Target: "xl/workbook.xml" },
-        { Id: "rId2", Type: RelType.CoreProperties, Target: "docProps/core.xml" },
-        { Id: "rId3", Type: RelType.ExtenderProperties, Target: "docProps/app.xml" }
+        { Id: "rId1", Type: RelType.OfficeDocument, Target: OOXML_PATHS.xlWorkbook },
+        { Id: "rId2", Type: RelType.CoreProperties, Target: OOXML_PATHS.docPropsCore },
+        { Id: "rId3", Type: RelType.ExtenderProperties, Target: OOXML_PATHS.docPropsApp }
       ]);
-      this._addFile(xml, "_rels/.rels");
+      this._addFile(xml, OOXML_PATHS.rootRels);
       resolve();
     });
   }
@@ -376,7 +382,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
         media: this.media
       };
       const xform = new ContentTypesXform();
-      this._addFile(xform.toXml(model), "[Content_Types].xml");
+      this._addFile(xform.toXml(model), OOXML_PATHS.contentTypes);
       resolve();
     });
   }
@@ -388,7 +394,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
     return Promise.all(
       this.media.map(async medium => {
         if (medium.type === "image") {
-          const filename = `xl/media/${medium.name}`;
+          const filename = mediaPath(medium.name);
           if (medium.buffer) {
             this._addFile(medium.buffer, filename);
             return;
@@ -414,7 +420,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
       const xform = new AppXform();
       this._addFile(
         xform.toXml({ worksheets: this._worksheets.filter(Boolean) }),
-        "docProps/app.xml"
+        OOXML_PATHS.docPropsApp
       );
       resolve();
     });
@@ -423,7 +429,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
   addCore(): Promise<void> {
     return new Promise(resolve => {
       const xform = new CoreXform();
-      this._addFile(xform.toXml(this), "docProps/core.xml");
+      this._addFile(xform.toXml(this), OOXML_PATHS.docPropsCore);
       resolve();
     });
   }
@@ -432,7 +438,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
     if (this.sharedStrings.count) {
       return new Promise(resolve => {
         const xform = new SharedStringsXform();
-        this._addFile(xform.toXml(this.sharedStrings), "xl/sharedStrings.xml");
+        this._addFile(xform.toXml(this.sharedStrings), OOXML_PATHS.xlSharedStrings);
         resolve();
       });
     }
@@ -441,15 +447,15 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
 
   addWorkbookRels(): Promise<void> {
     let count = 1;
-    const relationships = [
-      { Id: `rId${count++}`, Type: RelType.Styles, Target: "styles.xml" },
-      { Id: `rId${count++}`, Type: RelType.Theme, Target: "theme/theme1.xml" }
+    const relationships: Array<{ Id: string; Type: string; Target: string }> = [
+      { Id: `rId${count++}`, Type: RelType.Styles, Target: OOXML_REL_TARGETS.workbookStyles },
+      { Id: `rId${count++}`, Type: RelType.Theme, Target: OOXML_REL_TARGETS.workbookTheme1 }
     ];
     if (this.sharedStrings.count) {
       relationships.push({
         Id: `rId${count++}`,
         Type: RelType.SharedStrings,
-        Target: "sharedStrings.xml"
+        Target: OOXML_REL_TARGETS.workbookSharedStrings
       });
     }
     this._worksheets.forEach(ws => {
@@ -458,13 +464,14 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
         relationships.push({
           Id: ws.rId,
           Type: RelType.Worksheet,
-          Target: `worksheets/sheet${ws.id}.xml`
+          Target: worksheetRelTarget(ws.id)
         });
       }
     });
+
     return new Promise(resolve => {
       const xform = new RelationshipsXform();
-      this._addFile(xform.toXml(relationships), "xl/_rels/workbook.xml.rels");
+      this._addFile(xform.toXml(relationships), OOXML_PATHS.xlWorkbookRels);
       resolve();
     });
   }
@@ -480,7 +487,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
     return new Promise(resolve => {
       const xform = new WorkbookXform();
       xform.prepare(model);
-      this._addFile(xform.toXml(model), "xl/workbook.xml");
+      this._addFile(xform.toXml(model), OOXML_PATHS.xlWorkbook);
       resolve();
     });
   }

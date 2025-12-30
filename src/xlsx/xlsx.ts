@@ -17,12 +17,172 @@
 import fs from "fs";
 import { fileExists } from "../utils/utils";
 import { XLSX as XLSXBase } from "./xlsx.browser";
+import { Parse, type ZipEntry } from "../modules/unzip";
+import { Writable, pipeline } from "../modules/stream";
 
 class XLSX extends XLSXBase {
   constructor(workbook: any) {
     super(workbook);
     // Provide file reading capability for addMedia
     this.readFileAsync = (filename: string) => fs.promises.readFile(filename);
+  }
+
+  private static async *iterateZipEntries(parser: Parse): AsyncGenerator<ZipEntry> {
+    const queue: ZipEntry[] = [];
+    let done = false;
+    let error: unknown;
+    let notify: (() => void) | null = null;
+
+    const wake = () => {
+      if (notify) {
+        const fn = notify;
+        notify = null;
+        fn();
+      }
+    };
+
+    parser.on("entry", (entry: ZipEntry) => {
+      queue.push(entry);
+      wake();
+    });
+    parser.once("error", (err: unknown) => {
+      error = err;
+      wake();
+    });
+    parser.once("close", () => {
+      done = true;
+      wake();
+    });
+
+    while (!done || queue.length > 0) {
+      if (error) {
+        throw error;
+      }
+      if (queue.length > 0) {
+        yield queue.shift()!;
+        continue;
+      }
+      await new Promise<void>(resolve => {
+        notify = resolve;
+      });
+    }
+  }
+
+  // ==========================================================================
+  // Node.js specific: TRUE streaming read
+  // ==========================================================================
+
+  override async read(stream: any, options?: any): Promise<any> {
+    const parser = new Parse();
+
+    const swallowError = () => {
+      // Prevent unhandled 'error' events from crashing the process.
+      // Errors are surfaced via rejected promises.
+    };
+
+    // Always attach an error listener to avoid uncaught exceptions.
+    parser.on("error", swallowError);
+    if (stream && typeof stream.on === "function") {
+      stream.on("error", swallowError);
+    }
+
+    // Pump incoming data into the ZIP parser without buffering the whole file.
+    // NOTE: `Parse` is a Duplex; passing it directly to pipeline() can make
+    // Node treat it like a transform and surface `Premature close` errors.
+    // We instead pipeline the input stream into a Writable sink that forwards
+    // chunks into the parser with backpressure.
+    const sink = new Writable<any>({
+      write(chunk: any, _encoding: any, callback: (error?: Error | null) => void) {
+        try {
+          const ok = (parser as any).write(chunk);
+          if (ok) {
+            callback();
+          } else {
+            (parser as any).once("drain", () => callback());
+          }
+        } catch (e) {
+          callback(e as any);
+        }
+      },
+      final(callback: (error?: Error | null) => void) {
+        try {
+          (parser as any).end();
+          callback();
+        } catch (e) {
+          callback(e as any);
+        }
+      }
+    });
+
+    const onParserError = (err: unknown) => {
+      try {
+        sink.destroy(err as any);
+      } catch {
+        // ignore
+      }
+    };
+    parser.on("error", onParserError);
+
+    const pump = pipeline(stream, sink);
+
+    const entries = (async function* () {
+      for await (const entry of XLSX.iterateZipEntries(parser)) {
+        entry.on("error", swallowError);
+        const drain = async () => {
+          const anyEntry = entry as any;
+          if (anyEntry?.readableEnded || anyEntry?.destroyed) {
+            return;
+          }
+          const draining = entry.autodrain();
+          await draining.promise();
+        };
+        yield {
+          name: entry.path,
+          type: entry.type,
+          stream: entry as any,
+          drain
+        };
+      }
+    })();
+
+    try {
+      const workbook = await this.loadFromZipEntries(entries as any, options);
+      await pump;
+      return workbook;
+    } catch (err) {
+      // Stop the ZIP parser so pipeline() can unwind promptly.
+      try {
+        parser.destroy();
+      } catch {
+        // ignore
+      }
+
+      // Ensure pump settles to avoid unhandled rejections.
+      try {
+        await pump;
+      } catch {
+        // ignore pump failures; the original parse error is more useful
+      }
+      throw err;
+    } finally {
+      try {
+        parser.off("error", onParserError);
+      } catch {
+        // ignore
+      }
+      try {
+        parser.off("error", swallowError);
+      } catch {
+        // ignore
+      }
+      if (stream && typeof stream.off === "function") {
+        try {
+          stream.off("error", swallowError);
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
   // ===========================================================================
   // Node.js specific: File operations
@@ -33,11 +193,7 @@ class XLSX extends XLSXBase {
       throw new Error(`File not found: ${filename}`);
     }
     const stream = fs.createReadStream(filename);
-    try {
-      return await this.read(stream, options);
-    } finally {
-      stream.close();
-    }
+    return this.read(stream, options);
   }
 
   writeFile(filename: string, options?: any): Promise<void> {
