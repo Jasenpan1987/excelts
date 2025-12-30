@@ -283,14 +283,21 @@ class XLSX {
 
   /**
    * Add media files to ZIP
-   * Base implementation supports buffer and base64 only.
-   * Node.js version overrides to add file path support.
+   * Supports buffer, base64, and filename (if readFileAsync is provided)
    */
   async addMedia(zip: IZipWriter, model: any): Promise<void> {
     await Promise.all(
       model.media.map(async (medium: any) => {
         if (medium.type === "image") {
           const filename = `xl/media/${medium.name}.${medium.extension}`;
+          // Support filename if readFileAsync is available (Node.js)
+          if (medium.filename) {
+            if (this.readFileAsync) {
+              const data = await this.readFileAsync(medium.filename);
+              return zip.append(data, { name: filename });
+            }
+            throw new Error("Loading images from filename is not supported in this environment");
+          }
           if (medium.buffer) {
             return zip.append(medium.buffer, { name: filename });
           }
@@ -299,15 +306,16 @@ class XLSX {
             const content = dataimg64.substring(dataimg64.indexOf(",") + 1);
             return zip.append(content, { name: filename, base64: true });
           }
-          // For filename support, Node.js version overrides this method
-          if (medium.filename) {
-            throw new Error("Loading images from filename is not supported in this environment");
-          }
         }
         throw new Error("Unsupported media");
       })
     );
   }
+
+  /**
+   * Optional file reader - can be overridden by subclasses (e.g., Node.js version)
+   */
+  protected readFileAsync?: (filename: string) => Promise<Uint8Array | Buffer>;
 
   // ===========================================================================
   // Parse helpers - shared by all platforms

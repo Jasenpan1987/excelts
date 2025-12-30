@@ -4,24 +4,26 @@
  * Extends XLSX with:
  * - readFile: Read from file path
  * - writeFile: Write to file path
- * - addMedia: Override to support loading images from file paths
+ * - Constructor injects readFileAsync for filename-based media loading
  *
  * Inherited from XLSX:
  * - read: Read from stream
  * - write: Write to stream
  * - load: Load from buffer
- * - writeBuffer: Write to buffer
+ * - writeBuffer: Write to buffer (Uint8Array)
+ * - addMedia: Supports buffer, base64, and filename (via readFileAsync)
  */
 
 import fs from "fs";
 import { fileExists } from "../utils/utils";
-import { XLSX as XLSXBase, type IZipWriter } from "./xlsx.browser";
-
-async function fsReadFileAsync(filename: string, options?: any): Promise<Buffer> {
-  return fs.promises.readFile(filename, options);
-}
+import { XLSX as XLSXBase } from "./xlsx.browser";
 
 class XLSX extends XLSXBase {
+  constructor(workbook: any) {
+    super(workbook);
+    // Provide file reading capability for addMedia
+    this.readFileAsync = (filename: string) => fs.promises.readFile(filename);
+  }
   // ===========================================================================
   // Node.js specific: File operations
   // ===========================================================================
@@ -72,43 +74,6 @@ class XLSX extends XLSXBase {
           reject(err);
         });
     });
-  }
-
-  // ===========================================================================
-  // Node.js specific: Return Buffer instead of Uint8Array
-  // ===========================================================================
-
-  async writeBuffer(options?: any): Promise<Buffer> {
-    const data = await super.writeBuffer(options);
-    return Buffer.from(data);
-  }
-
-  // ===========================================================================
-  // Node.js specific: Media handling with file support
-  // ===========================================================================
-
-  async addMedia(zip: IZipWriter, model: any): Promise<void> {
-    await Promise.all(
-      model.media.map(async (medium: any) => {
-        if (medium.type === "image") {
-          const filename = `xl/media/${medium.name}.${medium.extension}`;
-          // Node.js specific: support loading from file path
-          if (medium.filename) {
-            const data = await fsReadFileAsync(medium.filename);
-            return zip.append(data, { name: filename });
-          }
-          if (medium.buffer) {
-            return zip.append(medium.buffer, { name: filename });
-          }
-          if (medium.base64) {
-            const dataimg64 = medium.base64;
-            const content = dataimg64.substring(dataimg64.indexOf(",") + 1);
-            return zip.append(content, { name: filename, base64: true });
-          }
-        }
-        throw new Error("Unsupported media");
-      })
-    );
   }
 }
 
