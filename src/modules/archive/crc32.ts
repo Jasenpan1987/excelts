@@ -92,7 +92,10 @@ export async function ensureCrc32(): Promise<void> {
 /**
  * Calculate CRC32 incrementally (useful for streaming)
  * Call with initial crc of 0xffffffff, then finalize with crc32Finalize
- * Note: This always uses JS implementation for consistency in streaming
+ * In Node.js, this uses native zlib.crc32 when available for performance.
+ * The internal CRC state remains the same as the JS table implementation:
+ * - initial state: 0xffffffff
+ * - finalize: xor with 0xffffffff
  *
  * @param crc - Current CRC value (start with 0xffffffff)
  * @param data - Input data chunk
@@ -107,6 +110,16 @@ export async function ensureCrc32(): Promise<void> {
  * ```
  */
 export function crc32Update(crc: number, data: Uint8Array): number {
+  // If available, use native zlib.crc32 but preserve our internal state shape.
+  // zlib.crc32 returns a finalized CRC value and can accept the previous finalized
+  // CRC as the second parameter (chainable). Our internal state is the inverted
+  // (non-finalized) CRC, so convert with xor before/after.
+  if (_zlib && typeof _zlib.crc32 === "function") {
+    const prevFinal = (crc ^ 0xffffffff) >>> 0;
+    const nextFinal = _zlib.crc32(data, prevFinal) >>> 0;
+    return (nextFinal ^ 0xffffffff) >>> 0;
+  }
+
   for (let i = 0; i < data.length; i++) {
     crc = CRC32_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
   }

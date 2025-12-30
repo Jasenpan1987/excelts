@@ -9,6 +9,7 @@
 
 import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
+import { concatUint8Arrays } from "./bytes";
 
 export interface StreamCompressOptions {
   level?: number;
@@ -184,13 +185,7 @@ class FallbackDeflate extends EventEmitter {
     this.ended = true;
 
     try {
-      const totalLength = this.chunks.reduce((sum, c) => sum + c.length, 0);
-      const data = new Uint8Array(totalLength);
-      let offset = 0;
-      for (const chunk of this.chunks) {
-        data.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const data = concatUint8Arrays(this.chunks);
 
       const compressed = deflateRawCompressed(data);
       this.emit("data", compressed);
@@ -375,13 +370,7 @@ class FallbackInflate extends EventEmitter {
     this.ended = true;
 
     try {
-      const totalLength = this.chunks.reduce((sum, c) => sum + c.length, 0);
-      const data = new Uint8Array(totalLength);
-      let offset = 0;
-      for (const chunk of this.chunks) {
-        data.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const data = concatUint8Arrays(this.chunks);
 
       const decompressed = inflateRaw(data);
       this.emit("data", decompressed);

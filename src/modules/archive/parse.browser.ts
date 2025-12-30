@@ -296,13 +296,7 @@ class FallbackInflateRaw extends Duplex {
   private _decompress(callback: (error?: Error | null) => void): void {
     try {
       // Combine all chunks
-      const totalLength = this.chunks.reduce((sum, c) => sum + c.length, 0);
-      const data = new Uint8Array(totalLength);
-      let offset = 0;
-      for (const chunk of this.chunks) {
-        data.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const data = concatUint8Arrays(this.chunks);
 
       // Decompress using fallback
       const decompressed = fallbackInflateRaw(data);

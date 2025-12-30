@@ -78,13 +78,16 @@ export class ByteQueue {
       throw new RangeError("ByteQueue: read beyond available data");
     }
 
-    // IMPORTANT: return a copy.
-    // Consumers may use chunks asynchronously (e.g. streams), so we must not
-    // allow later appends/resets to overwrite bytes that were already read.
-    const out = this._buf.slice(this._start, this._start + length);
+    // Return a view for performance.
+    // To keep this safe for async consumers, we must ensure we never write into
+    // the same backing buffer again after it becomes fully consumed.
+    const out = this._buf.subarray(this._start, this._start + length);
     this._start += length;
 
     if (this._start === this._end) {
+      // Release backing storage to avoid reusing memory that might still be
+      // referenced by previously returned views.
+      this._buf = new Uint8Array(0);
       this._start = 0;
       this._end = 0;
     }

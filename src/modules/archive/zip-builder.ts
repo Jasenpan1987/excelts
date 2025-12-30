@@ -24,6 +24,7 @@
 
 import { crc32 } from "./crc32";
 import { compress, compressSync, type CompressOptions } from "./compress";
+import { concatUint8Arrays, sumUint8ArrayLengths } from "./bytes";
 import { dateToDos } from "./dos-date-time";
 import { encodeUtf8 } from "./text";
 import {
@@ -236,7 +237,7 @@ export async function createZip(
   }
   chunks.push(...centralDirChunks);
 
-  const centralDirSize = centralDirChunks.reduce((sum, c) => sum + c.length, 0);
+  const centralDirSize = sumUint8ArrayLengths(centralDirChunks);
 
   // End of central directory
   chunks.push(
@@ -244,15 +245,7 @@ export async function createZip(
   );
 
   // Combine all chunks
-  const totalSize = chunks.reduce((sum, c) => sum + c.length, 0);
-  const result = new Uint8Array(totalSize);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return result;
+  return concatUint8Arrays(chunks);
 }
 
 /**
@@ -317,7 +310,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
   }
   chunks.push(...centralDirChunks);
 
-  const centralDirSize = centralDirChunks.reduce((sum, c) => sum + c.length, 0);
+  const centralDirSize = sumUint8ArrayLengths(centralDirChunks);
 
   // End of central directory
   chunks.push(
@@ -325,15 +318,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
   );
 
   // Combine all chunks
-  const totalSize = chunks.reduce((sum, c) => sum + c.length, 0);
-  const result = new Uint8Array(totalSize);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return result;
+  return concatUint8Arrays(chunks);
 }
 
 /**
@@ -449,7 +434,7 @@ export class ZipBuilder {
       chunks.push(buildCentralDirHeader(entry));
     }
 
-    const centralDirSize = chunks.reduce((sum, c) => sum + c.length, 0);
+    const centralDirSize = sumUint8ArrayLengths(chunks);
 
     // End of central directory
     chunks.push(

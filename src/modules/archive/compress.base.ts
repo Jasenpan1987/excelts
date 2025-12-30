@@ -9,6 +9,8 @@
  * see deflate-fallback.ts for pure JS implementation
  */
 
+import { ByteQueue } from "./byte-queue";
+
 /**
  * Compression options
  */
@@ -52,27 +54,17 @@ export async function compressWithStream(data: Uint8Array): Promise<Uint8Array> 
   writer.close();
 
   // Read all compressed chunks
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
+  const out = new ByteQueue();
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) {
       break;
     }
-    chunks.push(value);
-    totalLength += value.length;
+    out.append(value);
   }
 
-  // Combine chunks into single array
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return result;
+  return out.read(out.length);
 }
 
 /**
@@ -93,25 +85,15 @@ export async function decompressWithStream(data: Uint8Array): Promise<Uint8Array
   writer.close();
 
   // Read all decompressed chunks
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
+  const out = new ByteQueue();
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) {
       break;
     }
-    chunks.push(value);
-    totalLength += value.length;
+    out.append(value);
   }
 
-  // Combine chunks into single array
-  const result = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return result;
+  return out.read(out.length);
 }

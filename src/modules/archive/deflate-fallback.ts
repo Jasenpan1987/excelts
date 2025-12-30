@@ -11,6 +11,8 @@
  * - Chrome < 103
  */
 
+import { concatUint8Arrays } from "./bytes";
+
 // ============================================================================
 // DEFLATE Decompression (Full implementation)
 // ============================================================================
@@ -483,14 +485,7 @@ class BitWriter {
     }
 
     this.chunks.push(new Uint8Array(this.buffer));
-    const totalLength = this.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const result = new Uint8Array(totalLength);
-    let offset = 0;
-    for (const chunk of this.chunks) {
-      result.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return result;
+    return concatUint8Arrays(this.chunks);
   }
 }
 
