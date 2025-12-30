@@ -32,7 +32,6 @@ describe("CompressionStream Behavior Analysis", () => {
         }
         if (value) {
           chunksReceived++;
-          log(`received chunk ${chunksReceived} (${value.length} bytes)`);
         }
       }
     })();

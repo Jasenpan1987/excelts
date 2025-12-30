@@ -34,12 +34,9 @@ class XLSX extends XLSXBase {
     }
     const stream = fs.createReadStream(filename);
     try {
-      const workbook = await this.read(stream, options);
+      return await this.read(stream, options);
+    } finally {
       stream.close();
-      return workbook;
-    } catch (error) {
-      stream.close();
-      throw error;
     }
   }
 

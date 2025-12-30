@@ -34,7 +34,7 @@ import { StreamBuf } from "../utils/stream-buf";
 import { bufferToString, base64ToUint8Array } from "../utils/utils";
 import { ZipWriter } from "../modules/zip/streaming-zip";
 import { ZipParser } from "../modules/unzip";
-import { PassThrough } from "../modules/stream";
+import { PassThrough, concatUint8Arrays } from "../modules/stream";
 
 /**
  * Interface for stream-like objects used in parsing
@@ -188,16 +188,7 @@ class XLSX {
       stream.on("error", onError);
     });
 
-    // Combine chunks into a single buffer
-    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const buffer = new Uint8Array(totalLength);
-    let offset = 0;
-    for (const chunk of chunks) {
-      buffer.set(chunk, offset);
-      offset += chunk.length;
-    }
-
-    return this.loadBuffer(buffer, options);
+    return this.loadBuffer(concatUint8Arrays(chunks), options);
   }
 
   /**
@@ -315,7 +306,7 @@ class XLSX {
   /**
    * Optional file reader - can be overridden by subclasses (e.g., Node.js version)
    */
-  protected readFileAsync?: (filename: string) => Promise<Uint8Array | Buffer>;
+  protected readFileAsync?: (filename: string) => Promise<Uint8Array>;
 
   // ===========================================================================
   // Parse helpers - shared by all platforms
@@ -588,7 +579,7 @@ class XLSX {
             type: "image",
             name,
             extension,
-            buffer: streamBuf.toBuffer ? streamBuf.toBuffer() : streamBuf.read()
+            buffer: streamBuf.read()
           };
           model.media.push(medium);
           resolve();
