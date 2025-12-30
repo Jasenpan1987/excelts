@@ -86,8 +86,7 @@ function browserRedirect(): Plugin {
 export default defineConfig({
   plugins: [browserRedirect()],
   define: {
-    global: "globalThis",
-    "process.env.CI": JSON.stringify(process.env.CI ?? "")
+    global: "globalThis"
   },
   test: {
     globals: true,

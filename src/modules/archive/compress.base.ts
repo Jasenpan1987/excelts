@@ -103,9 +103,14 @@ async function transformWithStream(
   const reader = stream.readable.getReader();
 
   try {
+    // Start reading immediately to avoid potential backpressure deadlocks
+    // (writer.write/close may wait for the readable side to be consumed).
+    const readPromise = streamToUint8Array(reader);
+
     await writer.write(data as unknown as BufferSource);
     await writer.close();
-    return await streamToUint8Array(reader);
+
+    return await readPromise;
   } finally {
     try {
       writer.releaseLock();
