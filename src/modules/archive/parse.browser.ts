@@ -16,6 +16,7 @@ import { parseExtraField, type ExtraField } from "./parse-extra-field";
 import { parseDateTime } from "./parse-datetime";
 import { parse as parseBuffer } from "./parse-buffer";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
+import { ByteQueue } from "./byte-queue";
 
 // =============================================================================
 // Browser Support Detection
@@ -435,7 +436,7 @@ export interface ZipEntry extends PassThrough {
  */
 export class Parse extends Duplex {
   private _opts: ParseOptions;
-  private _buffer: Uint8Array = new Uint8Array(0);
+  private readonly _buffer = new ByteQueue();
   private _finished = false;
   private _pendingResolve?: () => void;
   private _reachedCD = false;
@@ -496,7 +497,7 @@ export class Parse extends Duplex {
   // ---------------------------------------------------------------------------
 
   private _handleWrite(chunk: Uint8Array): void {
-    this._buffer = concatUint8Arrays([this._buffer, chunk]);
+    this._buffer.append(chunk);
     this._wakeUp();
     // Emit event for stream() and streamUntil() listeners
     this.emit("data-available");
@@ -528,8 +529,7 @@ export class Parse extends Duplex {
     while (this._buffer.length < length) {
       if (this._finished) {
         if (this._buffer.length > 0) {
-          const data = this._buffer;
-          this._buffer = new Uint8Array(0);
+          const data = this._buffer.read(this._buffer.length);
           return data;
         }
         throw new Error("FILE_ENDED");
@@ -537,23 +537,20 @@ export class Parse extends Duplex {
       await this._waitForData();
     }
 
-    const data = this._buffer.subarray(0, length);
-    this._buffer = this._buffer.subarray(length);
-    return data;
+    return this._buffer.read(length);
   }
 
   private async _pullUntil(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
     const chunks: Uint8Array[] = [];
 
     while (true) {
-      const match = indexOf(this._buffer, pattern);
+      const match = indexOf(this._buffer.view(), pattern);
 
       if (match !== -1) {
-        const endPos = includeEof ? match + pattern.length : match;
-        if (endPos > 0) {
-          chunks.push(this._buffer.subarray(0, endPos));
+        const toRead = match + (includeEof ? pattern.length : 0);
+        if (toRead > 0) {
+          chunks.push(this._buffer.read(toRead));
         }
-        this._buffer = this._buffer.subarray(includeEof ? match + pattern.length : match);
         return concatUint8Arrays(chunks);
       }
 
@@ -563,8 +560,7 @@ export class Parse extends Duplex {
 
       const safeLen = Math.max(0, this._buffer.length - pattern.length);
       if (safeLen > 0) {
-        chunks.push(this._buffer.subarray(0, safeLen));
-        this._buffer = this._buffer.subarray(safeLen);
+        chunks.push(this._buffer.read(safeLen));
       }
 
       await this._waitForData();
@@ -583,8 +579,7 @@ export class Parse extends Duplex {
 
       while (remaining > 0 && this._buffer.length > 0) {
         const toRead = Math.min(remaining, this._buffer.length);
-        const chunk = this._buffer.subarray(0, toRead);
-        this._buffer = this._buffer.subarray(toRead);
+        const chunk = this._buffer.read(toRead);
         remaining -= toRead;
         output.write(chunk);
       }
@@ -628,9 +623,10 @@ export class Parse extends Duplex {
       let matchPos = -1;
       let _matchType = "";
 
-      for (let i = 0; i <= this._buffer.length - 4; i++) {
-        if (this._buffer[i] === 0x50 && this._buffer[i + 1] === 0x4b) {
-          if (this._buffer[i + 2] === 0x03 && this._buffer[i + 3] === 0x04) {
+      const view = this._buffer.view();
+      for (let i = 0; i <= view.length - 4; i++) {
+        if (view[i] === 0x50 && view[i + 1] === 0x4b) {
+          if (view[i + 2] === 0x03 && view[i + 3] === 0x04) {
             // Local file header - but skip if it's at position 0 (current entry)
             // We need to find it after the data descriptor (16 bytes minimum)
             if (i >= 16) {
@@ -638,7 +634,7 @@ export class Parse extends Duplex {
               _matchType = "local";
               break;
             }
-          } else if (this._buffer[i + 2] === 0x01 && this._buffer[i + 3] === 0x02) {
+          } else if (view[i + 2] === 0x01 && view[i + 3] === 0x02) {
             // Central directory
             if (i >= 16) {
               matchPos = i;
@@ -655,9 +651,8 @@ export class Parse extends Duplex {
         const dataDescStart = matchPos - 16;
 
         if (dataDescStart > 0) {
-          output.write(this._buffer.subarray(0, dataDescStart));
+          output.write(this._buffer.read(dataDescStart));
         }
-        this._buffer = this._buffer.subarray(dataDescStart);
         done = true;
         this.removeListener("data-available", pull);
         output.end();
@@ -667,17 +662,17 @@ export class Parse extends Duplex {
       if (this._finished) {
         // At end of file, look for data descriptor signature
         const dataDescSig = new Uint8Array([0x50, 0x4b, 0x07, 0x08]);
-        for (let i = 0; i <= this._buffer.length - 4; i++) {
+        const eofView = this._buffer.view();
+        for (let i = 0; i <= eofView.length - 4; i++) {
           if (
-            this._buffer[i] === dataDescSig[0] &&
-            this._buffer[i + 1] === dataDescSig[1] &&
-            this._buffer[i + 2] === dataDescSig[2] &&
-            this._buffer[i + 3] === dataDescSig[3]
+            eofView[i] === dataDescSig[0] &&
+            eofView[i + 1] === dataDescSig[1] &&
+            eofView[i + 2] === dataDescSig[2] &&
+            eofView[i + 3] === dataDescSig[3]
           ) {
             if (i > 0) {
-              output.write(this._buffer.subarray(0, i));
+              output.write(this._buffer.read(i));
             }
-            this._buffer = this._buffer.subarray(i);
             done = true;
             this.removeListener("data-available", pull);
             output.end();
@@ -694,8 +689,7 @@ export class Parse extends Duplex {
       // Output safe data (keep enough for potential signature)
       const safeLen = Math.max(0, this._buffer.length - 20);
       if (safeLen > 0) {
-        output.write(this._buffer.subarray(0, safeLen));
-        this._buffer = this._buffer.subarray(safeLen);
+        output.write(this._buffer.read(safeLen));
       }
     };
 
@@ -728,14 +722,13 @@ export class Parse extends Duplex {
       }
 
       // Look for data descriptor signature
-      const match = indexOf(this._buffer, dataDescSig);
+      const match = indexOf(this._buffer.view(), dataDescSig);
 
       if (match !== -1) {
         // Found data descriptor signature
         if (match > 0) {
-          output.write(this._buffer.subarray(0, match));
+          output.write(this._buffer.read(match));
         }
-        this._buffer = this._buffer.subarray(match);
         done = true;
         this.removeListener("data-available", pull);
         output.end();
@@ -755,8 +748,7 @@ export class Parse extends Duplex {
       // No match found yet, output safe data (keep potential signature bytes)
       const safeLen = Math.max(0, this._buffer.length - dataDescSig.length);
       if (safeLen > 0) {
-        output.write(this._buffer.subarray(0, safeLen));
-        this._buffer = this._buffer.subarray(safeLen);
+        output.write(this._buffer.read(safeLen));
       }
     };
 
@@ -774,13 +766,12 @@ export class Parse extends Duplex {
         return;
       }
 
-      const match = indexOf(this._buffer, pattern);
+      const match = indexOf(this._buffer.view(), pattern);
 
       if (match !== -1) {
         if (match > 0) {
-          output.write(this._buffer.subarray(0, match));
+          output.write(this._buffer.read(match));
         }
-        this._buffer = this._buffer.subarray(match);
         done = true;
         this.removeListener("data-available", pull);
         output.end();
@@ -797,8 +788,7 @@ export class Parse extends Duplex {
       // Output all data except pattern length to avoid splitting pattern
       const safeLen = Math.max(0, this._buffer.length - pattern.length);
       if (safeLen > 0) {
-        output.write(this._buffer.subarray(0, safeLen));
-        this._buffer = this._buffer.subarray(safeLen);
+        output.write(this._buffer.read(safeLen));
       }
     };
 

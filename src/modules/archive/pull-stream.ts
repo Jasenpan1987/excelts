@@ -7,6 +7,7 @@
  */
 
 import { Duplex, PassThrough, Transform, concatUint8Arrays } from "../stream";
+import { ByteQueue } from "./byte-queue";
 
 const STR_FUNCTION = "function";
 
@@ -35,7 +36,13 @@ function indexOf(buffer: Uint8Array, pattern: Uint8Array): number {
 }
 
 export class PullStream extends Duplex {
-  buffer: Uint8Array;
+  private readonly _queue = new ByteQueue();
+  get buffer(): Uint8Array {
+    return this._queue.view();
+  }
+  set buffer(value: Uint8Array) {
+    this._queue.reset(value);
+  }
   cb?: () => void;
   finished: boolean;
   match?: number;
@@ -43,7 +50,6 @@ export class PullStream extends Duplex {
 
   constructor() {
     super({ decodeStrings: false, objectMode: true });
-    this.buffer = new Uint8Array(0);
     this.finished = false;
 
     this.on("finish", () => {
@@ -54,7 +60,7 @@ export class PullStream extends Duplex {
 
   _write(chunk: Uint8Array | string, _encoding: string, callback: () => void): void {
     const data = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
-    this.buffer = concatUint8Arrays([this.buffer, data]);
+    this._queue.append(data);
     this.cb = callback;
     this.emit("chunk");
   }
@@ -79,14 +85,18 @@ export class PullStream extends Duplex {
 
     const pull = (): void => {
       let packet: Uint8Array | undefined;
-      if (this.buffer && this.buffer.length) {
+      const available = this._queue.length;
+      if (available) {
         if (typeof eof === "number") {
-          packet = this.buffer.subarray(0, eof);
-          this.buffer = this.buffer.subarray(eof);
-          eof -= packet.length;
-          done = done || !eof;
+          const toRead = Math.min(eof, available);
+          if (toRead > 0) {
+            packet = this._queue.read(toRead);
+            eof -= toRead;
+          }
+          done = done || eof === 0;
         } else {
-          let match = indexOf(this.buffer, eof);
+          const view = this._queue.view();
+          let match = indexOf(view, eof);
           if (match !== -1) {
             // store signature match byte offset to allow us to reference
             // this for zip64 offset
@@ -94,24 +104,24 @@ export class PullStream extends Duplex {
             if (includeEof) {
               match = match + eof.length;
             }
-            packet = this.buffer.subarray(0, match);
-            this.buffer = this.buffer.subarray(match);
+            if (match > 0) {
+              packet = this._queue.read(match);
+            }
             done = true;
           } else {
-            const len = this.buffer.length - eof.length;
+            const len = view.length - eof.length;
             if (len <= 0) {
               cb();
             } else {
-              packet = this.buffer.subarray(0, len);
-              this.buffer = this.buffer.subarray(len);
+              packet = this._queue.read(len);
             }
           }
         }
         if (packet) {
           p.write(packet, () => {
             if (
-              this.buffer.length === 0 ||
-              (typeof eof !== "number" && eof.length && this.buffer.length <= eof.length)
+              this._queue.length === 0 ||
+              (typeof eof !== "number" && eof.length && this._queue.length <= eof.length)
             ) {
               cb();
             }
@@ -143,9 +153,8 @@ export class PullStream extends Duplex {
 
     // If we already have the required data in buffer
     // we can resolve the request immediately
-    if (typeof eof === "number" && this.buffer.length > eof) {
-      const data = this.buffer.subarray(0, eof);
-      this.buffer = this.buffer.subarray(eof);
+    if (typeof eof === "number" && this._queue.length > eof) {
+      const data = this._queue.read(eof);
       return Promise.resolve(data);
     }
 
