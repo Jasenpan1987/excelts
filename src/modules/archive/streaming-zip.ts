@@ -73,6 +73,13 @@ export class ZipDeflateFile {
   private _entryInfo: ZipEntryInfo | null = null;
   private _pendingEnd = false;
   private _emittedDataDescriptor = false;
+  private _localHeader: Uint8Array;
+
+  // Promise resolution for completion (including data descriptor)
+  private _completeResolve: (() => void) | null = null;
+  private _completeReject: ((err: Error) => void) | null = null;
+  private _completePromise: Promise<void> | null = null;
+  private _completeError: Error | null = null;
 
   // Queue for incoming data before ondata is set
   private _dataQueue: Uint8Array[] = [];
@@ -104,6 +111,10 @@ export class ZipDeflateFile {
     if (this.level > 0) {
       this._deflate = createDeflateStream({ level: this.level });
 
+      this._deflate.on("error", (err: Error) => {
+        this._rejectComplete(err);
+      });
+
       // Handle compressed output - this is true streaming!
       this._deflate.on("data", (chunk: Uint8Array) => {
         this._compressedSize += chunk.length;
@@ -120,106 +131,11 @@ export class ZipDeflateFile {
         }
       });
     }
+
+    this._localHeader = this._buildLocalHeader();
   }
 
-  private _enqueueData(data: Uint8Array, final: boolean): void {
-    if (this._ondata) {
-      this._ondata(data, final);
-    } else {
-      this._dataQueue.push(data);
-      if (final) {
-        this._finalQueued = true;
-      }
-    }
-  }
-
-  private _flushQueue(): void {
-    if (!this._ondata) {
-      return;
-    }
-
-    for (let i = 0; i < this._dataQueue.length; i++) {
-      const isFinal = this._finalQueued && i === this._dataQueue.length - 1;
-      this._ondata(this._dataQueue[i], isFinal);
-    }
-    this._dataQueue = [];
-  }
-
-  get ondata(): ((data: Uint8Array, final: boolean) => void) | undefined {
-    return this._ondata;
-  }
-
-  set ondata(cb: (data: Uint8Array, final: boolean) => void) {
-    this._ondata = cb;
-    // Flush any queued data
-    this._flushQueue();
-  }
-
-  /**
-   * Push data - immediately compresses and outputs
-   * Returns a Promise that resolves when the write is complete (for async streaming)
-   */
-  push(data: Uint8Array, final = false): Promise<void> {
-    if (this._finalized) {
-      return Promise.reject(new Error("Cannot push to finalized ZipDeflateFile"));
-    }
-
-    // Emit header before first data
-    if (!this._headerEmitted) {
-      this._emitHeader();
-      this._headerEmitted = true;
-    }
-
-    let writePromise: Promise<void> = Promise.resolve();
-
-    if (data.length > 0) {
-      // Update CRC32 on uncompressed data
-      this._crc = crc32Update(this._crc, data);
-      this._uncompressedSize += data.length;
-
-      if (this._deflate) {
-        // Write to deflate stream - returns Promise for async streaming
-        writePromise = new Promise<void>((resolve, reject) => {
-          this._deflate!.write(data, (err?: Error | null) => {
-            if (err) {
-              reject(err);
-            } else {
-              resolve();
-            }
-          });
-        });
-      } else {
-        // STORE mode - pass through
-        this._compressedSize += data.length;
-        this._enqueueData(data, false);
-      }
-    }
-
-    if (final) {
-      this._finalized = true;
-      this._pendingEnd = true;
-      if (this._deflate) {
-        // End deflate - wait for 'end' event
-        return writePromise.then(
-          () =>
-            new Promise<void>(resolve => {
-              this._deflate!.end(() => resolve());
-            })
-        );
-      } else {
-        // STORE mode - emit data descriptor directly
-        this._emittedDataDescriptor = true;
-        this._emitDataDescriptor();
-      }
-    }
-
-    return writePromise;
-  }
-
-  /**
-   * Emit local file header with Data Descriptor flag
-   */
-  private _emitHeader(): void {
+  private _buildLocalHeader(): Uint8Array {
     const header = new Uint8Array(30 + this.nameBytes.length + this.extraField.length);
     const view = new DataView(header.buffer);
 
@@ -243,7 +159,178 @@ export class ZipDeflateFile {
     if (this.extraField.length > 0) {
       header.set(this.extraField, 30 + this.nameBytes.length);
     }
-    this._enqueueData(header, false);
+    return header;
+  }
+
+  private _enqueueData(data: Uint8Array, final: boolean): void {
+    if (this._ondata) {
+      this._ondata(data, final);
+    } else {
+      this._dataQueue.push(data);
+      if (final) {
+        this._finalQueued = true;
+      }
+    }
+  }
+
+  private _flushQueue(): void {
+    if (!this._ondata) {
+      return;
+    }
+
+    const len = this._dataQueue.length;
+    const finalIndex = this._finalQueued ? len - 1 : -1;
+    for (let i = 0; i < len; i++) {
+      this._ondata(this._dataQueue[i], i === finalIndex);
+    }
+    this._dataQueue = [];
+    this._finalQueued = false;
+  }
+
+  get ondata(): ((data: Uint8Array, final: boolean) => void) | undefined {
+    return this._ondata;
+  }
+
+  set ondata(cb: (data: Uint8Array, final: boolean) => void) {
+    this._ondata = cb;
+    // Flush any queued data
+    this._flushQueue();
+  }
+
+  private _resolveComplete(): void {
+    if (this._completeResolve) {
+      this._completeResolve();
+    }
+  }
+
+  private _rejectComplete(err: Error): void {
+    this._completeError = err;
+    if (this._completeReject) {
+      this._completeReject(err);
+    }
+  }
+
+  private _ensureCompletePromise(): Promise<void> {
+    if (this._completeError) {
+      return Promise.reject(this._completeError);
+    }
+    if (this._emittedDataDescriptor) {
+      return Promise.resolve();
+    }
+    if (!this._completePromise) {
+      this._completePromise = new Promise<void>((resolve, reject) => {
+        this._completeResolve = resolve;
+        this._completeReject = reject;
+      });
+    }
+    return this._completePromise;
+  }
+
+  private _tapCallback(promise: Promise<void>, callback?: (err?: Error | null) => void): void {
+    if (!callback) {
+      return;
+    }
+    promise.then(() => callback()).catch(err => callback(err));
+  }
+
+  private _emitHeaderIfNeeded(): void {
+    if (this._headerEmitted) {
+      return;
+    }
+    this._emitHeader();
+    this._headerEmitted = true;
+  }
+
+  private _writeData(data: Uint8Array): Promise<void> {
+    if (data.length === 0) {
+      return Promise.resolve();
+    }
+
+    // Update CRC32 on uncompressed data
+    this._crc = crc32Update(this._crc, data);
+    this._uncompressedSize += data.length;
+
+    if (this._deflate) {
+      // Write to deflate stream - returns Promise for async streaming
+      return new Promise<void>((resolve, reject) => {
+        this._deflate!.write(data, (err?: Error | null) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+    }
+
+    // STORE mode - pass through
+    this._compressedSize += data.length;
+    this._enqueueData(data, false);
+    return Promise.resolve();
+  }
+
+  private _endDeflateAndWait(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const deflate = this._deflate!;
+      const onError = (err: Error) => {
+        cleanup();
+        reject(err);
+      };
+      const onEnd = () => {
+        cleanup();
+        resolve();
+      };
+      const cleanup = () => {
+        deflate.off("error", onError);
+        deflate.off("end", onEnd);
+      };
+
+      deflate.once("error", onError);
+      deflate.once("end", onEnd);
+      deflate.end();
+    });
+  }
+
+  private _finalizeAfterWrite(writePromise: Promise<void>): Promise<void> {
+    this._finalized = true;
+    this._pendingEnd = true;
+
+    const completePromise = this._ensureCompletePromise();
+    if (this._deflate) {
+      return writePromise.then(() => this._endDeflateAndWait()).then(() => completePromise);
+    }
+
+    // STORE mode - emit data descriptor directly
+    this._emittedDataDescriptor = true;
+    this._emitDataDescriptor();
+    return completePromise;
+  }
+
+  /**
+   * Push data - immediately compresses and outputs
+   * Returns a Promise that resolves when the write is complete.
+   * If final=true, it resolves after the data descriptor is emitted.
+   */
+  push(data: Uint8Array, final = false, callback?: (err?: Error | null) => void): Promise<void> {
+    if (this._finalized) {
+      const promise = Promise.reject(new Error("Cannot push to finalized ZipDeflateFile"));
+      this._tapCallback(promise, callback);
+      return promise;
+    }
+
+    this._emitHeaderIfNeeded();
+
+    const writePromise = this._writeData(data);
+    const promise = final ? this._finalizeAfterWrite(writePromise) : writePromise;
+    this._tapCallback(promise, callback);
+    return promise;
+  }
+
+  /**
+   * Emit local file header with Data Descriptor flag
+   */
+  private _emitHeader(): void {
+    this._enqueueData(this._localHeader, false);
   }
 
   /**
@@ -275,6 +362,16 @@ export class ZipDeflateFile {
     };
 
     this._enqueueData(descriptor, true);
+
+    this._resolveComplete();
+  }
+
+  /**
+   * Returns a promise that resolves when the file is completely written
+   * (including data descriptor)
+   */
+  complete(): Promise<void> {
+    return this._ensureCompletePromise();
   }
 
   getEntryInfo(): ZipEntryInfo | null {
@@ -298,6 +395,7 @@ export class StreamingZip {
 
   // Queue for sequential file processing
   private fileQueue: ZipDeflateFile[] = [];
+  private fileQueueIndex = 0;
   private activeFile: ZipDeflateFile | null = null;
 
   constructor(callback: (err: Error | null, data: Uint8Array, final: boolean) => void) {
@@ -318,8 +416,12 @@ export class StreamingZip {
   }
 
   private _processNextFile(): void {
-    if (this.fileQueue.length === 0) {
+    if (this.fileQueueIndex >= this.fileQueue.length) {
       this.activeFile = null;
+
+      // Reset queue storage
+      this.fileQueue = [];
+      this.fileQueueIndex = 0;
 
       // Check if we can finalize
       if (this.endPending) {
@@ -328,7 +430,7 @@ export class StreamingZip {
       return;
     }
 
-    const file = this.fileQueue.shift()!;
+    const file = this.fileQueue[this.fileQueueIndex++]!;
     this.activeFile = file;
     const startOffset = this.currentOffset;
 

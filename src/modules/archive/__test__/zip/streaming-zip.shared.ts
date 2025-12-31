@@ -26,7 +26,7 @@ export interface StreamingZipModuleImports {
     name: string;
     level: number;
     ondata: ((data: Uint8Array, final: boolean) => void) | undefined;
-    push(data: Uint8Array, final?: boolean): void;
+    push(data: Uint8Array, final?: boolean, callback?: (err?: Error | null) => void): Promise<void>;
     isComplete(): boolean;
   };
 
