@@ -2,7 +2,7 @@
  * Debug test to verify StreamingZip produces correct ZIP files
  */
 import { describe, it, expect } from "vitest";
-import { StreamingZip, ZipDeflateFile } from "../../modules/archive/streaming-zip.browser";
+import { StreamingZip, ZipDeflateFile } from "../../modules/archive/streaming-zip";
 
 describe("Debug ZIP output", () => {
   it("should produce ZIP with data descriptor", async () => {

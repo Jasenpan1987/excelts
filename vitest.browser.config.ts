@@ -17,7 +17,7 @@ function browserRedirect(): Plugin {
       "./compress": `${archiveDir}/compress.browser.ts`,
       "./crc32": `${archiveDir}/crc32.browser.ts`,
       "./streaming-compress": `${archiveDir}/streaming-compress.browser.ts`,
-      "./streaming-zip": `${archiveDir}/streaming-zip.browser.ts`,
+      "./streaming-zip": `${archiveDir}/streaming-zip.ts`,
       "./parse": `${archiveDir}/parse.browser.ts`,
       "../stream/streams": `${streamDir}/streams.browser.ts`
     },

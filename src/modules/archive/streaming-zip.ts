@@ -1,26 +1,9 @@
 /**
- * True Streaming ZIP creator - fflate-compatible API
+ * True Streaming ZIP creator - shared implementation.
  *
- * Uses real streaming compression with Data Descriptor format.
- * Data is compressed and emitted chunk by chunk, not buffered.
- *
- * Usage:
- * ```ts
- * const zip = new StreamingZip((err, data, final) => {
- *   if (err) handleError(err);
- *   else {
- *     stream.write(data);
- *     if (final) stream.end();
- *   }
- * });
- *
- * const file = new ZipDeflateFile("path/file.txt", { level: 6 });
- * zip.add(file);
- * file.push(data1);
- * file.push(data2, true); // true = final chunk
- *
- * zip.end();
- * ```
+ * This module is intentionally platform-agnostic.
+ * - In Node builds it uses `./crc32` + `./streaming-compress` (zlib-backed).
+ * - In browser builds the bundler aliases those imports to their browser variants.
  */
 
 import { crc32Update, crc32Finalize } from "./crc32";
@@ -188,7 +171,7 @@ export class ZipDeflateFile {
   }
 
   get ondata(): ((data: Uint8Array, final: boolean) => void) | undefined {
-    return this._ondata;
+    return this._ondata ?? undefined;
   }
 
   set ondata(cb: (data: Uint8Array, final: boolean) => void) {

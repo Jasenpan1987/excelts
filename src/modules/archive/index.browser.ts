@@ -34,8 +34,8 @@ export {
   type ZipOptions
 } from "./zip-builder";
 
-// Streaming ZIP (browser)
-export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip.browser";
+// Streaming ZIP (shared)
+export { StreamingZip, ZipDeflateFile, Zip, ZipDeflate } from "./streaming-zip";
 
 // Stream unzip API (browser)
 export {

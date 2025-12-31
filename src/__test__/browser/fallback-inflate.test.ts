@@ -3,7 +3,7 @@
  * ZIP files created by StreamingZip
  */
 import { describe, it, expect } from "vitest";
-import { StreamingZip, ZipDeflateFile } from "../../modules/archive/streaming-zip.browser";
+import { StreamingZip, ZipDeflateFile } from "../../modules/archive/streaming-zip";
 import { Parse } from "../../modules/archive/parse.browser";
 
 // Type helper for browser Parse which has different methods than Node version
