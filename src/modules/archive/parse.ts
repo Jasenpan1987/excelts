@@ -1,5 +1,5 @@
 import zlib from "zlib";
-import { PassThrough, type Transform } from "../stream";
+import type { PassThrough, Transform } from "../stream";
 import { writeUint32LE } from "./utils/binary";
 import {
   PullStream,
