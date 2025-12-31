@@ -8,6 +8,7 @@ import { decompress, decompressSync } from "./compress";
 import { BinaryReader } from "./utils/binary";
 import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
 import { parseZipExtraFields } from "./utils/zip-extra-fields";
+import type { ZipEntryInfo } from "./zip-entry-info";
 import {
   CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
@@ -20,33 +21,7 @@ import {
   ZIP64_END_OF_CENTRAL_DIR_SIG
 } from "./zip-constants";
 
-/**
- * Parsed ZIP entry
- */
-export interface ZipEntryInfo {
-  /** File path within the ZIP */
-  path: string;
-  /** Whether this is a directory */
-  isDirectory: boolean;
-  /** Compressed size */
-  compressedSize: number;
-  /** Uncompressed size */
-  uncompressedSize: number;
-  /** Compression method (0 = stored, 8 = deflate) */
-  compressionMethod: number;
-  /** CRC-32 checksum */
-  crc32: number;
-  /** Last modified date */
-  lastModified: Date;
-  /** Offset to local file header */
-  localHeaderOffset: number;
-  /** File comment */
-  comment: string;
-  /** External file attributes */
-  externalAttributes: number;
-  /** Is encrypted */
-  isEncrypted: boolean;
-}
+export type { ZipEntryInfo };
 
 /**
  * ZIP parsing options

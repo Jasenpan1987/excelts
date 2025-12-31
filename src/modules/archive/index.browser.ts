@@ -53,9 +53,10 @@ export {
   forEachEntry,
   ZipParser,
   type ExtractedFile,
-  type ZipEntryInfo,
   type ZipParseOptions
 } from "./extract";
+
+export type { ZipEntryInfo } from "./zip-entry-info";
 
 // Lower-level helpers
 export { parseZipEntries, extractEntryData, extractEntryDataSync } from "./zip-parser";

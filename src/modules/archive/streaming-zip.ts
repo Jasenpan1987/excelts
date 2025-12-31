@@ -14,6 +14,7 @@ import {
   type ZipTimestampMode
 } from "./utils/timestamps";
 import { encodeUtf8 } from "./utils/text";
+import type { ZipEntryInfo as UnzipZipEntryInfo } from "./zip-entry-info";
 import {
   buildCentralDirectoryHeader,
   buildDataDescriptor,
@@ -44,6 +45,8 @@ interface ZipEntryInfo {
   offset: number;
 }
 
+type CentralDirectoryEntryInfo = ZipEntryInfo;
+
 /**
  * True Streaming ZIP File - compresses chunk by chunk
  */
@@ -55,7 +58,7 @@ export class ZipDeflateFile {
   private _finalized = false;
   private _headerEmitted = false;
   private _ondata: ((data: Uint8Array, final: boolean) => void) | null = null;
-  private _entryInfo: ZipEntryInfo | null = null;
+  private _centralDirEntryInfo: CentralDirectoryEntryInfo | null = null;
   private _pendingEnd = false;
   private _emittedDataDescriptor = false;
   private _localHeader: Uint8Array;
@@ -76,6 +79,7 @@ export class ZipDeflateFile {
   readonly dosTime: number;
   readonly dosDate: number;
   readonly extraField: Uint8Array;
+  private readonly _modTime: Date;
 
   constructor(
     name: string,
@@ -87,6 +91,7 @@ export class ZipDeflateFile {
 
     const timestamps: ZipTimestampMode = options?.timestamps ?? "dos+utc";
     const modTime = options?.modTime ?? new Date();
+    this._modTime = modTime;
     const { dosTime, dosDate } = dateToZipDos(modTime);
     this.dosTime = dosTime;
     this.dosDate = dosDate;
@@ -319,7 +324,7 @@ export class ZipDeflateFile {
     const descriptor = buildDataDescriptor(crcValue, this._compressedSize, this._uncompressedSize);
 
     // Store entry info for central directory
-    this._entryInfo = {
+    this._centralDirEntryInfo = {
       name: this.nameBytes,
       extraField: this.extraField,
       crc: crcValue,
@@ -344,12 +349,40 @@ export class ZipDeflateFile {
     return this._ensureCompletePromise();
   }
 
-  getEntryInfo(): ZipEntryInfo | null {
-    return this._entryInfo;
+  /**
+   * Get entry metadata in the same shape as unzip parser outputs.
+   * This is best-effort: writer-only fields like encryption are always false.
+   */
+  getEntryInfo(): UnzipZipEntryInfo | null {
+    if (!this._centralDirEntryInfo) {
+      return null;
+    }
+
+    const path = this.name;
+    const isDirectory = path.endsWith("/") || path.endsWith("\\");
+
+    return {
+      path,
+      isDirectory,
+      compressedSize: this._centralDirEntryInfo.compressedSize,
+      uncompressedSize: this._centralDirEntryInfo.uncompressedSize,
+      compressionMethod: this._centralDirEntryInfo.compressionMethod,
+      crc32: this._centralDirEntryInfo.crc,
+      lastModified: this._modTime,
+      localHeaderOffset: this._centralDirEntryInfo.offset,
+      comment: "",
+      externalAttributes: 0,
+      isEncrypted: false
+    };
+  }
+
+  /** Writer-only metadata for building the Central Directory. */
+  getCentralDirectoryEntryInfo(): CentralDirectoryEntryInfo | null {
+    return this._centralDirEntryInfo;
   }
 
   isComplete(): boolean {
-    return this._emittedDataDescriptor && this._entryInfo !== null;
+    return this._emittedDataDescriptor && this._centralDirEntryInfo !== null;
   }
 }
 
@@ -358,7 +391,7 @@ export class ZipDeflateFile {
  */
 export class StreamingZip {
   private callback: (err: Error | null, data: Uint8Array, final: boolean) => void;
-  private entries: ZipEntryInfo[] = [];
+  private entries: CentralDirectoryEntryInfo[] = [];
   private currentOffset = 0;
   private ended = false;
   private endPending = false;
@@ -409,7 +442,7 @@ export class StreamingZip {
       this.callback(null, data, false);
 
       if (final) {
-        const entryInfo = file.getEntryInfo();
+        const entryInfo = file.getCentralDirectoryEntryInfo();
         if (entryInfo) {
           entryInfo.offset = startOffset;
           this.entries.push(entryInfo);
