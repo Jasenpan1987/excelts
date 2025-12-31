@@ -1,7 +1,14 @@
 export class ByteQueue {
+  private static readonly EMPTY = new Uint8Array(0);
+
   private _buf: Uint8Array;
   private _start = 0;
   private _end = 0;
+
+  private _cachedView: Uint8Array | null = null;
+  private _cachedBuf: Uint8Array | null = null;
+  private _cachedStart = 0;
+  private _cachedEnd = 0;
 
   constructor(initial?: Uint8Array) {
     this._buf = new Uint8Array(0);
@@ -20,14 +27,31 @@ export class ByteQueue {
 
   view(): Uint8Array {
     if (this._start === this._end) {
-      return new Uint8Array(0);
+      return ByteQueue.EMPTY;
     }
-    return this._buf.subarray(this._start, this._end);
+
+    if (
+      this._cachedView &&
+      this._cachedBuf === this._buf &&
+      this._cachedStart === this._start &&
+      this._cachedEnd === this._end
+    ) {
+      return this._cachedView;
+    }
+
+    const view = this._buf.subarray(this._start, this._end);
+    this._cachedView = view;
+    this._cachedBuf = this._buf;
+    this._cachedStart = this._start;
+    this._cachedEnd = this._end;
+    return view;
   }
 
   reset(data?: Uint8Array): void {
+    this._cachedView = null;
+    this._cachedBuf = null;
     if (!data || data.length === 0) {
-      this._buf = new Uint8Array(0);
+      this._buf = ByteQueue.EMPTY;
       this._start = 0;
       this._end = 0;
       return;
@@ -45,6 +69,9 @@ export class ByteQueue {
     if (chunk.length === 0) {
       return;
     }
+
+    this._cachedView = null;
+    this._cachedBuf = null;
 
     const unread = this.length;
 
@@ -84,10 +111,13 @@ export class ByteQueue {
     const out = this._buf.subarray(this._start, this._start + length);
     this._start += length;
 
+    this._cachedView = null;
+    this._cachedBuf = null;
+
     if (this._start === this._end) {
       // Release backing storage to avoid reusing memory that might still be
       // referenced by previously returned views.
-      this._buf = new Uint8Array(0);
+      this._buf = ByteQueue.EMPTY;
       this._start = 0;
       this._end = 0;
     }
@@ -102,15 +132,21 @@ export class ByteQueue {
     if (length >= this.length) {
       // Release backing storage for the same reason as read(): previously
       // returned views may still be referenced by consumers.
-      this._buf = new Uint8Array(0);
+      this._buf = ByteQueue.EMPTY;
       this._start = 0;
       this._end = 0;
+
+      this._cachedView = null;
+      this._cachedBuf = null;
       return;
     }
     this._start += length;
 
+    this._cachedView = null;
+    this._cachedBuf = null;
+
     if (this._start === this._end) {
-      this._buf = new Uint8Array(0);
+      this._buf = ByteQueue.EMPTY;
       this._start = 0;
       this._end = 0;
     }

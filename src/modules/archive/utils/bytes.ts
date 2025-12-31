@@ -32,7 +32,11 @@ export function concatUint8Arrays(arrays: readonly Uint8Array[]): Uint8Array {
  * Find the first index of `pattern` within `buffer`.
  * Returns -1 when not found.
  */
-export function indexOfUint8ArrayPattern(buffer: Uint8Array, pattern: Uint8Array): number {
+export function indexOfUint8ArrayPattern(
+  buffer: Uint8Array,
+  pattern: Uint8Array,
+  startIndex = 0
+): number {
   const bufLen = buffer.length;
   const patLen = pattern.length;
   if (patLen === 0) {
@@ -42,7 +46,15 @@ export function indexOfUint8ArrayPattern(buffer: Uint8Array, pattern: Uint8Array
     return -1;
   }
 
-  outer: for (let i = 0; i <= bufLen - patLen; i++) {
+  let start = startIndex | 0;
+  if (start < 0) {
+    start = 0;
+  }
+  if (start > bufLen - patLen) {
+    return -1;
+  }
+
+  outer: for (let i = start; i <= bufLen - patLen; i++) {
     for (let j = 0; j < patLen; j++) {
       if (buffer[i + j] !== pattern[j]) {
         continue outer;

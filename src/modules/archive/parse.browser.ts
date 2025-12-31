@@ -9,9 +9,9 @@
 import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
 import { readUint32LE, writeUint32LE } from "./utils/binary";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
-import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
-import { ByteQueue } from "./byte-queue";
 import {
+  scanValidatedDataDescriptor,
+  type ValidatedDataDescriptorScanResult,
   autodrain,
   bufferStream,
   buildZipEntryProps,
@@ -28,6 +28,8 @@ import {
   readLocalFileHeader,
   resolveZipEntryLastModifiedDateTime
 } from "./parse.base";
+import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
+import { ByteQueue } from "./byte-queue";
 import {
   CENTRAL_DIR_HEADER_SIG,
   DATA_DESCRIPTOR_SIG,
@@ -350,8 +352,6 @@ function createInflateRaw(): Duplex {
 // =============================================================================
 
 const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
-const localFileHeaderSignature = writeUint32LE(LOCAL_FILE_HEADER_SIG);
-const centralDirHeaderSignature = writeUint32LE(CENTRAL_DIR_HEADER_SIG);
 const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 // =============================================================================
@@ -438,26 +438,22 @@ export class Parse extends Duplex {
       final: (callback: (err?: Error | null) => void) => {
         this._finished = true;
         this._wakeUp();
-        this.emit("data-available"); // Signal stream/streamUntil that we're done
-        // Don't call callback immediately - wait for parsing to complete
+        this.emit("data-available");
         this._parsingDone.then(() => callback()).catch(callback);
       }
     });
 
     this._opts = opts;
 
-    // Create promise to track parsing completion
     this._parsingDone = new Promise((resolve, reject) => {
       this._resolveParsingDone = resolve;
       this._rejectParsingDone = reject;
     });
 
-    // Forward finish event
     this.on("finish", () => {
       this.emit("close");
     });
 
-    // Start parsing loop
     queueMicrotask(() => {
       this._readRecord()
         .then(() => {
@@ -473,14 +469,9 @@ export class Parse extends Duplex {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Write handling
-  // ---------------------------------------------------------------------------
-
   private _handleWrite(chunk: Uint8Array): void {
     this._buffer.append(chunk);
     this._wakeUp();
-    // Emit event for stream() and streamUntil() listeners
     this.emit("data-available");
   }
 
@@ -491,10 +482,6 @@ export class Parse extends Duplex {
       resolve();
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // Buffer Management
-  // ---------------------------------------------------------------------------
 
   private _waitForData(): Promise<void> {
     return new Promise(resolve => {
@@ -523,9 +510,12 @@ export class Parse extends Duplex {
 
   private async _pullUntil(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
     const chunks: Uint8Array[] = [];
+    let searchFrom = 0;
+    const overlap = Math.max(0, pattern.length - 1);
 
     while (true) {
-      const match = indexOfUint8ArrayPattern(this._buffer.view(), pattern);
+      const view = this._buffer.view();
+      const match = indexOfUint8ArrayPattern(view, pattern, searchFrom);
 
       if (match !== -1) {
         const toRead = match + (includeEof ? pattern.length : 0);
@@ -535,6 +525,9 @@ export class Parse extends Duplex {
         return concatUint8Arrays(chunks);
       }
 
+      // No match yet. Avoid rescanning bytes that can't start a match.
+      searchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
+
       if (this._finished) {
         throw new Error("FILE_ENDED");
       }
@@ -542,6 +535,7 @@ export class Parse extends Duplex {
       const safeLen = Math.max(0, this._buffer.length - pattern.length);
       if (safeLen > 0) {
         chunks.push(this._buffer.read(safeLen));
+        searchFrom = Math.max(0, searchFrom - safeLen);
       }
 
       await this._waitForData();
@@ -577,98 +571,10 @@ export class Parse extends Duplex {
     };
 
     this.on("data-available", pull);
-    // Delay first pull to allow pipeline to set up
     queueMicrotask(() => pull());
     return output;
   }
 
-  /**
-   * Stream data until the next ZIP entry or central directory is found.
-   * This is more reliable than searching for data descriptor signature,
-   * because the data descriptor signature might appear in compressed data.
-   *
-   * The inflater will handle the extra data (data descriptor + padding) gracefully
-   * by detecting the deflate stream end and ignoring junk.
-   */
-  private _streamUntilNextEntry(): PassThrough {
-    const output = new PassThrough();
-    // Search for next local file header (PK\x03\x04) or central directory (PK\x01\x02)
-    let done = false;
-
-    const pull = (): void => {
-      if (done) {
-        return;
-      }
-
-      // Find the next local file header or central directory signature.
-      // We require an offset >= 16 so we don't match the current entry header.
-      const view = this._buffer.view();
-      const search = view.subarray(16);
-
-      const localPos = indexOfUint8ArrayPattern(search, localFileHeaderSignature);
-      const centralPos = indexOfUint8ArrayPattern(search, centralDirHeaderSignature);
-
-      let matchPos = -1;
-      if (localPos !== -1) {
-        matchPos = localPos + 16;
-      }
-      if (centralPos !== -1) {
-        const absoluteCentralPos = centralPos + 16;
-        matchPos = matchPos === -1 ? absoluteCentralPos : Math.min(matchPos, absoluteCentralPos);
-      }
-
-      if (matchPos !== -1) {
-        // Found next entry, output everything before data descriptor
-        // Data descriptor is 16 bytes before the next signature
-        const dataDescStart = matchPos - 16;
-
-        if (dataDescStart > 0) {
-          output.write(this._buffer.read(dataDescStart));
-        }
-        done = true;
-        this.removeListener("data-available", pull);
-        output.end();
-        return;
-      }
-
-      if (this._finished) {
-        // At end of file, look for data descriptor signature
-        const eofView = this._buffer.view();
-        const i = indexOfUint8ArrayPattern(eofView, dataDescriptorSignature);
-        if (i !== -1) {
-          if (i > 0) {
-            output.write(this._buffer.read(i));
-          }
-          done = true;
-          this.removeListener("data-available", pull);
-          output.end();
-          return;
-        }
-        // No data descriptor found, output everything
-        done = true;
-        this.removeListener("data-available", pull);
-        output.destroy(new Error("FILE_ENDED"));
-        return;
-      }
-
-      // Output safe data (keep enough for potential signature)
-      const safeLen = Math.max(0, this._buffer.length - 20);
-      if (safeLen > 0) {
-        output.write(this._buffer.read(safeLen));
-      }
-    };
-
-    this.on("data-available", pull);
-    queueMicrotask(() => pull());
-    return output;
-  }
-
-  /**
-   * Stream data until the data descriptor signature (0x08074b50) is found.
-   * This is a simplified version that matches Node.js behavior.
-   * The data descriptor signature might appear in compressed data, but
-   * the probability is low and we handle it the same way as Node.js does.
-   */
   private _streamUntilDataDescriptor(): {
     output: PassThrough;
     compressedSizePromise: Promise<number>;
@@ -676,6 +582,12 @@ export class Parse extends Duplex {
     const output = new PassThrough();
     const dataDescSig = dataDescriptorSignature;
     let done = false;
+    let bytesEmitted = 0;
+    let searchFrom = 0;
+    const scanResult: ValidatedDataDescriptorScanResult = { foundIndex: -1, nextSearchFrom: 0 };
+    // Keep enough bytes to validate: descriptor(16) + next record sig(4) = 20.
+    // Signature split across chunks is handled by the scan cursor overlap.
+    const keepTailBytes = 20;
     let resolveSize: (size: number) => void;
     const compressedSizePromise = new Promise<number>(resolve => {
       resolveSize = resolve;
@@ -686,86 +598,50 @@ export class Parse extends Duplex {
         return;
       }
 
-      // Look for data descriptor signature
-      const match = indexOfUint8ArrayPattern(this._buffer.view(), dataDescSig);
+      while (this._buffer.length > 0) {
+        const view = this._buffer.view();
+        scanValidatedDataDescriptor(view, dataDescSig, bytesEmitted, searchFrom, scanResult);
+        const foundIndex = scanResult.foundIndex;
+        searchFrom = scanResult.nextSearchFrom;
 
-      if (match !== -1) {
-        // Found data descriptor signature
-        if (match > 0) {
-          output.write(this._buffer.read(match));
+        if (foundIndex !== -1) {
+          if (foundIndex > 0) {
+            output.write(this._buffer.read(foundIndex));
+            bytesEmitted += foundIndex;
+            searchFrom = Math.max(0, searchFrom - foundIndex);
+          }
+          done = true;
+          this.removeListener("data-available", pull);
+          output.end();
+          resolveSize(bytesEmitted);
+          return;
         }
-        done = true;
-        this.removeListener("data-available", pull);
-        output.end();
-        // Resolve with the match position as compressed size
-        resolveSize(match);
-        return;
+
+        const flushLen = Math.max(0, view.length - keepTailBytes);
+        if (flushLen > 0) {
+          output.write(this._buffer.read(flushLen));
+          bytesEmitted += flushLen;
+          searchFrom = Math.max(0, searchFrom - flushLen);
+          return;
+        }
+
+        break;
       }
 
       if (this._finished) {
-        // File ended without finding data descriptor
         done = true;
         this.removeListener("data-available", pull);
         output.destroy(new Error("FILE_ENDED: Data descriptor not found"));
         return;
       }
 
-      // No match found yet, output safe data (keep potential signature bytes)
-      const safeLen = Math.max(0, this._buffer.length - dataDescSig.length);
-      if (safeLen > 0) {
-        output.write(this._buffer.read(safeLen));
-      }
+      // Need more data.
     };
 
     this.on("data-available", pull);
     queueMicrotask(() => pull());
     return { output, compressedSizePromise };
   }
-
-  private _streamUntil(pattern: Uint8Array): PassThrough {
-    const output = new PassThrough();
-    let done = false;
-
-    const pull = (): void => {
-      if (done) {
-        return;
-      }
-
-      const match = indexOfUint8ArrayPattern(this._buffer.view(), pattern);
-
-      if (match !== -1) {
-        if (match > 0) {
-          output.write(this._buffer.read(match));
-        }
-        done = true;
-        this.removeListener("data-available", pull);
-        output.end();
-        return;
-      }
-
-      if (this._finished) {
-        done = true;
-        this.removeListener("data-available", pull);
-        output.destroy(new Error("FILE_ENDED"));
-        return;
-      }
-
-      // Output all data except pattern length to avoid splitting pattern
-      const safeLen = Math.max(0, this._buffer.length - pattern.length);
-      if (safeLen > 0) {
-        output.write(this._buffer.read(safeLen));
-      }
-    };
-
-    this.on("data-available", pull);
-    // Delay first pull to allow pipeline to set up
-    queueMicrotask(() => pull());
-    return output;
-  }
-
-  // ---------------------------------------------------------------------------
-  // ZIP Parsing
-  // ---------------------------------------------------------------------------
 
   private async _readRecord(): Promise<void> {
     const data = await this._pull(4);
@@ -776,20 +652,20 @@ export class Parse extends Duplex {
     const signature = readUint32LE(data, 0);
 
     switch (signature) {
-      case 0x34327243: // CRX
+      case 0x34327243:
         await this._readCrxHeader();
         return this._readRecord();
 
-      case LOCAL_FILE_HEADER_SIG: // Local file header
+      case LOCAL_FILE_HEADER_SIG:
         await this._readFile();
         return this._readRecord();
 
-      case CENTRAL_DIR_HEADER_SIG: // Central directory
+      case CENTRAL_DIR_HEADER_SIG:
         this._reachedCD = true;
         await this._readCentralDirectoryFileHeader();
         return this._readRecord();
 
-      case END_OF_CENTRAL_DIR_SIG: // End of central directory
+      case END_OF_CENTRAL_DIR_SIG:
         await this._readEndOfCentralDirectoryRecord();
         return;
 
@@ -822,10 +698,8 @@ export class Parse extends Duplex {
 
     const fileName = decodeZipEntryPath(fileNameBuffer);
     const extra = parseExtraField(extraFieldData, vars);
-
     vars.lastModifiedDateTime = resolveZipEntryLastModifiedDateTime(vars, extra);
 
-    // Create entry
     const entry = new PassThrough() as ZipEntry;
     let autodraining = false;
 
@@ -840,7 +714,6 @@ export class Parse extends Duplex {
       return autodrain(entry as any);
     };
 
-    // Use type assertion for cross-platform compatibility
     entry.buffer = () => bufferStream(entry as any);
 
     if (this._opts.verbose) {
@@ -853,45 +726,37 @@ export class Parse extends Duplex {
       }
     }
 
-    // Read file content setup
     const fileSizeKnown = isFileSizeKnown(vars.flags, vars.compressedSize);
 
     entry.__autodraining = autodraining;
     const inflater =
       vars.compressionMethod && !autodraining ? createInflateRaw() : new PassThrough();
 
-    // Start pipeline BEFORE emitting entry, so data flows when user consumes entry
-    // But don't await yet - we need to emit entry first so user can start listening
     let pipelinePromise: Promise<void>;
 
     if (fileSizeKnown) {
       entry.size = vars.uncompressedSize;
-      // Use type assertion for cross-platform compatibility
       pipelinePromise = pipeline(
         this._stream(vars.compressedSize) as any,
         inflater as any,
         entry as any
       ) as Promise<void>;
     } else {
-      // Use the smart data descriptor finder that validates the compressed size
       const { output, compressedSizePromise } = this._streamUntilDataDescriptor();
-      // Use type assertion for cross-platform compatibility
       pipelinePromise = (
         pipeline(output as any, inflater as any, entry as any) as Promise<void>
       ).then(async () => {
-        await compressedSizePromise; // Wait for data descriptor to be found
+        await compressedSizePromise;
         await this._processDataDescriptor(entry);
       });
     }
 
-    // Push entry to readable side - data is already flowing through pipeline
     if (this._opts.forceStream) {
       this.push(entry);
     } else {
       this.emit("entry", entry);
     }
 
-    // Now wait for pipeline to complete before processing next entry
     await pipelinePromise;
   }
 
@@ -906,14 +771,8 @@ export class Parse extends Duplex {
 
   private async _readEndOfCentralDirectoryRecord(): Promise<void> {
     await consumeEndOfCentralDirectoryRecord(async length => this._pull(length));
-
-    // Signal end
     this.push(null);
   }
-
-  // ---------------------------------------------------------------------------
-  // Public API
-  // ---------------------------------------------------------------------------
 
   promise(): Promise<void> {
     return new Promise<void>((resolve, reject) => {

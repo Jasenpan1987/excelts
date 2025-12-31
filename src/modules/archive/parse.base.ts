@@ -4,6 +4,13 @@ import { parse as parseBuffer } from "./utils/parse-buffer";
 import { ByteQueue } from "./byte-queue";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
 import { parseExtendedTimestampMtimeUnixSeconds } from "./utils/zip-extra";
+import {
+  CENTRAL_DIR_HEADER_SIG,
+  END_OF_CENTRAL_DIR_SIG,
+  LOCAL_FILE_HEADER_SIG,
+  ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIG,
+  ZIP64_END_OF_CENTRAL_DIR_SIG
+} from "./zip-constants";
 
 // Shared parseBuffer() formats
 export const CRX_HEADER_FORMAT: [string, number][] = [
@@ -120,6 +127,7 @@ export interface DataDescriptorVars {
 }
 
 const textDecoder = new TextDecoder();
+const textEncoder = new TextEncoder();
 
 export function decodeZipEntryPath(pathBuffer: Uint8Array): string {
   return textDecoder.decode(pathBuffer);
@@ -172,64 +180,71 @@ export function resolveZipEntryLastModifiedDateTime(
   return resolveZipLastModifiedDateFromUnixSeconds(dosDate, dosTime, unixSecondsMtime);
 }
 
+function readUint64LE(view: DataView, offset: number): number {
+  // Matches parse-buffer.ts behavior: convert to Number via 2x Uint32.
+  const low = view.getUint32(offset, true);
+  const high = view.getUint32(offset + 4, true);
+  return high * 0x100000000 + low;
+}
+
 export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ZipExtraFields {
   const extra: ZipExtraFields = {};
 
+  if (extraField.length < 4) {
+    return extra;
+  }
+
   // Parse known headers (ZIP64 and 0x5455 timestamp) if present.
-  while (extraField && extraField.length >= 4) {
-    const candidateExtra = parseBuffer(extraField, [
-      ["signature", 2],
-      ["partSize", 2]
-    ]) as unknown as { signature: number | null; partSize: number | null };
+  const view = new DataView(extraField.buffer, extraField.byteOffset, extraField.byteLength);
+  let offset = 0;
 
-    const signature = candidateExtra.signature;
-    const partSize = candidateExtra.partSize;
-    if (signature == null || partSize == null) {
-      break;
-    }
-
-    const dataStart = 4;
+  while (offset + 4 <= extraField.length) {
+    const signature = view.getUint16(offset, true);
+    const partSize = view.getUint16(offset + 2, true);
+    const dataStart = offset + 4;
     const dataEnd = dataStart + partSize;
+
     if (dataEnd > extraField.length) {
       break;
     }
 
     if (signature === 0x0001) {
-      // ZIP64 extended information
-      // Parse buffer based on data in ZIP64 central directory; order is important!
-      const fieldsToExpect: [string, number][] = [];
-      if (vars.uncompressedSize === 0xffffffff) {
-        fieldsToExpect.push(["uncompressedSize", 8]);
-      }
-      if (vars.compressedSize === 0xffffffff) {
-        fieldsToExpect.push(["compressedSize", 8]);
-      }
-      if (vars.offsetToLocalFileHeader === 0xffffffff) {
-        fieldsToExpect.push(["offsetToLocalFileHeader", 8]);
-      }
+      // ZIP64 extended information.
+      // Field presence and order depends on which values are 0xFFFFFFFF in the header.
+      let cursor = dataStart;
 
-      const zip64 = parseBuffer(
-        extraField.subarray(dataStart, dataEnd),
-        fieldsToExpect
-      ) as unknown as ZipExtraFields;
-      if (zip64.uncompressedSize != null) {
-        extra.uncompressedSize = zip64.uncompressedSize;
+      if (vars.uncompressedSize === 0xffffffff && cursor + 8 <= dataEnd) {
+        extra.uncompressedSize = readUint64LE(view, cursor);
+        cursor += 8;
       }
-      if (zip64.compressedSize != null) {
-        extra.compressedSize = zip64.compressedSize;
+      if (vars.compressedSize === 0xffffffff && cursor + 8 <= dataEnd) {
+        extra.compressedSize = readUint64LE(view, cursor);
+        cursor += 8;
       }
-      if (zip64.offsetToLocalFileHeader != null) {
-        extra.offsetToLocalFileHeader = zip64.offsetToLocalFileHeader;
+      if (vars.offsetToLocalFileHeader === 0xffffffff && cursor + 8 <= dataEnd) {
+        extra.offsetToLocalFileHeader = readUint64LE(view, cursor);
       }
     } else if (signature === 0x5455) {
-      const unixSeconds = parseExtendedTimestampMtimeUnixSeconds(extraField.subarray(0, dataEnd));
-      if (unixSeconds !== undefined) {
-        extra.mtimeUnixSeconds = unixSeconds;
+      // Fast-path parse for Info-ZIP extended timestamp (mtime only).
+      // Keep behavior compatible with parseExtendedTimestampMtimeUnixSeconds.
+      if (partSize >= 1) {
+        const flags = extraField[dataStart];
+        if ((flags & 0x01) !== 0 && partSize >= 5) {
+          extra.mtimeUnixSeconds = view.getUint32(dataStart + 1, true) >>> 0;
+        } else {
+          // Fall back to the generic parser if layout is unexpected.
+          const unixSeconds = parseExtendedTimestampMtimeUnixSeconds(
+            extraField.subarray(offset, dataEnd)
+          );
+          if (unixSeconds !== undefined) {
+            extra.mtimeUnixSeconds = unixSeconds;
+          }
+        }
       }
     }
 
     // Advance to next header: 4 bytes header + payload.
-    extraField = extraField.subarray(dataEnd);
+    offset = dataEnd;
   }
 
   if (vars.compressedSize === 0xffffffff) {
@@ -289,7 +304,7 @@ export function bufferStream(entry: Readable): Promise<Uint8Array> {
     });
 
     stream.on("finish", () => {
-      resolve(concatUint8Arrays(chunks));
+      resolve(chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks));
     });
     stream.on("error", reject);
 
@@ -302,7 +317,7 @@ export type PullFn = (length: number) => Promise<Uint8Array>;
 const STR_FUNCTION = "function";
 
 export class PullStream extends Duplex {
-  private readonly _queue = new ByteQueue();
+  protected readonly _queue = new ByteQueue();
 
   get buffer(): Uint8Array {
     return this._queue.view();
@@ -327,13 +342,21 @@ export class PullStream extends Duplex {
   }
 
   _write(chunk: Uint8Array | string, _encoding: string, callback: () => void): void {
-    const data = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+    const data = typeof chunk === "string" ? textEncoder.encode(chunk) : chunk;
     this._queue.append(data);
     this.cb = callback;
     this.emit("chunk");
   }
 
   _read(): void {}
+
+  protected _maybeReleaseWriteCallback(): void {
+    if (typeof this.cb === STR_FUNCTION) {
+      const callback = this.cb;
+      this.cb = undefined;
+      callback();
+    }
+  }
 
   /**
    * The `eof` parameter is interpreted as `file_length` if the type is number
@@ -344,11 +367,7 @@ export class PullStream extends Duplex {
     let done = false;
 
     const cb = (): void => {
-      if (typeof this.cb === STR_FUNCTION) {
-        const callback = this.cb;
-        this.cb = undefined;
-        callback();
-      }
+      this._maybeReleaseWriteCallback();
     };
 
     const pull = (): void => {
@@ -393,18 +412,31 @@ export class PullStream extends Duplex {
             ) {
               cb();
             }
+
+            if (done) {
+              cb();
+              this.removeListener("chunk", pull);
+              p.end();
+              return;
+            }
+
+            // Continue draining regardless of downstream read timing.
+            queueMicrotask(pull);
           });
+          return;
         }
       }
 
       if (!done) {
         if (this.finished) {
           this.removeListener("chunk", pull);
-          this.emit("error", new Error("FILE_ENDED"));
+          cb();
+          p.destroy(new Error("FILE_ENDED"));
           return;
         }
       } else {
         this.removeListener("chunk", pull);
+        cb();
         p.end();
       }
     };
@@ -421,8 +453,13 @@ export class PullStream extends Duplex {
 
     // If we already have the required data in buffer
     // we can resolve the request immediately
-    if (typeof eof === "number" && this._queue.length > eof) {
+    if (typeof eof === "number" && this._queue.length >= eof) {
       const data = this._queue.read(eof);
+
+      // If we drained the internal buffer, allow the upstream writer to continue.
+      if (this._queue.length === 0) {
+        this._maybeReleaseWriteCallback();
+      }
       return Promise.resolve(data);
     }
 
@@ -435,11 +472,9 @@ export class PullStream extends Duplex {
       }
     });
 
-    let rejectHandler: (reason?: any) => void;
     let pullStreamRejectHandler: (e: Error) => void;
 
     return new Promise<Uint8Array>((resolve, reject) => {
-      rejectHandler = reject;
       pullStreamRejectHandler = (e: Error) => {
         this.__emittedError = e;
         reject(e);
@@ -452,11 +487,10 @@ export class PullStream extends Duplex {
         .on("error", reject)
         .pipe(concatStream)
         .on("finish", () => {
-          resolve(concatUint8Arrays(chunks));
+          resolve(chunks.length === 1 ? chunks[0] : concatUint8Arrays(chunks));
         })
         .on("error", reject);
     }).finally(() => {
-      this.removeListener("error", rejectHandler);
       this.removeListener("error", pullStreamRejectHandler);
     });
   }
@@ -509,4 +543,148 @@ export async function consumeEndOfCentralDirectoryRecord(pull: PullFn): Promise<
     number | null
   >;
   await pull(vars.commentLength || 0);
+}
+
+// =============================================================================
+// Validated Data Descriptor Scan (shared by Node + Browser)
+// =============================================================================
+
+function isValidZipRecordSignature(sig: number): boolean {
+  switch (sig) {
+    case LOCAL_FILE_HEADER_SIG:
+    case CENTRAL_DIR_HEADER_SIG:
+    case END_OF_CENTRAL_DIR_SIG:
+    case ZIP64_END_OF_CENTRAL_DIR_SIG:
+    case ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIG:
+      return true;
+    default:
+      return false;
+  }
+}
+
+function readUint32LEFromBytes(view: Uint8Array, offset: number): number {
+  return (
+    (view[offset] |
+      0 |
+      ((view[offset + 1] | 0) << 8) |
+      ((view[offset + 2] | 0) << 16) |
+      ((view[offset + 3] | 0) << 24)) >>>
+    0
+  );
+}
+
+function indexOf4BytesPattern(buffer: Uint8Array, pattern: Uint8Array, startIndex: number): number {
+  if (pattern.length !== 4) {
+    return indexOfUint8ArrayPattern(buffer, pattern, startIndex);
+  }
+
+  const b0 = pattern[0];
+  const b1 = pattern[1];
+  const b2 = pattern[2];
+  const b3 = pattern[3];
+
+  const bufLen = buffer.length;
+  let start = startIndex | 0;
+  if (start < 0) {
+    start = 0;
+  }
+  if (start > bufLen - 4) {
+    return -1;
+  }
+
+  for (let i = start; i <= bufLen - 4; i++) {
+    if (buffer[i] === b0 && buffer[i + 1] === b1 && buffer[i + 2] === b2 && buffer[i + 3] === b3) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+export interface ValidatedDataDescriptorScanResult {
+  /** Start index of the descriptor within `view`, or -1 when not found yet. */
+  foundIndex: number;
+  /** Where the caller should resume searching on the next scan of (a mostly unchanged) view. */
+  nextSearchFrom: number;
+}
+
+function initScanResult(
+  out?: ValidatedDataDescriptorScanResult
+): ValidatedDataDescriptorScanResult {
+  if (out) {
+    return out;
+  }
+  return { foundIndex: -1, nextSearchFrom: 0 };
+}
+
+/**
+ * Scan for a validated DATA_DESCRIPTOR record boundary.
+ *
+ * Scanning for the 4-byte signature alone is unsafe because it can appear inside
+ * compressed data. We validate a candidate by requiring:
+ * - the next 4 bytes after the 16-byte descriptor form a known ZIP record signature, and
+ * - the descriptor's compressedSize matches the number of compressed bytes emitted so far.
+ */
+export function scanValidatedDataDescriptor(
+  view: Uint8Array,
+  dataDescriptorSignature: Uint8Array,
+  bytesEmitted: number,
+  startIndex = 0,
+  out?: ValidatedDataDescriptorScanResult
+): ValidatedDataDescriptorScanResult {
+  const result = initScanResult(out);
+
+  let searchFrom = startIndex | 0;
+  if (searchFrom < 0) {
+    searchFrom = 0;
+  }
+  if (searchFrom > view.length) {
+    searchFrom = view.length;
+  }
+
+  // To avoid missing a signature split across chunk boundaries, we may need
+  // to re-check the last (sigLen - 1) bytes on the next scan.
+  const sigLen = dataDescriptorSignature.length | 0;
+  const overlap = sigLen > 0 ? sigLen - 1 : 0;
+
+  while (searchFrom < view.length) {
+    const match = indexOf4BytesPattern(view, dataDescriptorSignature, searchFrom);
+    if (match === -1) {
+      result.foundIndex = -1;
+      result.nextSearchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
+      return result;
+    }
+
+    const idx = match;
+
+    // Need 16 bytes for descriptor + 4 bytes for next record signature.
+    const nextSigOffset = idx + 16;
+    if (nextSigOffset + 4 <= view.length) {
+      const nextSig = readUint32LEFromBytes(view, nextSigOffset);
+
+      const descriptorCompressedSize = readUint32LEFromBytes(view, idx + 8);
+      const expectedCompressedSize = (bytesEmitted + idx) >>> 0;
+
+      if (
+        isValidZipRecordSignature(nextSig) &&
+        descriptorCompressedSize === expectedCompressedSize
+      ) {
+        result.foundIndex = idx;
+        result.nextSearchFrom = idx;
+        return result;
+      }
+
+      searchFrom = idx + 1;
+      continue;
+    }
+
+    // Not enough bytes to validate yet. Re-check this candidate once more bytes arrive.
+    result.foundIndex = -1;
+    result.nextSearchFrom = idx;
+    return result;
+  }
+
+  result.foundIndex = -1;
+  result.nextSearchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
+  return result;
 }
