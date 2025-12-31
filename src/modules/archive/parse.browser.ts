@@ -20,8 +20,7 @@ import {
   type ParseIO,
   type ParseOptions,
   type ZipEntry,
-  scanValidatedDataDescriptor,
-  type ValidatedDataDescriptorScanResult
+  streamUntilValidatedDataDescriptor
 } from "./parse.base";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
@@ -545,63 +544,19 @@ export class Parse extends Duplex {
   }
 
   private _streamUntilDataDescriptor(): PassThrough {
-    const output = new PassThrough();
-    const dataDescSig = dataDescriptorSignature;
-    let done = false;
-    let bytesEmitted = 0;
-    let searchFrom = 0;
-    const scanResult: ValidatedDataDescriptorScanResult = { foundIndex: -1, nextSearchFrom: 0 };
-    // Keep enough bytes to validate: descriptor(16) + next record sig(4) = 20.
-    // Signature split across chunks is handled by the scan cursor overlap.
-    const keepTailBytes = 20;
-
-    const pull = (): void => {
-      if (done) {
-        return;
-      }
-
-      while (this._buffer.length > 0) {
-        const view = this._buffer.view();
-        scanValidatedDataDescriptor(view, dataDescSig, bytesEmitted, searchFrom, scanResult);
-        const foundIndex = scanResult.foundIndex;
-        searchFrom = scanResult.nextSearchFrom;
-
-        if (foundIndex !== -1) {
-          if (foundIndex > 0) {
-            output.write(this._buffer.read(foundIndex));
-            bytesEmitted += foundIndex;
-            searchFrom = Math.max(0, searchFrom - foundIndex);
-          }
-          done = true;
-          this.removeListener("data-available", pull);
-          output.end();
-          return;
+    return streamUntilValidatedDataDescriptor({
+      source: {
+        getView: () => this._buffer.view(),
+        getLength: () => this._buffer.length,
+        read: (length: number) => this._buffer.read(length),
+        isFinished: () => this._finished,
+        onDataAvailable: (cb: () => void) => {
+          this.on("data-available", cb);
+          return () => this.removeListener("data-available", cb);
         }
-
-        const flushLen = Math.max(0, view.length - keepTailBytes);
-        if (flushLen > 0) {
-          output.write(this._buffer.read(flushLen));
-          bytesEmitted += flushLen;
-          searchFrom = Math.max(0, searchFrom - flushLen);
-          return;
-        }
-
-        break;
-      }
-
-      if (this._finished) {
-        done = true;
-        this.removeListener("data-available", pull);
-        output.destroy(new Error("FILE_ENDED: Data descriptor not found"));
-        return;
-      }
-
-      // Need more data.
-    };
-
-    this.on("data-available", pull);
-    queueMicrotask(() => pull());
-    return output;
+      },
+      dataDescriptorSignature
+    });
   }
 
   promise(): Promise<void> {

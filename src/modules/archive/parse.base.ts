@@ -605,6 +605,109 @@ export function scanValidatedDataDescriptor(
   return result;
 }
 
+export interface StreamUntilValidatedDataDescriptorSource {
+  getView(): Uint8Array;
+  getLength(): number;
+  read(length: number): Uint8Array;
+  isFinished(): boolean;
+  onDataAvailable(cb: () => void): () => void;
+  maybeReleaseWriteCallback?: () => void;
+}
+
+export interface StreamUntilValidatedDataDescriptorOptions {
+  source: StreamUntilValidatedDataDescriptorSource;
+  dataDescriptorSignature: Uint8Array;
+  /** Keep enough bytes to validate: descriptor(16) + next record sig(4) = 20. */
+  keepTailBytes?: number;
+  errorMessage?: string;
+}
+
+/**
+ * Stream compressed file data until we reach a validated DATA_DESCRIPTOR boundary.
+ *
+ * This encapsulates the shared logic used by both Node and browser parsers.
+ */
+export function streamUntilValidatedDataDescriptor(
+  options: StreamUntilValidatedDataDescriptorOptions
+): PassThrough {
+  const { source, dataDescriptorSignature } = options;
+  const keepTailBytes = options.keepTailBytes ?? 20;
+  const errorMessage = options.errorMessage ?? "FILE_ENDED: Data descriptor not found";
+
+  const output = new PassThrough();
+  let done = false;
+
+  // Total number of compressed bytes already emitted for this entry.
+  let bytesEmitted = 0;
+  let searchFrom = 0;
+
+  const scanResult: ValidatedDataDescriptorScanResult = { foundIndex: -1, nextSearchFrom: 0 };
+
+  let unsubscribe: (() => void) | undefined;
+
+  const cleanup = (): void => {
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = undefined;
+    }
+  };
+
+  const pull = (): void => {
+    if (done) {
+      return;
+    }
+
+    while (source.getLength() > 0) {
+      const view = source.getView();
+      scanValidatedDataDescriptor(view, dataDescriptorSignature, bytesEmitted, searchFrom, scanResult);
+      const foundIndex = scanResult.foundIndex;
+      searchFrom = scanResult.nextSearchFrom;
+
+      if (foundIndex !== -1) {
+        if (foundIndex > 0) {
+          output.write(source.read(foundIndex));
+          bytesEmitted += foundIndex;
+          searchFrom = Math.max(0, searchFrom - foundIndex);
+        }
+
+        done = true;
+        source.maybeReleaseWriteCallback?.();
+        cleanup();
+        output.end();
+        return;
+      }
+
+      // Flush most of the buffered data but keep a tail so a potential signature
+      // split across chunks can still be detected/validated.
+      const flushLen = Math.max(0, view.length - keepTailBytes);
+      if (flushLen > 0) {
+        output.write(source.read(flushLen));
+        bytesEmitted += flushLen;
+        searchFrom = Math.max(0, searchFrom - flushLen);
+
+        if (source.getLength() <= keepTailBytes) {
+          source.maybeReleaseWriteCallback?.();
+        }
+
+        return;
+      }
+
+      // Need more data.
+      break;
+    }
+
+    if (!done && source.isFinished()) {
+      done = true;
+      cleanup();
+      output.destroy(new Error(errorMessage));
+    }
+  };
+
+  unsubscribe = source.onDataAvailable(pull);
+  queueMicrotask(pull);
+  return output;
+}
+
 // =============================================================================
 // Shared Parse Loop (used by Node + Browser)
 // =============================================================================

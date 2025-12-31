@@ -4,15 +4,14 @@ import { writeUint32LE } from "./utils/binary";
 import {
   PullStream,
   runParseLoop,
-  scanValidatedDataDescriptor,
+  streamUntilValidatedDataDescriptor,
   type EntryProps,
   type EntryVars,
   type ParseDriverState,
   type ParseEmitter,
   type ParseIO,
   type ParseOptions,
-  type ZipEntry,
-  type ValidatedDataDescriptorScanResult
+  type ZipEntry
 } from "./parse.base";
 import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
 
@@ -96,80 +95,20 @@ export function createParseClass(createInflateRawFn: () => Transform | PassThrou
      * Stream file data until we reach a DATA_DESCRIPTOR record boundary.
      */
     private _streamUntilValidatedDataDescriptor(): PassThrough {
-      const output = new PassThrough();
-      let done = false;
-
-      // Total number of compressed bytes already emitted for this entry.
-      let bytesEmitted = 0;
-      let searchFrom = 0;
-
-      const scanResult: ValidatedDataDescriptorScanResult = { foundIndex: -1, nextSearchFrom: 0 };
-
-      // Keep enough bytes to validate: descriptor(16) + next record sig(4) = 20.
-      // Signature split across chunks is handled by the scan cursor overlap.
-      const keepTailBytes = 20;
-
-      const cleanup = (): void => {
-        this.removeListener("chunk", onChunk);
-      };
-
-      const onChunk = (): void => {
-        if (done) {
-          return;
-        }
-
-        while (this._queue.length > 0) {
-          const view = this._queue.view();
-          scanValidatedDataDescriptor(
-            view,
-            dataDescriptorSignature,
-            bytesEmitted,
-            searchFrom,
-            scanResult
-          );
-          const foundIndex = scanResult.foundIndex;
-          searchFrom = scanResult.nextSearchFrom;
-
-          if (foundIndex !== -1) {
-            if (foundIndex > 0) {
-              output.write(this._queue.read(foundIndex));
-              bytesEmitted += foundIndex;
-              searchFrom = Math.max(0, searchFrom - foundIndex);
-            }
-            done = true;
-            this._maybeReleaseWriteCallback();
-            cleanup();
-            output.end();
-            return;
-          }
-
-          // Flush most of the buffered data but keep a tail so a potential signature
-          // split across chunks can still be detected/validated.
-          const flushLen = Math.max(0, view.length - keepTailBytes);
-          if (flushLen > 0) {
-            output.write(this._queue.read(flushLen));
-            bytesEmitted += flushLen;
-            searchFrom = Math.max(0, searchFrom - flushLen);
-            if (this._queue.length <= keepTailBytes) {
-              this._maybeReleaseWriteCallback();
-            }
-            return;
-          }
-
-          // Need more data.
-          break;
-        }
-
-        if (!done && this.finished) {
-          done = true;
-          cleanup();
-          output.destroy(new Error("FILE_ENDED: Data descriptor not found"));
-        }
-      };
-
-      this.on("chunk", onChunk);
-      queueMicrotask(onChunk);
-      return output;
+      return streamUntilValidatedDataDescriptor({
+        source: {
+          getView: () => this._queue.view(),
+          getLength: () => this._queue.length,
+          read: (length: number) => this._queue.read(length),
+          isFinished: () => this.finished,
+          onDataAvailable: (cb: () => void) => {
+            this.on("chunk", cb);
+            return () => this.removeListener("chunk", cb);
+          },
+          maybeReleaseWriteCallback: () => this._maybeReleaseWriteCallback()
+        },
+        dataDescriptorSignature
+      });
     }
 
     promise(): Promise<void> {
