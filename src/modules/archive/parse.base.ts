@@ -659,7 +659,13 @@ export function streamUntilValidatedDataDescriptor(
 
     while (source.getLength() > 0) {
       const view = source.getView();
-      scanValidatedDataDescriptor(view, dataDescriptorSignature, bytesEmitted, searchFrom, scanResult);
+      scanValidatedDataDescriptor(
+        view,
+        dataDescriptorSignature,
+        bytesEmitted,
+        searchFrom,
+        scanResult
+      );
       const foundIndex = scanResult.foundIndex;
       searchFrom = scanResult.nextSearchFrom;
 
