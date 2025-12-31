@@ -26,18 +26,20 @@ import { crc32 } from "./crc32";
 import { compress, compressSync, type CompressOptions } from "./compress";
 import { concatUint8Arrays, sumUint8ArrayLengths } from "./utils/bytes";
 import {
+  buildCentralDirectoryHeader,
+  buildEndOfCentralDirectory,
+  buildLocalFileHeader
+} from "./zip-records";
+import {
   buildZipTimestampExtraField,
   dateToZipDos,
   type ZipTimestampMode
 } from "./utils/timestamps";
 import { encodeUtf8 } from "./utils/text";
 import {
-  CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
   COMPRESSION_STORE,
-  END_OF_CENTRAL_DIR_SIG,
   FLAG_UTF8,
-  LOCAL_FILE_HEADER_SIG,
   VERSION_MADE_BY,
   VERSION_NEEDED
 } from "./zip-constants";
@@ -91,97 +93,37 @@ function encodeString(value: string): Uint8Array {
   return encodeUtf8(value);
 }
 
-/**
- * Build Local File Header (30 bytes + filename + extra)
- */
-function buildLocalFileHeader(entry: ProcessedEntry): Uint8Array {
-  const header = new Uint8Array(30 + entry.name.length + entry.extraField.length);
-  const view = new DataView(header.buffer);
-
-  view.setUint32(0, LOCAL_FILE_HEADER_SIG, true); // Signature
-  view.setUint16(4, VERSION_NEEDED, true); // Version needed to extract
-  view.setUint16(6, FLAG_UTF8, true); // General purpose bit flag (UTF-8 names)
-  view.setUint16(8, entry.compressionMethod, true); // Compression method
-  view.setUint16(10, entry.modTime, true); // Last mod time
-  view.setUint16(12, entry.modDate, true); // Last mod date
-  view.setUint32(14, entry.crc, true); // CRC-32
-  view.setUint32(18, entry.compressedData.length, true); // Compressed size
-  view.setUint32(22, entry.data.length, true); // Uncompressed size
-  view.setUint16(26, entry.name.length, true); // Filename length
-  view.setUint16(28, entry.extraField.length, true); // Extra field length
-
-  header.set(entry.name, 30);
-  if (entry.extraField.length > 0) {
-    header.set(entry.extraField, 30 + entry.name.length);
-  }
-
-  return header;
+function buildLocalFileHeaderChunk(entry: ProcessedEntry): Uint8Array {
+  return buildLocalFileHeader({
+    fileName: entry.name,
+    extraField: entry.extraField,
+    flags: FLAG_UTF8,
+    compressionMethod: entry.compressionMethod,
+    dosTime: entry.modTime,
+    dosDate: entry.modDate,
+    crc32: entry.crc,
+    compressedSize: entry.compressedData.length,
+    uncompressedSize: entry.data.length,
+    versionNeeded: VERSION_NEEDED
+  });
 }
 
-/**
- * Build Central Directory Header (46 bytes + filename + extra + comment)
- */
-function buildCentralDirHeader(entry: ProcessedEntry): Uint8Array {
-  const header = new Uint8Array(
-    46 + entry.name.length + entry.extraField.length + entry.comment.length
-  );
-  const view = new DataView(header.buffer);
-
-  view.setUint32(0, CENTRAL_DIR_HEADER_SIG, true); // Signature
-  view.setUint16(4, VERSION_MADE_BY, true); // Version made by
-  view.setUint16(6, VERSION_NEEDED, true); // Version needed to extract
-  view.setUint16(8, FLAG_UTF8, true); // General purpose bit flag (UTF-8 names)
-  view.setUint16(10, entry.compressionMethod, true); // Compression method
-  view.setUint16(12, entry.modTime, true); // Last mod time
-  view.setUint16(14, entry.modDate, true); // Last mod date
-  view.setUint32(16, entry.crc, true); // CRC-32
-  view.setUint32(20, entry.compressedData.length, true); // Compressed size
-  view.setUint32(24, entry.data.length, true); // Uncompressed size
-  view.setUint16(28, entry.name.length, true); // Filename length
-  view.setUint16(30, entry.extraField.length, true); // Extra field length
-  view.setUint16(32, entry.comment.length, true); // Comment length
-  view.setUint16(34, 0, true); // Disk number start
-  view.setUint16(36, 0, true); // Internal file attributes
-  view.setUint32(38, 0, true); // External file attributes
-  view.setUint32(42, entry.offset, true); // Relative offset of local header
-
-  header.set(entry.name, 46);
-  if (entry.extraField.length > 0) {
-    header.set(entry.extraField, 46 + entry.name.length);
-  }
-  if (entry.comment.length > 0) {
-    header.set(entry.comment, 46 + entry.name.length + entry.extraField.length);
-  }
-
-  return header;
-}
-
-/**
- * Build End of Central Directory Record (22 bytes + comment)
- */
-function buildEndOfCentralDir(
-  entryCount: number,
-  centralDirSize: number,
-  centralDirOffset: number,
-  comment: Uint8Array
-): Uint8Array {
-  const record = new Uint8Array(22 + comment.length);
-  const view = new DataView(record.buffer);
-
-  view.setUint32(0, END_OF_CENTRAL_DIR_SIG, true); // Signature
-  view.setUint16(4, 0, true); // Number of this disk
-  view.setUint16(6, 0, true); // Disk where central dir starts
-  view.setUint16(8, entryCount, true); // Number of entries on this disk
-  view.setUint16(10, entryCount, true); // Total number of entries
-  view.setUint32(12, centralDirSize, true); // Size of central directory
-  view.setUint32(16, centralDirOffset, true); // Offset of central directory
-  view.setUint16(20, comment.length, true); // Comment length
-
-  if (comment.length > 0) {
-    record.set(comment, 22);
-  }
-
-  return record;
+function buildCentralDirHeaderChunk(entry: ProcessedEntry): Uint8Array {
+  return buildCentralDirectoryHeader({
+    fileName: entry.name,
+    extraField: entry.extraField,
+    comment: entry.comment,
+    flags: FLAG_UTF8,
+    compressionMethod: entry.compressionMethod,
+    dosTime: entry.modTime,
+    dosDate: entry.modDate,
+    crc32: entry.crc,
+    compressedSize: entry.compressedData.length,
+    uncompressedSize: entry.data.length,
+    localHeaderOffset: entry.offset,
+    versionMadeBy: VERSION_MADE_BY,
+    versionNeeded: VERSION_NEEDED
+  });
 }
 
 /**
@@ -247,7 +189,7 @@ export async function createZip(
 
   // Local file headers and data
   for (const entry of processedEntries) {
-    chunks.push(buildLocalFileHeader(entry));
+    chunks.push(buildLocalFileHeaderChunk(entry));
     chunks.push(entry.compressedData);
   }
 
@@ -256,7 +198,7 @@ export async function createZip(
   // Central directory
   const centralDirChunks: Uint8Array[] = [];
   for (const entry of processedEntries) {
-    centralDirChunks.push(buildCentralDirHeader(entry));
+    centralDirChunks.push(buildCentralDirHeaderChunk(entry));
   }
   chunks.push(...centralDirChunks);
 
@@ -264,7 +206,12 @@ export async function createZip(
 
   // End of central directory
   chunks.push(
-    buildEndOfCentralDir(processedEntries.length, centralDirSize, centralDirOffset, zipComment)
+    buildEndOfCentralDirectory({
+      entryCount: processedEntries.length,
+      centralDirSize,
+      centralDirOffset,
+      comment: zipComment
+    })
   );
 
   // Combine all chunks
@@ -323,7 +270,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
 
   // Local file headers and data
   for (const entry of processedEntries) {
-    chunks.push(buildLocalFileHeader(entry));
+    chunks.push(buildLocalFileHeaderChunk(entry));
     chunks.push(entry.compressedData);
   }
 
@@ -332,7 +279,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
   // Central directory
   const centralDirChunks: Uint8Array[] = [];
   for (const entry of processedEntries) {
-    centralDirChunks.push(buildCentralDirHeader(entry));
+    centralDirChunks.push(buildCentralDirHeaderChunk(entry));
   }
   chunks.push(...centralDirChunks);
 
@@ -340,7 +287,12 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
 
   // End of central directory
   chunks.push(
-    buildEndOfCentralDir(processedEntries.length, centralDirSize, centralDirOffset, zipComment)
+    buildEndOfCentralDirectory({
+      entryCount: processedEntries.length,
+      centralDirSize,
+      centralDirOffset,
+      comment: zipComment
+    })
   );
 
   // Combine all chunks
@@ -407,7 +359,7 @@ export class ZipBuilder {
     this.entries.push(processedEntry);
     this.currentOffset += 30 + nameBytes.length + extraField.length + compressedData.length;
 
-    return [buildLocalFileHeader(processedEntry), compressedData];
+    return [buildLocalFileHeaderChunk(processedEntry), compressedData];
   }
 
   /**
@@ -448,7 +400,7 @@ export class ZipBuilder {
     this.entries.push(processedEntry);
     this.currentOffset += 30 + nameBytes.length + extraField.length + compressedData.length;
 
-    return [buildLocalFileHeader(processedEntry), compressedData];
+    return [buildLocalFileHeaderChunk(processedEntry), compressedData];
   }
 
   /**
@@ -465,14 +417,19 @@ export class ZipBuilder {
 
     // Central directory
     for (const entry of this.entries) {
-      chunks.push(buildCentralDirHeader(entry));
+      chunks.push(buildCentralDirHeaderChunk(entry));
     }
 
     const centralDirSize = sumUint8ArrayLengths(chunks);
 
     // End of central directory
     chunks.push(
-      buildEndOfCentralDir(this.entries.length, centralDirSize, this.currentOffset, this.zipComment)
+      buildEndOfCentralDirectory({
+        entryCount: this.entries.length,
+        centralDirSize,
+        centralDirOffset: this.currentOffset,
+        comment: this.zipComment
+      })
     );
 
     return chunks;

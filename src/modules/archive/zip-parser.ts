@@ -6,8 +6,8 @@
 
 import { decompress, decompressSync } from "./compress";
 import { BinaryReader } from "./utils/binary";
-import { parseExtendedTimestampMtimeUnixSeconds } from "./utils/zip-extra";
 import { resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
+import { parseZipExtraFields } from "./utils/zip-extra-fields";
 import {
   CENTRAL_DIR_HEADER_SIG,
   COMPRESSION_DEFLATE,
@@ -19,46 +19,6 @@ import {
   ZIP64_END_OF_CENTRAL_DIR_LOCATOR_SIG,
   ZIP64_END_OF_CENTRAL_DIR_SIG
 } from "./zip-constants";
-
-/**
- * Parse ZIP64 extra field
- */
-function parseZip64ExtraField(
-  extraField: Uint8Array,
-  compressedSize: number,
-  uncompressedSize: number,
-  localHeaderOffset: number
-): { compressedSize: number; uncompressedSize: number; localHeaderOffset: number } {
-  const view = new DataView(extraField.buffer, extraField.byteOffset, extraField.byteLength);
-  let offset = 0;
-
-  while (offset + 4 <= extraField.length) {
-    const signature = view.getUint16(offset, true);
-    const partSize = view.getUint16(offset + 2, true);
-
-    if (signature === 0x0001) {
-      // ZIP64 extended information
-      let fieldOffset = offset + 4;
-
-      if (uncompressedSize === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
-        uncompressedSize = Number(view.getBigUint64(fieldOffset, true));
-        fieldOffset += 8;
-      }
-      if (compressedSize === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
-        compressedSize = Number(view.getBigUint64(fieldOffset, true));
-        fieldOffset += 8;
-      }
-      if (localHeaderOffset === UINT32_MAX && fieldOffset + 8 <= offset + 4 + partSize) {
-        localHeaderOffset = Number(view.getBigUint64(fieldOffset, true));
-      }
-      break;
-    }
-
-    offset += 4 + partSize;
-  }
-
-  return { compressedSize, uncompressedSize, localHeaderOffset };
-}
 
 /**
  * Parsed ZIP entry
@@ -254,24 +214,21 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
     const extraField = centralReader.readBytes(extraFieldLength);
     const comment = centralReader.readString(commentLength, useUtf8);
 
-    // Parse extra field for ZIP64 values
-    if (extraFieldLength > 0) {
-      const parsed = parseZip64ExtraField(
-        extraField,
-        compressedSize,
-        uncompressedSize,
-        localHeaderOffset
-      );
-      compressedSize = parsed.compressedSize;
-      uncompressedSize = parsed.uncompressedSize;
-      localHeaderOffset = parsed.localHeaderOffset;
-    }
+    const vars = {
+      compressedSize,
+      uncompressedSize,
+      offsetToLocalFileHeader: localHeaderOffset
+    };
+    const extraFields = extraFieldLength > 0 ? parseZipExtraFields(extraField, vars) : {};
+
+    compressedSize = vars.compressedSize;
+    uncompressedSize = vars.uncompressedSize;
+    localHeaderOffset = vars.offsetToLocalFileHeader ?? localHeaderOffset;
 
     const isDirectory = fileName.endsWith("/") || (externalAttributes & 0x10) !== 0;
     const isEncrypted = (flags & 0x01) !== 0;
 
-    const unixSecondsMtime =
-      extraFieldLength > 0 ? parseExtendedTimestampMtimeUnixSeconds(extraField) : undefined;
+    const unixSecondsMtime = extraFields.mtimeUnixSeconds;
     const lastModified = resolveZipLastModifiedDateFromUnixSeconds(
       lastModDate,
       lastModTime,

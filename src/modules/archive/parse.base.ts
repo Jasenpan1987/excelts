@@ -3,7 +3,7 @@ import { Duplex, PassThrough, Transform, concatUint8Arrays, type Readable } from
 import { parse as parseBuffer } from "./utils/parse-buffer";
 import { ByteQueue } from "./byte-queue";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
-import { parseExtendedTimestampMtimeUnixSeconds } from "./utils/zip-extra";
+import { parseZipExtraFields, type ZipExtraFields, type ZipVars } from "./utils/zip-extra-fields";
 import {
   CENTRAL_DIR_HEADER_SIG,
   END_OF_CENTRAL_DIR_SIG,
@@ -76,19 +76,7 @@ export interface ZipEntryVarsMeta {
   lastModifiedTime: number | null;
 }
 
-export interface ZipVars {
-  uncompressedSize: number;
-  compressedSize: number;
-  offsetToLocalFileHeader?: number;
-}
-
-export interface ZipExtraFields {
-  uncompressedSize?: number;
-  compressedSize?: number;
-  offsetToLocalFileHeader?: number;
-  /** Info-ZIP extended timestamp (0x5455) mtime, Unix seconds (UTC). */
-  mtimeUnixSeconds?: number;
-}
+export type { ZipVars, ZipExtraFields };
 
 export interface ZipEntryPropsMeta {
   path: string;
@@ -180,87 +168,7 @@ export function resolveZipEntryLastModifiedDateTime(
   return resolveZipLastModifiedDateFromUnixSeconds(dosDate, dosTime, unixSecondsMtime);
 }
 
-function readUint64LE(view: DataView, offset: number): number {
-  // Matches parse-buffer.ts behavior: convert to Number via 2x Uint32.
-  const low = view.getUint32(offset, true);
-  const high = view.getUint32(offset + 4, true);
-  return high * 0x100000000 + low;
-}
-
-export function parseExtraField(extraField: Uint8Array, vars: ZipVars): ZipExtraFields {
-  const extra: ZipExtraFields = {};
-
-  if (extraField.length < 4) {
-    return extra;
-  }
-
-  // Parse known headers (ZIP64 and 0x5455 timestamp) if present.
-  const view = new DataView(extraField.buffer, extraField.byteOffset, extraField.byteLength);
-  let offset = 0;
-
-  while (offset + 4 <= extraField.length) {
-    const signature = view.getUint16(offset, true);
-    const partSize = view.getUint16(offset + 2, true);
-    const dataStart = offset + 4;
-    const dataEnd = dataStart + partSize;
-
-    if (dataEnd > extraField.length) {
-      break;
-    }
-
-    if (signature === 0x0001) {
-      // ZIP64 extended information.
-      // Field presence and order depends on which values are 0xFFFFFFFF in the header.
-      let cursor = dataStart;
-
-      if (vars.uncompressedSize === 0xffffffff && cursor + 8 <= dataEnd) {
-        extra.uncompressedSize = readUint64LE(view, cursor);
-        cursor += 8;
-      }
-      if (vars.compressedSize === 0xffffffff && cursor + 8 <= dataEnd) {
-        extra.compressedSize = readUint64LE(view, cursor);
-        cursor += 8;
-      }
-      if (vars.offsetToLocalFileHeader === 0xffffffff && cursor + 8 <= dataEnd) {
-        extra.offsetToLocalFileHeader = readUint64LE(view, cursor);
-      }
-    } else if (signature === 0x5455) {
-      // Fast-path parse for Info-ZIP extended timestamp (mtime only).
-      // Keep behavior compatible with parseExtendedTimestampMtimeUnixSeconds.
-      if (partSize >= 1) {
-        const flags = extraField[dataStart];
-        if ((flags & 0x01) !== 0 && partSize >= 5) {
-          extra.mtimeUnixSeconds = view.getUint32(dataStart + 1, true) >>> 0;
-        } else {
-          // Fall back to the generic parser if layout is unexpected.
-          const unixSeconds = parseExtendedTimestampMtimeUnixSeconds(
-            extraField.subarray(offset, dataEnd)
-          );
-          if (unixSeconds !== undefined) {
-            extra.mtimeUnixSeconds = unixSeconds;
-          }
-        }
-      }
-    }
-
-    // Advance to next header: 4 bytes header + payload.
-    offset = dataEnd;
-  }
-
-  if (vars.compressedSize === 0xffffffff) {
-    vars.compressedSize = extra.compressedSize!;
-  }
-
-  if (vars.uncompressedSize === 0xffffffff) {
-    vars.uncompressedSize = extra.uncompressedSize!;
-  }
-
-  if (vars.offsetToLocalFileHeader === 0xffffffff) {
-    vars.offsetToLocalFileHeader = extra.offsetToLocalFileHeader;
-  }
-
-  return extra;
-}
+export const parseExtraField = parseZipExtraFields;
 
 export function hasDataDescriptorFlag(flags: number | null): boolean {
   return ((flags || 0) & 0x08) !== 0;

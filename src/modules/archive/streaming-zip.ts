@@ -15,14 +15,16 @@ import {
 } from "./utils/timestamps";
 import { encodeUtf8 } from "./utils/text";
 import {
-  CENTRAL_DIR_HEADER_SIG,
+  buildCentralDirectoryHeader,
+  buildDataDescriptor,
+  buildEndOfCentralDirectory,
+  buildLocalFileHeader
+} from "./zip-records";
+import {
   COMPRESSION_DEFLATE,
   COMPRESSION_STORE,
-  DATA_DESCRIPTOR_SIG,
-  END_OF_CENTRAL_DIR_SIG,
   FLAG_DATA_DESCRIPTOR,
   FLAG_UTF8,
-  LOCAL_FILE_HEADER_SIG,
   VERSION_MADE_BY,
   VERSION_NEEDED
 } from "./zip-constants";
@@ -119,30 +121,22 @@ export class ZipDeflateFile {
   }
 
   private _buildLocalHeader(): Uint8Array {
-    const header = new Uint8Array(30 + this.nameBytes.length + this.extraField.length);
-    const view = new DataView(header.buffer);
-
     const compressionMethod = this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
     const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
 
-    view.setUint32(0, LOCAL_FILE_HEADER_SIG, true);
-    view.setUint16(4, VERSION_NEEDED, true);
-    view.setUint16(6, flags, true);
-    view.setUint16(8, compressionMethod, true);
-    view.setUint16(10, this.dosTime, true);
-    view.setUint16(12, this.dosDate, true);
-    // CRC, compressed size, uncompressed size = 0 (in data descriptor)
-    view.setUint32(14, 0, true);
-    view.setUint32(18, 0, true);
-    view.setUint32(22, 0, true);
-    view.setUint16(26, this.nameBytes.length, true);
-    view.setUint16(28, this.extraField.length, true);
-
-    header.set(this.nameBytes, 30);
-    if (this.extraField.length > 0) {
-      header.set(this.extraField, 30 + this.nameBytes.length);
-    }
-    return header;
+    // CRC + sizes are written via data descriptor for true streaming.
+    return buildLocalFileHeader({
+      fileName: this.nameBytes,
+      extraField: this.extraField,
+      flags,
+      compressionMethod,
+      dosTime: this.dosTime,
+      dosDate: this.dosDate,
+      crc32: 0,
+      compressedSize: 0,
+      uncompressedSize: 0,
+      versionNeeded: VERSION_NEEDED
+    });
   }
 
   private _enqueueData(data: Uint8Array, final: boolean): void {
@@ -322,14 +316,7 @@ export class ZipDeflateFile {
   private _emitDataDescriptor(): void {
     const crcValue = crc32Finalize(this._crc);
 
-    // Data Descriptor: 16 bytes
-    const descriptor = new Uint8Array(16);
-    const view = new DataView(descriptor.buffer);
-
-    view.setUint32(0, DATA_DESCRIPTOR_SIG, true);
-    view.setUint32(4, crcValue, true);
-    view.setUint32(8, this._compressedSize, true);
-    view.setUint32(12, this._uncompressedSize, true);
+    const descriptor = buildDataDescriptor(crcValue, this._compressedSize, this._uncompressedSize);
 
     // Store entry info for central directory
     this._entryInfo = {
@@ -443,50 +430,36 @@ export class StreamingZip {
     const centralDirOffset = this.currentOffset;
     let centralDirSize = 0;
 
+    const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
+    const empty = new Uint8Array(0);
+
     for (const entry of this.entries) {
-      const header = new Uint8Array(46 + entry.name.length + entry.extraField.length);
-      const view = new DataView(header.buffer);
-
-      const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
-
-      view.setUint32(0, CENTRAL_DIR_HEADER_SIG, true);
-      view.setUint16(4, VERSION_MADE_BY, true);
-      view.setUint16(6, VERSION_NEEDED, true);
-      view.setUint16(8, flags, true);
-      view.setUint16(10, entry.compressionMethod, true);
-      view.setUint16(12, entry.dosTime, true);
-      view.setUint16(14, entry.dosDate, true);
-      view.setUint32(16, entry.crc, true);
-      view.setUint32(20, entry.compressedSize, true);
-      view.setUint32(24, entry.uncompressedSize, true);
-      view.setUint16(28, entry.name.length, true);
-      view.setUint16(30, entry.extraField.length, true);
-      view.setUint16(32, 0, true);
-      view.setUint16(34, 0, true);
-      view.setUint16(36, 0, true);
-      view.setUint32(38, 0, true);
-      view.setUint32(42, entry.offset, true);
-
-      header.set(entry.name, 46);
-      if (entry.extraField.length > 0) {
-        header.set(entry.extraField, 46 + entry.name.length);
-      }
+      const header = buildCentralDirectoryHeader({
+        fileName: entry.name,
+        extraField: entry.extraField,
+        comment: empty,
+        flags,
+        compressionMethod: entry.compressionMethod,
+        dosTime: entry.dosTime,
+        dosDate: entry.dosDate,
+        crc32: entry.crc,
+        compressedSize: entry.compressedSize,
+        uncompressedSize: entry.uncompressedSize,
+        localHeaderOffset: entry.offset,
+        versionMadeBy: VERSION_MADE_BY,
+        versionNeeded: VERSION_NEEDED
+      });
 
       centralDirSize += header.length;
       this.callback(null, header, false);
     }
 
-    const eocd = new Uint8Array(22);
-    const eocdView = new DataView(eocd.buffer);
-
-    eocdView.setUint32(0, END_OF_CENTRAL_DIR_SIG, true);
-    eocdView.setUint16(4, 0, true);
-    eocdView.setUint16(6, 0, true);
-    eocdView.setUint16(8, this.entries.length, true);
-    eocdView.setUint16(10, this.entries.length, true);
-    eocdView.setUint32(12, centralDirSize, true);
-    eocdView.setUint32(16, centralDirOffset, true);
-    eocdView.setUint16(20, 0, true);
+    const eocd = buildEndOfCentralDirectory({
+      entryCount: this.entries.length,
+      centralDirSize,
+      centralDirOffset,
+      comment: empty
+    });
 
     this.callback(null, eocd, true);
   }
