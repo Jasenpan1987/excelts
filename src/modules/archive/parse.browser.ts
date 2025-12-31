@@ -6,36 +6,26 @@
  * Uses the browser Duplex stream implementation for compatibility.
  */
 
-import { Duplex, PassThrough, pipeline, concatUint8Arrays } from "../stream";
-import { readUint32LE, writeUint32LE } from "./utils/binary";
+import { Duplex, PassThrough, concatUint8Arrays } from "../stream";
+import { writeUint32LE } from "./utils/binary";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
 import {
+  runParseLoop,
+  type CrxHeader,
+  type EntryProps,
+  type EntryVars,
+  type InflateFactory,
+  type ParseDriverState,
+  type ParseEmitter,
+  type ParseIO,
+  type ParseOptions,
+  type ZipEntry,
   scanValidatedDataDescriptor,
-  type ValidatedDataDescriptorScanResult,
-  autodrain,
-  bufferStream,
-  buildZipEntryProps,
-  consumeCentralDirectoryFileHeader,
-  consumeEndOfCentralDirectoryRecord,
-  decodeZipEntryPath,
-  type DrainStream,
-  getZipEntryType,
-  isFileSizeKnown,
-  parseExtraField,
-  type ZipExtraFields,
-  readCrxHeader,
-  readDataDescriptor,
-  readLocalFileHeader,
-  resolveZipEntryLastModifiedDateTime
+  type ValidatedDataDescriptorScanResult
 } from "./parse.base";
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
-import {
-  CENTRAL_DIR_HEADER_SIG,
-  DATA_DESCRIPTOR_SIG,
-  END_OF_CENTRAL_DIR_SIG,
-  LOCAL_FILE_HEADER_SIG
-} from "./zip-constants";
+import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
 
 // =============================================================================
 // Browser Support Detection
@@ -351,58 +341,13 @@ function createInflateRaw(): Duplex {
 // Utilities
 // =============================================================================
 
-const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
 const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 // =============================================================================
 // Types
 // =============================================================================
 
-export interface ParseOptions {
-  verbose?: boolean;
-  forceStream?: boolean;
-}
-
-export interface CrxHeader {
-  version: number | null;
-  pubKeyLength: number | null;
-  signatureLength: number | null;
-  publicKey?: Uint8Array;
-  signature?: Uint8Array;
-}
-
-export interface EntryVars {
-  versionsNeededToExtract: number | null;
-  flags: number | null;
-  compressionMethod: number | null;
-  lastModifiedTime: number | null;
-  lastModifiedDate: number | null;
-  crc32: number | null;
-  compressedSize: number;
-  uncompressedSize: number;
-  fileNameLength: number | null;
-  extraFieldLength: number | null;
-  lastModifiedDateTime?: Date;
-  crxHeader?: CrxHeader;
-}
-
-export interface EntryProps {
-  path: string;
-  pathBuffer: Uint8Array;
-  flags: { isUnicode: boolean };
-}
-
-export interface ZipEntry extends PassThrough {
-  path: string;
-  props: EntryProps;
-  type: "Directory" | "File";
-  vars: EntryVars;
-  extraFields: ZipExtraFields;
-  size?: number;
-  __autodraining?: boolean;
-  autodrain: () => DrainStream;
-  buffer: () => Promise<Uint8Array>;
-}
+export type { CrxHeader, EntryProps, EntryVars, ParseOptions, ZipEntry };
 
 // =============================================================================
 // Parse Class - Browser Version (extends Duplex)
@@ -420,10 +365,8 @@ export class Parse extends Duplex {
   private readonly _buffer = new ByteQueue();
   private _finished = false;
   private _pendingResolve?: () => void;
-  private _reachedCD = false;
-  private _parsingDone: Promise<void>;
-  private _resolveParsingDone!: () => void;
-  private _rejectParsingDone!: (err: Error) => void;
+  private _driverState: ParseDriverState = {};
+  private _parsingDone: Promise<void> = Promise.resolve();
 
   crxHeader?: CrxHeader;
   __emittedError?: Error;
@@ -445,27 +388,53 @@ export class Parse extends Duplex {
 
     this._opts = opts;
 
-    this._parsingDone = new Promise((resolve, reject) => {
-      this._resolveParsingDone = resolve;
-      this._rejectParsingDone = reject;
-    });
+    const io: ParseIO = {
+      pull: (length: number) => this._pull(length),
+      pullUntil: (pattern: Uint8Array, includeEof?: boolean) =>
+        this._pullUntil(pattern, includeEof),
+      stream: (length: number) => this._stream(length),
+      streamUntilDataDescriptor: () => this._streamUntilDataDescriptor(),
+      setDone: () => {
+        this.push(null);
+      }
+    };
 
-    this.on("finish", () => {
-      this.emit("close");
-    });
+    const emitter: ParseEmitter = {
+      emitEntry: (entry: ZipEntry) => {
+        this.emit("entry", entry);
+      },
+      pushEntry: (entry: ZipEntry) => {
+        this.push(entry);
+      },
+      // Browser version historically only pushed entries when forceStream=true.
+      // Keep this behavior to avoid changing stream piping semantics.
+      pushEntryIfPiped: (_entry: ZipEntry) => {
+        return;
+      },
+      emitCrxHeader: (header: CrxHeader) => {
+        this.crxHeader = header;
+        this.emit("crx-header", header);
+      },
+      emitError: (err: Error) => {
+        this.__emittedError = err;
+        this.emit("error", err);
+      },
+      emitClose: () => {
+        this.emit("close");
+      }
+    };
+
+    const inflateFactory: InflateFactory = () => createInflateRaw();
 
     queueMicrotask(() => {
-      this._readRecord()
-        .then(() => {
-          this._resolveParsingDone();
-        })
-        .catch((e: Error) => {
-          if (!this.__emittedError || this.__emittedError !== e) {
-            this.__emittedError = e;
-            this.emit("error", e);
-          }
-          this._rejectParsingDone(e);
-        });
+      this._parsingDone = runParseLoop(this._opts, io, emitter, inflateFactory, this._driverState);
+      this._parsingDone.catch((e: Error) => {
+        if (!this.__emittedError || this.__emittedError !== e) {
+          this.__emittedError = e;
+          this.emit("error", e);
+        }
+        this.emit("close");
+      });
     });
   }
 
@@ -575,10 +544,7 @@ export class Parse extends Duplex {
     return output;
   }
 
-  private _streamUntilDataDescriptor(): {
-    output: PassThrough;
-    compressedSizePromise: Promise<number>;
-  } {
+  private _streamUntilDataDescriptor(): PassThrough {
     const output = new PassThrough();
     const dataDescSig = dataDescriptorSignature;
     let done = false;
@@ -588,10 +554,6 @@ export class Parse extends Duplex {
     // Keep enough bytes to validate: descriptor(16) + next record sig(4) = 20.
     // Signature split across chunks is handled by the scan cursor overlap.
     const keepTailBytes = 20;
-    let resolveSize: (size: number) => void;
-    const compressedSizePromise = new Promise<number>(resolve => {
-      resolveSize = resolve;
-    });
 
     const pull = (): void => {
       if (done) {
@@ -613,7 +575,6 @@ export class Parse extends Duplex {
           done = true;
           this.removeListener("data-available", pull);
           output.end();
-          resolveSize(bytesEmitted);
           return;
         }
 
@@ -640,138 +601,7 @@ export class Parse extends Duplex {
 
     this.on("data-available", pull);
     queueMicrotask(() => pull());
-    return { output, compressedSizePromise };
-  }
-
-  private async _readRecord(): Promise<void> {
-    const data = await this._pull(4);
-    if (data.length === 0) {
-      return;
-    }
-
-    const signature = readUint32LE(data, 0);
-
-    switch (signature) {
-      case 0x34327243:
-        await this._readCrxHeader();
-        return this._readRecord();
-
-      case LOCAL_FILE_HEADER_SIG:
-        await this._readFile();
-        return this._readRecord();
-
-      case CENTRAL_DIR_HEADER_SIG:
-        this._reachedCD = true;
-        await this._readCentralDirectoryFileHeader();
-        return this._readRecord();
-
-      case END_OF_CENTRAL_DIR_SIG:
-        await this._readEndOfCentralDirectoryRecord();
-        return;
-
-      default:
-        if (this._reachedCD) {
-          await this._pullUntil(endDirectorySignature, true);
-          await this._readEndOfCentralDirectoryRecord();
-          return;
-        }
-        throw new Error("invalid signature: 0x" + signature.toString(16));
-    }
-  }
-
-  private async _readCrxHeader(): Promise<void> {
-    this.crxHeader = await readCrxHeader(async length => this._pull(length));
-    this.emit("crx-header", this.crxHeader);
-  }
-
-  private async _readFile(): Promise<void> {
-    const {
-      vars: headerVars,
-      fileNameBuffer,
-      extraFieldData
-    } = await readLocalFileHeader(async length => this._pull(length));
-    const vars = headerVars as unknown as EntryVars;
-
-    if (this.crxHeader) {
-      vars.crxHeader = this.crxHeader;
-    }
-
-    const fileName = decodeZipEntryPath(fileNameBuffer);
-    const extra = parseExtraField(extraFieldData, vars);
-    vars.lastModifiedDateTime = resolveZipEntryLastModifiedDateTime(vars, extra);
-
-    const entry = new PassThrough() as ZipEntry;
-    let autodraining = false;
-
-    entry.path = fileName;
-    entry.props = buildZipEntryProps(fileName, fileNameBuffer, vars.flags) as EntryProps;
-    entry.type = getZipEntryType(fileName, vars.uncompressedSize);
-    entry.vars = vars;
-    entry.extraFields = extra;
-
-    entry.autodrain = function () {
-      autodraining = true;
-      return autodrain(entry as any);
-    };
-
-    entry.buffer = () => bufferStream(entry as any);
-
-    if (this._opts.verbose) {
-      if (entry.type === "Directory") {
-        console.log("   creating:", fileName);
-      } else if (vars.compressionMethod === 0) {
-        console.log(" extracting:", fileName);
-      } else {
-        console.log("  inflating:", fileName);
-      }
-    }
-
-    const fileSizeKnown = isFileSizeKnown(vars.flags, vars.compressedSize);
-
-    entry.__autodraining = autodraining;
-    const inflater =
-      vars.compressionMethod && !autodraining ? createInflateRaw() : new PassThrough();
-
-    let pipelinePromise: Promise<void>;
-
-    if (fileSizeKnown) {
-      entry.size = vars.uncompressedSize;
-      pipelinePromise = pipeline(
-        this._stream(vars.compressedSize) as any,
-        inflater as any,
-        entry as any
-      ) as Promise<void>;
-    } else {
-      const { output, compressedSizePromise } = this._streamUntilDataDescriptor();
-      pipelinePromise = (
-        pipeline(output as any, inflater as any, entry as any) as Promise<void>
-      ).then(async () => {
-        await compressedSizePromise;
-        await this._processDataDescriptor(entry);
-      });
-    }
-
-    if (this._opts.forceStream) {
-      this.push(entry);
-    } else {
-      this.emit("entry", entry);
-    }
-
-    await pipelinePromise;
-  }
-
-  private async _processDataDescriptor(entry: ZipEntry): Promise<void> {
-    const vars = await readDataDescriptor(async length => this._pull(length));
-    entry.size = vars.uncompressedSize || 0;
-  }
-
-  private async _readCentralDirectoryFileHeader(): Promise<void> {
-    await consumeCentralDirectoryFileHeader(async length => this._pull(length));
-  }
-
-  private async _readEndOfCentralDirectoryRecord(): Promise<void> {
-    await consumeEndOfCentralDirectoryRecord(async length => this._pull(length));
-    this.push(null);
+    return output;
   }
 
   promise(): Promise<void> {

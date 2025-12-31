@@ -1,33 +1,20 @@
 import zlib from "zlib";
-import { PassThrough, pipeline, type Transform } from "../stream";
-import { readUint32LE, writeUint32LE } from "./utils/binary";
+import { PassThrough, type Transform } from "../stream";
+import { writeUint32LE } from "./utils/binary";
 import {
-  autodrain,
-  bufferStream,
-  buildZipEntryProps,
-  consumeCentralDirectoryFileHeader,
-  consumeEndOfCentralDirectoryRecord,
-  decodeZipEntryPath,
-  type CrxHeader,
-  type DrainStream,
-  getZipEntryType,
-  isFileSizeKnown,
-  parseExtraField,
   PullStream,
-  readCrxHeader,
-  readDataDescriptor,
-  readLocalFileHeader,
-  resolveZipEntryLastModifiedDateTime,
+  runParseLoop,
   scanValidatedDataDescriptor,
-  type ValidatedDataDescriptorScanResult,
-  type ZipExtraFields
+  type EntryProps,
+  type EntryVars,
+  type ParseDriverState,
+  type ParseEmitter,
+  type ParseIO,
+  type ParseOptions,
+  type ZipEntry,
+  type ValidatedDataDescriptorScanResult
 } from "./parse.base";
-import {
-  CENTRAL_DIR_HEADER_SIG,
-  DATA_DESCRIPTOR_SIG,
-  END_OF_CENTRAL_DIR_SIG,
-  LOCAL_FILE_HEADER_SIG
-} from "./zip-constants";
+import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
 
 /**
  * Creates an InflateRaw stream using Node.js native zlib.
@@ -38,47 +25,8 @@ function createInflateRaw(): Transform {
 
 export type { CrxHeader } from "./parse.base";
 
-export interface ParseOptions {
-  verbose?: boolean;
-  forceStream?: boolean;
-}
+export type { EntryProps, EntryVars, ParseOptions, ZipEntry };
 
-export interface EntryVars {
-  versionsNeededToExtract: number | null;
-  flags: number | null;
-  compressionMethod: number | null;
-  lastModifiedTime: number | null;
-  lastModifiedDate: number | null;
-  crc32: number | null;
-  compressedSize: number | null;
-  uncompressedSize: number | null;
-  fileNameLength: number | null;
-  extraFieldLength: number | null;
-  lastModifiedDateTime?: Date;
-  crxHeader?: CrxHeader;
-}
-
-export interface EntryProps {
-  path: string;
-  pathBuffer: Uint8Array;
-  flags: {
-    isUnicode: boolean;
-  };
-}
-
-export interface ZipEntry extends PassThrough {
-  path: string;
-  props: EntryProps;
-  type: "Directory" | "File";
-  vars: EntryVars;
-  extraFields: ZipExtraFields;
-  size?: number;
-  __autodraining?: boolean;
-  autodrain: () => DrainStream;
-  buffer: () => Promise<Uint8Array>;
-}
-
-const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
 const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 export type ParseStream = PullStream & {
@@ -90,163 +38,58 @@ export function createParseClass(createInflateRawFn: () => Transform | PassThrou
 } {
   return class Parse extends PullStream {
     private _opts: ParseOptions;
-    crxHeader?: CrxHeader;
-    reachedCD?: boolean;
+    private _driverState: ParseDriverState = {};
 
     constructor(opts: ParseOptions = {}) {
       super();
       this._opts = opts;
 
-      // Parse records as data arrives. Only emit `close` when parsing is complete.
-      // Emitting `close` on writable `finish` can prematurely stop consumers that
-      // are waiting for entries while inflate pipelines are still running.
-      this._readRecord()
-        .then(() => {
+      const io: ParseIO = {
+        pull: async (length: number) => this.pull(length),
+        pullUntil: async (pattern: Uint8Array, includeEof?: boolean) =>
+          this.pull(pattern, includeEof),
+        stream: (length: number) => this.stream(length),
+        streamUntilDataDescriptor: () => this._streamUntilValidatedDataDescriptor(),
+        setDone: () => {
+          this.end();
+          this.push(null);
+        }
+      };
+
+      const emitter: ParseEmitter = {
+        emitEntry: (entry: ZipEntry) => {
+          this.emit("entry", entry);
+        },
+        pushEntry: (entry: ZipEntry) => {
+          this.push(entry);
+        },
+        pushEntryIfPiped: (entry: ZipEntry) => {
+          const state = (this as any)._readableState;
+          if (state.pipesCount || (state.pipes && state.pipes.length)) {
+            this.push(entry);
+          }
+        },
+        emitCrxHeader: header => {
+          (this as any).crxHeader = header;
+          this.emit("crx-header", header);
+        },
+        emitError: err => {
+          this.emit("error", err);
+        },
+        emitClose: () => {
           this.emit("close");
-        })
-        .catch((e: Error) => {
+        }
+      };
+
+      // Parse records as data arrives. Only emit `close` when parsing is complete.
+      runParseLoop(this._opts, io, emitter, createInflateRawFn, this._driverState).catch(
+        (e: Error) => {
           if (!this.__emittedError || this.__emittedError !== e) {
             this.emit("error", e);
           }
           this.emit("close");
-        });
-    }
-
-    private async _readRecord(): Promise<void> {
-      const data = await this.pull(4);
-      if (data.length === 0) {
-        return;
-      }
-
-      const signature = readUint32LE(data, 0);
-
-      if (signature === 0x34327243) {
-        const shouldLoop = await this._readCrxHeader();
-        if (shouldLoop) {
-          return this._readRecord();
         }
-        return;
-      }
-      if (signature === LOCAL_FILE_HEADER_SIG) {
-        const shouldLoop = await this._readFile();
-        if (shouldLoop) {
-          return this._readRecord();
-        }
-        return;
-      } else if (signature === CENTRAL_DIR_HEADER_SIG) {
-        this.reachedCD = true;
-        const shouldLoop = await this._readCentralDirectoryFileHeader();
-        if (shouldLoop) {
-          return this._readRecord();
-        }
-        return;
-      } else if (signature === END_OF_CENTRAL_DIR_SIG) {
-        await this._readEndOfCentralDirectoryRecord();
-        return;
-      } else if (this.reachedCD) {
-        // _readEndOfCentralDirectoryRecord expects the EOCD signature to be consumed
-        // so set includeEof=true
-        const includeEof = true;
-        await this.pull(endDirectorySignature, includeEof);
-        await this._readEndOfCentralDirectoryRecord();
-        return;
-      } else {
-        this.emit("error", new Error("invalid signature: 0x" + signature.toString(16)));
-      }
-    }
-
-    private async _readCrxHeader(): Promise<boolean> {
-      this.crxHeader = await readCrxHeader(async length => this.pull(length));
-      this.emit("crx-header", this.crxHeader);
-      return true;
-    }
-
-    private async _readFile(): Promise<boolean> {
-      const {
-        vars: headerVars,
-        fileNameBuffer,
-        extraFieldData
-      } = await readLocalFileHeader(async length => this.pull(length));
-      const vars = headerVars as unknown as EntryVars;
-
-      if (this.crxHeader) {
-        vars.crxHeader = this.crxHeader;
-      }
-
-      const fileName = decodeZipEntryPath(fileNameBuffer);
-
-      const entry = new PassThrough() as ZipEntry;
-      let __autodraining = false;
-
-      entry.autodrain = function () {
-        __autodraining = true;
-        return autodrain(entry);
-      };
-
-      entry.buffer = function () {
-        return bufferStream(entry);
-      };
-
-      entry.path = fileName;
-      entry.props = buildZipEntryProps(fileName, fileNameBuffer, vars.flags) as EntryProps;
-      entry.type = getZipEntryType(fileName, vars.uncompressedSize || 0);
-
-      if (this._opts.verbose) {
-        if (entry.type === "Directory") {
-          console.log("   creating:", fileName);
-        } else if (entry.type === "File") {
-          if (vars.compressionMethod === 0) {
-            console.log(" extracting:", fileName);
-          } else {
-            console.log("  inflating:", fileName);
-          }
-        }
-      }
-
-      const extra = parseExtraField(extraFieldData, vars);
-      vars.lastModifiedDateTime = resolveZipEntryLastModifiedDateTime(vars, extra);
-
-      entry.vars = vars;
-      entry.extraFields = extra;
-
-      if (this._opts.forceStream) {
-        this.push(entry);
-      } else {
-        this.emit("entry", entry);
-
-        const state = (this as any)._readableState;
-        if (state.pipesCount || (state.pipes && state.pipes.length)) {
-          this.push(entry);
-        }
-      }
-
-      if (this._opts.verbose) {
-        console.log({
-          filename: fileName,
-          vars: vars,
-          extraFields: entry.extraFields
-        });
-      }
-
-      const fileSizeKnown = isFileSizeKnown(vars.flags, vars.compressedSize);
-
-      entry.__autodraining = __autodraining; // expose __autodraining for test purposes
-      const inflater =
-        vars.compressionMethod && !__autodraining ? createInflateRawFn() : new PassThrough();
-
-      return new Promise<boolean>((resolve, reject) => {
-        const source = fileSizeKnown
-          ? this.stream(vars.compressedSize || 0)
-          : this._streamUntilValidatedDataDescriptor();
-
-        pipeline(source as any, inflater as any, entry as any)
-          .then(() => {
-            return fileSizeKnown
-              ? resolve(true)
-              : this._processDataDescriptor(entry).then(resolve).catch(reject);
-          })
-          .catch(reject);
-      });
+      );
     }
 
     /**
@@ -327,23 +170,6 @@ export function createParseClass(createInflateRawFn: () => Transform | PassThrou
       this.on("chunk", onChunk);
       queueMicrotask(onChunk);
       return output;
-    }
-
-    private async _processDataDescriptor(entry: ZipEntry): Promise<boolean> {
-      const vars = await readDataDescriptor(async length => this.pull(length));
-      entry.size = vars.uncompressedSize || 0;
-      return true;
-    }
-
-    private async _readCentralDirectoryFileHeader(): Promise<boolean> {
-      await consumeCentralDirectoryFileHeader(async length => this.pull(length));
-      return true;
-    }
-
-    private async _readEndOfCentralDirectoryRecord(): Promise<void> {
-      await consumeEndOfCentralDirectoryRecord(async length => this.pull(length));
-      this.end();
-      this.push(null);
     }
 
     promise(): Promise<void> {

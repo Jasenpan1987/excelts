@@ -1,8 +1,16 @@
 import { parseDosDateTimeUTC, resolveZipLastModifiedDateFromUnixSeconds } from "./utils/timestamps";
-import { Duplex, PassThrough, Transform, concatUint8Arrays, type Readable } from "../stream";
+import {
+  Duplex,
+  PassThrough,
+  Transform,
+  concatUint8Arrays,
+  pipeline,
+  type Readable
+} from "../stream";
 import { parse as parseBuffer } from "./utils/parse-buffer";
 import { ByteQueue } from "./byte-queue";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
+import { readUint32LE, writeUint32LE } from "./utils/binary";
 import { parseZipExtraFields, type ZipExtraFields, type ZipVars } from "./utils/zip-extra-fields";
 import {
   CENTRAL_DIR_HEADER_SIG,
@@ -595,4 +603,219 @@ export function scanValidatedDataDescriptor(
   result.foundIndex = -1;
   result.nextSearchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
   return result;
+}
+
+// =============================================================================
+// Shared Parse Loop (used by Node + Browser)
+// =============================================================================
+
+export interface ParseOptions {
+  verbose?: boolean;
+  forceStream?: boolean;
+}
+
+export interface EntryVars {
+  versionsNeededToExtract: number | null;
+  flags: number | null;
+  compressionMethod: number | null;
+  lastModifiedTime: number | null;
+  lastModifiedDate: number | null;
+  crc32: number | null;
+  compressedSize: number | null;
+  uncompressedSize: number | null;
+  fileNameLength: number | null;
+  extraFieldLength: number | null;
+  lastModifiedDateTime?: Date;
+  crxHeader?: CrxHeader;
+}
+
+export interface EntryProps {
+  path: string;
+  pathBuffer: Uint8Array;
+  flags: {
+    isUnicode: boolean;
+  };
+}
+
+export interface ZipEntry extends PassThrough {
+  path: string;
+  props: EntryProps;
+  type: "Directory" | "File";
+  vars: EntryVars;
+  extraFields: ZipExtraFields;
+  size?: number;
+  __autodraining?: boolean;
+  autodrain: () => DrainStream;
+  buffer: () => Promise<Uint8Array>;
+}
+
+export interface ParseDriverState {
+  crxHeader?: CrxHeader;
+  reachedCD?: boolean;
+}
+
+export interface ParseIO {
+  pull(length: number): Promise<Uint8Array>;
+  pullUntil(pattern: Uint8Array, includeEof?: boolean): Promise<Uint8Array>;
+  stream(length: number): PassThrough;
+  streamUntilDataDescriptor(): PassThrough;
+  setDone(): void;
+}
+
+export interface ParseEmitter {
+  emitEntry(entry: ZipEntry): void;
+  pushEntry(entry: ZipEntry): void;
+  pushEntryIfPiped(entry: ZipEntry): void;
+  emitCrxHeader(header: CrxHeader): void;
+  emitError(err: Error): void;
+  emitClose(): void;
+}
+
+export type InflateFactory = () => Transform | Duplex | PassThrough;
+
+const endDirectorySignature = writeUint32LE(END_OF_CENTRAL_DIR_SIG);
+
+export async function runParseLoop(
+  opts: ParseOptions,
+  io: ParseIO,
+  emitter: ParseEmitter,
+  inflateFactory: InflateFactory,
+  state: ParseDriverState
+): Promise<void> {
+  while (true) {
+    const sigBytes = await io.pull(4);
+    if (sigBytes.length === 0) {
+      emitter.emitClose();
+      return;
+    }
+
+    const signature = readUint32LE(sigBytes, 0);
+
+    if (signature === 0x34327243) {
+      state.crxHeader = await readCrxHeader(async length => io.pull(length));
+      emitter.emitCrxHeader(state.crxHeader);
+      continue;
+    }
+
+    if (signature === LOCAL_FILE_HEADER_SIG) {
+      await readFileRecord(opts, io, emitter, inflateFactory, state);
+      continue;
+    }
+
+    if (signature === CENTRAL_DIR_HEADER_SIG) {
+      state.reachedCD = true;
+      await consumeCentralDirectoryFileHeader(async length => io.pull(length));
+      continue;
+    }
+
+    if (signature === END_OF_CENTRAL_DIR_SIG) {
+      await consumeEndOfCentralDirectoryRecord(async length => io.pull(length));
+      io.setDone();
+      emitter.emitClose();
+      return;
+    }
+
+    if (state.reachedCD) {
+      // We are in central directory trailing data; resync by scanning for EOCD signature.
+      // consumeEndOfCentralDirectoryRecord expects the EOCD signature to be consumed, so includeEof=true.
+      const includeEof = true;
+      await io.pullUntil(endDirectorySignature, includeEof);
+      await consumeEndOfCentralDirectoryRecord(async length => io.pull(length));
+      io.setDone();
+      emitter.emitClose();
+      return;
+    }
+
+    emitter.emitError(new Error("invalid signature: 0x" + signature.toString(16)));
+    emitter.emitClose();
+    return;
+  }
+}
+
+async function readFileRecord(
+  opts: ParseOptions,
+  io: ParseIO,
+  emitter: ParseEmitter,
+  inflateFactory: InflateFactory,
+  state: ParseDriverState
+): Promise<void> {
+  const {
+    vars: headerVars,
+    fileNameBuffer,
+    extraFieldData
+  } = await readLocalFileHeader(async l => io.pull(l));
+  const vars = headerVars as unknown as EntryVars;
+
+  if (state.crxHeader) {
+    vars.crxHeader = state.crxHeader;
+  }
+
+  const fileName = decodeZipEntryPath(fileNameBuffer);
+
+  const entry = new PassThrough() as ZipEntry;
+  let autodraining = false;
+
+  entry.autodrain = function () {
+    autodraining = true;
+    entry.__autodraining = true;
+    return autodrain(entry);
+  };
+
+  entry.buffer = function () {
+    return bufferStream(entry);
+  };
+
+  entry.path = fileName;
+  entry.props = buildZipEntryProps(fileName, fileNameBuffer, vars.flags) as EntryProps;
+  entry.type = getZipEntryType(fileName, vars.uncompressedSize || 0);
+
+  if (opts.verbose) {
+    if (entry.type === "Directory") {
+      console.log("   creating:", fileName);
+    } else if (entry.type === "File") {
+      if (vars.compressionMethod === 0) {
+        console.log(" extracting:", fileName);
+      } else {
+        console.log("  inflating:", fileName);
+      }
+    }
+  }
+
+  const extra = parseExtraField(extraFieldData, vars);
+  vars.lastModifiedDateTime = resolveZipEntryLastModifiedDateTime(vars, extra);
+
+  entry.vars = vars;
+  entry.extraFields = extra;
+  entry.__autodraining = autodraining;
+
+  const fileSizeKnown = isFileSizeKnown(vars.flags, vars.compressedSize);
+  if (fileSizeKnown) {
+    entry.size = vars.uncompressedSize || 0;
+  }
+
+  if (opts.forceStream) {
+    emitter.pushEntry(entry);
+  } else {
+    emitter.emitEntry(entry);
+    emitter.pushEntryIfPiped(entry);
+  }
+
+  if (opts.verbose) {
+    console.log({
+      filename: fileName,
+      vars: vars,
+      extraFields: entry.extraFields
+    });
+  }
+
+  const inflater = vars.compressionMethod && !autodraining ? inflateFactory() : new PassThrough();
+
+  if (fileSizeKnown) {
+    await pipeline(io.stream(vars.compressedSize || 0) as any, inflater as any, entry as any);
+    return;
+  }
+
+  await pipeline(io.streamUntilDataDescriptor() as any, inflater as any, entry as any);
+  const dd = await readDataDescriptor(async l => io.pull(l));
+  entry.size = dd.uncompressedSize || 0;
 }
