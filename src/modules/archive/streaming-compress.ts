@@ -8,9 +8,8 @@
 import { createDeflateRaw, createInflateRaw, constants, type DeflateRaw } from "zlib";
 import { Transform, type TransformCallback } from "../stream";
 
-export interface StreamCompressOptions {
-  level?: number;
-}
+export type { StreamCompressOptions } from "./streaming-compress.browser";
+import type { StreamCompressOptions } from "./streaming-compress.browser";
 
 /**
  * Wrapper around zlib DeflateRaw that flushes after every write

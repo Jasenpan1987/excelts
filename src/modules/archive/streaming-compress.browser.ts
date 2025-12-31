@@ -15,6 +15,12 @@ export interface StreamCompressOptions {
   level?: number;
 }
 
+type StreamCallback = (err?: Error | null) => void;
+
+function asError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}
+
 /**
  * Check if browser supports deflate-raw CompressionStream
  * Does NOT cache - always checks current state (for testability)
@@ -31,25 +37,31 @@ export function hasDeflateRaw(): boolean {
   }
 }
 
-/**
- * Browser True Streaming Deflate using CompressionStream API
- * Simple EventEmitter-based - emits "data" as compressed chunks arrive
- */
-class TrueStreamingDeflate extends EventEmitter {
-  private compressionStream: CompressionStream;
+function hasInflateRaw(): boolean {
+  try {
+    if (typeof DecompressionStream === "undefined") {
+      return false;
+    }
+    new DecompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+class WebStreamCodec extends EventEmitter {
   private writer: WritableStreamDefaultWriter<Uint8Array>;
   private reader: ReadableStreamDefaultReader<Uint8Array>;
   private readPromise: Promise<void>;
   private ended = false;
 
-  constructor(_level: number) {
+  constructor(
+    writer: WritableStreamDefaultWriter<Uint8Array>,
+    reader: ReadableStreamDefaultReader<Uint8Array>
+  ) {
     super();
-    this.compressionStream = new CompressionStream("deflate-raw");
-    this.writer =
-      this.compressionStream.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
-    this.reader = this.compressionStream.readable.getReader();
-
-    // Start reading immediately - emit "data" events as compressed chunks arrive
+    this.writer = writer;
+    this.reader = reader;
     this.readPromise = this._startReading();
   }
 
@@ -66,14 +78,11 @@ class TrueStreamingDeflate extends EventEmitter {
       }
       this.emit("end");
     } catch (err) {
-      this.emit("error", err instanceof Error ? err : new Error(String(err)));
+      this.emit("error", asError(err));
     }
   }
 
-  /**
-   * Write data to compress - supports callback for async completion
-   */
-  write(chunk: Uint8Array, callback?: (err?: Error | null) => void): boolean {
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
     if (this.ended) {
       const err = new Error("write after end");
       if (callback) {
@@ -92,7 +101,7 @@ class TrueStreamingDeflate extends EventEmitter {
         }
       })
       .catch(err => {
-        const error = err instanceof Error ? err : new Error(String(err));
+        const error = asError(err);
         if (callback) {
           callback(error);
         } else {
@@ -103,10 +112,7 @@ class TrueStreamingDeflate extends EventEmitter {
     return true;
   }
 
-  /**
-   * End the stream
-   */
-  end(callback?: (err?: Error | null) => void): void {
+  end(callback?: StreamCallback): void {
     if (this.ended) {
       if (callback) {
         callback();
@@ -124,7 +130,7 @@ class TrueStreamingDeflate extends EventEmitter {
         }
       })
       .catch(err => {
-        const error = err instanceof Error ? err : new Error(String(err));
+        const error = asError(err);
         if (callback) {
           callback(error);
         } else {
@@ -139,6 +145,11 @@ class TrueStreamingDeflate extends EventEmitter {
       this.emit("error", err);
     }
     try {
+      this.reader.cancel(err);
+    } catch {
+      // Ignore
+    }
+    try {
       this.writer.abort(err);
     } catch {
       // Ignore
@@ -147,17 +158,74 @@ class TrueStreamingDeflate extends EventEmitter {
 }
 
 /**
- * Fallback Deflate - buffers all data, compresses at end
+ * Browser True Streaming Deflate using CompressionStream API
+ * Simple EventEmitter-based - emits "data" as compressed chunks arrive
  */
-class FallbackDeflate extends EventEmitter {
-  private chunks: Uint8Array[] = [];
-  private ended = false;
+class TrueStreamingDeflate extends EventEmitter {
+  private codec: WebStreamCodec;
 
   constructor(_level: number) {
     super();
+    const compressionStream = new CompressionStream("deflate-raw");
+    const writer =
+      compressionStream.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
+    const reader = compressionStream.readable.getReader();
+
+    this.codec = new WebStreamCodec(writer, reader);
+    this.codec.on("data", chunk => this.emit("data", chunk));
+    this.codec.on("end", () => this.emit("end"));
+    this.codec.on("error", err => this.emit("error", err));
   }
 
-  write(chunk: Uint8Array, callback?: (err?: Error | null) => void): boolean {
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
+    return this.codec.write(chunk, callback);
+  }
+
+  end(callback?: StreamCallback): void {
+    this.codec.end(callback);
+  }
+
+  destroy(err?: Error): void {
+    this.codec.destroy(err);
+  }
+}
+
+/**
+ * Fallback Deflate - buffers all data, compresses at end
+ */
+class FallbackDeflate extends EventEmitter {
+  private codec: BufferedCodec;
+
+  constructor(_level: number) {
+    super();
+    this.codec = new BufferedCodec(deflateRawCompressed);
+    this.codec.on("data", chunk => this.emit("data", chunk));
+    this.codec.on("end", () => this.emit("end"));
+    this.codec.on("error", err => this.emit("error", err));
+  }
+
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
+    return this.codec.write(chunk, callback);
+  }
+
+  end(callback?: StreamCallback): void {
+    this.codec.end(callback);
+  }
+
+  destroy(err?: Error): void {
+    this.codec.destroy(err);
+  }
+}
+
+class BufferedCodec extends EventEmitter {
+  private chunks: Uint8Array[] = [];
+  private ended = false;
+
+  constructor(private readonly process: (data: Uint8Array) => Uint8Array) {
+    super();
+  }
+
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
     if (this.ended) {
       const err = new Error("write after end");
       if (callback) {
@@ -175,7 +243,7 @@ class FallbackDeflate extends EventEmitter {
     return true;
   }
 
-  end(callback?: (err?: Error | null) => void): void {
+  end(callback?: StreamCallback): void {
     if (this.ended) {
       if (callback) {
         callback();
@@ -186,15 +254,14 @@ class FallbackDeflate extends EventEmitter {
 
     try {
       const data = concatUint8Arrays(this.chunks);
-
-      const compressed = deflateRawCompressed(data);
-      this.emit("data", compressed);
+      const output = this.process(data);
+      this.emit("data", output);
       this.emit("end");
       if (callback) {
         callback();
       }
     } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const error = asError(err);
       this.emit("error", error);
       if (callback) {
         callback(error);
@@ -229,105 +296,31 @@ export function createDeflateStream(
  * Browser True Streaming Inflate using DecompressionStream API
  */
 class TrueStreamingInflate extends EventEmitter {
-  private decompressionStream: DecompressionStream;
-  private writer: WritableStreamDefaultWriter<Uint8Array>;
-  private reader: ReadableStreamDefaultReader<Uint8Array>;
-  private readPromise: Promise<void>;
-  private ended = false;
+  private codec: WebStreamCodec;
 
   constructor() {
     super();
-    this.decompressionStream = new DecompressionStream("deflate-raw");
-    this.writer =
-      this.decompressionStream.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
-    this.reader = this.decompressionStream.readable.getReader();
-    this.readPromise = this._startReading();
+    const decompressionStream = new DecompressionStream("deflate-raw");
+    const writer =
+      decompressionStream.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
+    const reader = decompressionStream.readable.getReader();
+
+    this.codec = new WebStreamCodec(writer, reader);
+    this.codec.on("data", chunk => this.emit("data", chunk));
+    this.codec.on("end", () => this.emit("end"));
+    this.codec.on("error", err => this.emit("error", err));
   }
 
-  private async _startReading(): Promise<void> {
-    try {
-      while (true) {
-        const { value, done } = await this.reader.read();
-        if (done) {
-          break;
-        }
-        if (value) {
-          this.emit("data", value);
-        }
-      }
-      this.emit("end");
-    } catch (err) {
-      this.emit("error", err instanceof Error ? err : new Error(String(err)));
-    }
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
+    return this.codec.write(chunk, callback);
   }
 
-  write(chunk: Uint8Array, callback?: (err?: Error | null) => void): boolean {
-    if (this.ended) {
-      const err = new Error("write after end");
-      if (callback) {
-        callback(err);
-      } else {
-        this.emit("error", err);
-      }
-      return false;
-    }
-
-    this.writer
-      .write(chunk)
-      .then(() => {
-        if (callback) {
-          callback();
-        }
-      })
-      .catch(err => {
-        const error = err instanceof Error ? err : new Error(String(err));
-        if (callback) {
-          callback(error);
-        } else {
-          this.emit("error", error);
-        }
-      });
-
-    return true;
-  }
-
-  end(callback?: (err?: Error | null) => void): void {
-    if (this.ended) {
-      if (callback) {
-        callback();
-      }
-      return;
-    }
-    this.ended = true;
-
-    this.writer
-      .close()
-      .then(() => this.readPromise)
-      .then(() => {
-        if (callback) {
-          callback();
-        }
-      })
-      .catch(err => {
-        const error = err instanceof Error ? err : new Error(String(err));
-        if (callback) {
-          callback(error);
-        } else {
-          this.emit("error", error);
-        }
-      });
+  end(callback?: StreamCallback): void {
+    this.codec.end(callback);
   }
 
   destroy(err?: Error): void {
-    this.ended = true;
-    if (err) {
-      this.emit("error", err);
-    }
-    try {
-      this.writer.abort(err);
-    } catch {
-      // Ignore
-    }
+    this.codec.destroy(err);
   }
 }
 
@@ -335,63 +328,26 @@ class TrueStreamingInflate extends EventEmitter {
  * Fallback Inflate - buffers all data, decompresses at end
  */
 class FallbackInflate extends EventEmitter {
-  private chunks: Uint8Array[] = [];
-  private ended = false;
+  private codec: BufferedCodec;
 
   constructor() {
     super();
+    this.codec = new BufferedCodec(inflateRaw);
+    this.codec.on("data", chunk => this.emit("data", chunk));
+    this.codec.on("end", () => this.emit("end"));
+    this.codec.on("error", err => this.emit("error", err));
   }
 
-  write(chunk: Uint8Array, callback?: (err?: Error | null) => void): boolean {
-    if (this.ended) {
-      const err = new Error("write after end");
-      if (callback) {
-        callback(err);
-      } else {
-        this.emit("error", err);
-      }
-      return false;
-    }
-
-    this.chunks.push(chunk);
-    if (callback) {
-      queueMicrotask(() => callback());
-    }
-    return true;
+  write(chunk: Uint8Array, callback?: StreamCallback): boolean {
+    return this.codec.write(chunk, callback);
   }
 
-  end(callback?: (err?: Error | null) => void): void {
-    if (this.ended) {
-      if (callback) {
-        callback();
-      }
-      return;
-    }
-    this.ended = true;
-
-    try {
-      const data = concatUint8Arrays(this.chunks);
-
-      const decompressed = inflateRaw(data);
-      this.emit("data", decompressed);
-      this.emit("end");
-      if (callback) {
-        callback();
-      }
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      this.emit("error", error);
-      if (callback) {
-        callback(error);
-      }
-    }
+  end(callback?: StreamCallback): void {
+    this.codec.end(callback);
   }
 
   destroy(err?: Error): void {
-    this.ended = true;
-    if (err) {
-      this.emit("error", err);
-    }
+    this.codec.destroy(err);
   }
 }
 
@@ -399,7 +355,7 @@ class FallbackInflate extends EventEmitter {
  * Create a streaming INFLATE decompressor
  */
 export function createInflateStream(): TrueStreamingInflate | FallbackInflate {
-  if (hasDeflateRaw()) {
+  if (hasInflateRaw()) {
     return new TrueStreamingInflate();
   } else {
     return new FallbackInflate();
