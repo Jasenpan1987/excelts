@@ -122,7 +122,7 @@ describe("makeCacheFields", () => {
       expect(pivotTable.cacheFields[2].maxValue).toBe(20);
     });
 
-    it("should create numeric sharedItems when field is both row and value (Issue #15)", async () => {
+    it("should create numeric sharedItems when field is both row and value", async () => {
       const workbook = new Workbook();
       const worksheet = workbook.addWorksheet();
 
@@ -169,7 +169,7 @@ describe("makeCacheFields", () => {
   });
 
   describe("pivotField attributes", () => {
-    it("should set dataField=1 when field is both row and value (Issue #15)", async () => {
+    it("should set dataField=1 when field is both row and value", async () => {
       const workbook = new Workbook();
       const worksheet = workbook.addWorksheet();
 

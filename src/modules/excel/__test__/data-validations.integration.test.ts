@@ -7,12 +7,12 @@ import { makeTestDataPath } from "../utils/test-data-path";
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 describe("DataValidations", () => {
-  it("reads a workbook with dataValidation missing type (issue 771)", async () => {
+  it("reads a workbook with dataValidation missing type", async () => {
     const wb = new Workbook();
     await wb.xlsx.readFile(excelTestDataPath("test-issue-771.xlsx"));
   });
 
-  it("writes a full-column validation without throwing (issue 1027)", async () => {
+  it("writes a full-column validation without throwing", async () => {
     const TEST_XLSX_FILE_NAME = testFilePath("issue-1027.test");
 
     const wb = new Workbook();
@@ -31,7 +31,7 @@ describe("DataValidations", () => {
     await wb.xlsx.writeFile(TEST_XLSX_FILE_NAME);
   });
 
-  it("pull request 1204 - reads and writes data validations", async () => {
+  it("reads and writes data validations", async () => {
     const TEST_XLSX_FILE_NAME = testFilePath("pr-1204.data-validations.test");
 
     const wb = new Workbook();
@@ -61,7 +61,7 @@ describe("DataValidations", () => {
   });
 
   describe("ignoreNodes", () => {
-    it("readFile ignores dataValidations without blowing up memory (issue 1842)", async () => {
+    it("readFile ignores dataValidations without blowing up memory", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-1842.xlsx"), {
         ignoreNodes: ["dataValidations"]
@@ -69,7 +69,7 @@ describe("DataValidations", () => {
       expect(true).toBe(true);
     });
 
-    it("load(buffer) ignores dataValidations without blowing up memory (issue 1842)", async () => {
+    it("load(buffer) ignores dataValidations without blowing up memory", async () => {
       const buffer = readFileSync(excelTestDataPath("test-issue-1842.xlsx"));
       const wb = new Workbook();
       await wb.xlsx.load(buffer, {

@@ -536,9 +536,9 @@ const expectations = [
       siFormulae: 0
     }
   },
-  // Issue #2970: String formula result with date format should not be converted to date
+  // String formula result with date format should not be converted to date
   {
-    title: "String Formula with Date Format (Issue #2970)",
+    title: "String Formula with Date Format",
     create() {
       return new CellXform();
     },

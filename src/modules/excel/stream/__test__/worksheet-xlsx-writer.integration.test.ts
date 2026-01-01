@@ -470,8 +470,8 @@ describe("WorksheetWriter", () => {
     });
   });
 
-  // Issue #2970: String formula result with date format should not be converted to date
-  describe("Issue #2970", () => {
+  // String formula result with date format should not be converted to date
+  describe("String formula result with date format", () => {
     it("preserves string formula result with date format", async () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Sheet1");
@@ -562,7 +562,7 @@ describe("WorksheetWriter", () => {
       expect(ws2.getCell("C2").value).toBe("NYC");
     });
 
-    it("pull request 1262 - protect should work with streaming workbook writer", async () => {
+    it("protect should work with streaming workbook writer", async () => {
       const testFile = testFilePath("pr-1262.stream-writer.test");
       const workbook = new WorkbookWriter({
         filename: testFile

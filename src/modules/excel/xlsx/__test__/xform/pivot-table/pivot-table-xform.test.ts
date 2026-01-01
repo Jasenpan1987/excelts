@@ -3,7 +3,7 @@ import { Workbook } from "../../../../workbook";
 import { ZipParser } from "../../../../../archive/zip-parser";
 
 describe("PivotTableXform - renderPivotFields", () => {
-  describe("dataField attribute (Issue #15)", () => {
+  describe("dataField attribute", () => {
     it("should add dataField=1 when field is used as both row and value", async () => {
       const workbook = new Workbook();
       const worksheet = workbook.addWorksheet();
@@ -139,7 +139,7 @@ describe("PivotTableXform - renderPivotFields", () => {
     });
   });
 
-  describe("sharedItems in pivotCacheDefinition (Issue #15)", () => {
+  describe("sharedItems in pivotCacheDefinition", () => {
     it("should use <n> for numeric sharedItems", async () => {
       const workbook = new Workbook();
       const worksheet = workbook.addWorksheet();

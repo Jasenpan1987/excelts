@@ -7,7 +7,7 @@ const csvTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 describe("Workbook", () => {
   describe("CSV", () => {
-    it("differentiates between strings with leading numbers and dates when reading csv files (issue 991)", async () => {
+    it("differentiates between strings with leading numbers and dates when reading csv files", async () => {
       const wb = new Workbook();
       const worksheet = await wb.csv.readFile(csvTestDataPath("test-issue-991.csv"));
 
@@ -24,7 +24,7 @@ describe("Workbook", () => {
       expect(worksheet.getCell("A5").value).toBe("1234-5thisisnotadate");
     });
 
-    it("supports encoding option on writeFile + readFile roundtrip (issue 995)", async () => {
+    it("supports encoding option on writeFile + readFile roundtrip", async () => {
       const TEST_CSV_FILE_NAME = testFilePath("issue-995-encoding.test", ".csv");
       const HEBREW_TEST_STRING = "משהו שכתוב בעברית";
 

@@ -680,7 +680,7 @@ describe("Workbook", () => {
     });
 
     // ==========================================================================
-    // Pivot Table Read and Preserve Tests (Issue #261)
+    // Pivot Table Read and Preserve Tests
     // ==========================================================================
 
     describe("Pivot Table Preservation (Load/Save)", () => {
@@ -952,8 +952,8 @@ describe("Workbook", () => {
       });
     });
 
-    describe("Issue #1678: Pivot tables with non-sequential cacheId", () => {
-      // This tests the fix for Issue #1678 where pivot tables with
+    describe("Pivot tables with non-sequential cacheId", () => {
+      // This tests the fix where pivot tables with
       // non-sequential cache IDs (e.g., cacheId=23 instead of 10)
       // were not being properly linked to their cache data
       const NON_SEQ_CACHE_FILEPATH = testFilePath("workbook-pivot-non-seq-cache.test");
@@ -1013,7 +1013,7 @@ describe("Workbook", () => {
       });
     });
 
-    describe("GitHub Issue #5 - rowItems/colItems/recordCount fix", () => {
+    describe("rowItems/colItems/recordCount fix", () => {
       it("generates correct rowItems with all unique values plus grand total", async () => {
         const workbook = new Workbook();
         const worksheet = workbook.addWorksheet("table");
@@ -1161,7 +1161,7 @@ describe("Workbook", () => {
       });
     });
 
-    describe("GitHub Issue #5 - worksheetSource sheet name fix", () => {
+    describe("worksheetSource sheet name fix", () => {
       it("uses worksheet name (not table name) in pivotCacheDefinition worksheetSource", async () => {
         const workbook = new Workbook();
         // Create a worksheet named "DataSheet" with a table named "MyTable"
@@ -1207,7 +1207,7 @@ describe("Workbook", () => {
       });
     });
 
-    describe("GitHub Issue #15 - same field in rows and values", () => {
+    describe("same field in rows and values", () => {
       it("handles numeric field used as both row and value field correctly", async () => {
         const workbook = new Workbook();
         const worksheet = workbook.addWorksheet();

@@ -170,7 +170,7 @@ describe("Worksheet", () => {
       expect(ws.getCell("C1").value).toBe("D.O.B.");
     });
 
-    describe("issue 2740 - date column headers", () => {
+    describe("date column headers", () => {
       it("supports Date type as column header", async () => {
         const workbook = new Workbook();
         const ws = workbook.addWorksheet("Sheet1");
@@ -459,7 +459,7 @@ describe("Worksheet", () => {
           expect(ws.getCell("C5").type).toBe(Enums.ValueType.String);
         });
 
-        it("issue 2125 - spliceRows remove last row", () => {
+        it("spliceRows remove last row", () => {
           const wb = new Workbook();
           const ws = wb.addWorksheet("issue-2125");
           ws.addRows([["1st"], ["2nd"], ["3rd"]]);
@@ -841,7 +841,7 @@ describe("Worksheet", () => {
           expect(ws.getCell("C3").type).toBe(Enums.ValueType.Null);
         });
 
-        it("pull request 1334 - comments shift correctly on spliceColumns", async () => {
+        it("comments shift correctly on spliceColumns", async () => {
           const wb = new Workbook();
           const ws = wb.addWorksheet("testSheet");
 

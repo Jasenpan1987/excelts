@@ -133,7 +133,7 @@ describe("Workbook", () => {
         });
     });
 
-    it('issue 234 - removes "vertical tab" and other invalid control characters', async () => {
+    it('removes "vertical tab" and other invalid control characters', async () => {
       const filename = testFilePath("issue-234.workbook");
       const wb = new Workbook();
       const ws = wb.addWorksheet("Sheet1");
@@ -150,7 +150,7 @@ describe("Workbook", () => {
       expect(ws2.getCell("A2").value).toBe("Hello, World!");
     });
 
-    it("issue 703 - special cell values produce a valid file", async () => {
+    it("special cell values produce a valid file", async () => {
       const filename = testFilePath("issue-703.workbook");
       const wb = new Workbook();
       const ws = wb.addWorksheet("Sheet1");
@@ -187,7 +187,7 @@ describe("Workbook", () => {
       }
     });
 
-    it("issue 877 - hyperlink without text does not crash on write", async () => {
+    it("hyperlink without text does not crash on write", async () => {
       const sourceFile = excelTestDataPath("test-issue-877.xlsx");
       const outFile = testFilePath("issue-877.workbook");
 
@@ -204,19 +204,19 @@ describe("Workbook", () => {
       expect(wb2.worksheets.length).toBeGreaterThan(0);
     });
 
-    it("issue 163 - readFile should not throw", async () => {
+    it("readFile should not throw", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-163.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
-    it("issue 176 - unexpected xml node should not break parsing", async () => {
+    it("unexpected xml node should not break parsing", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-176.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
-    describe("issue 219 - 1904 dates", () => {
+    describe("1904 dates", () => {
       it("reads 1904-based workbook", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("1904.xlsx"));
@@ -243,13 +243,13 @@ describe("Workbook", () => {
       });
     });
 
-    it("issue 257 - sheet order is preserved", async () => {
+    it("sheet order is preserved", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-257.xlsx"));
       expect(wb.worksheets.map(ws => ws.name)).toEqual(["First", "Second"]);
     });
 
-    describe("issue 2961 - missing r attribute in row/cell elements", () => {
+    describe("missing r attribute in row/cell elements", () => {
       it("reads xlsx missing r attributes", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
@@ -292,19 +292,19 @@ describe("Workbook", () => {
       });
     });
 
-    it("issue 1669 - optional autofilter and custom autofilter on tables", async () => {
+    it("optional autofilter and custom autofilter on tables", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-1669.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
-    it("issue 539 - <contentType /> element", async () => {
+    it("<contentType /> element", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("1519293514-KRISHNAPATNAM_LINE_UP.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
-    it("issue 623 - borders for merged cells survive rewrite", async () => {
+    it("borders for merged cells survive rewrite", async () => {
       const outFile = testFilePath("issue-623.workbook");
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-623.xlsx"));
@@ -333,7 +333,7 @@ describe("Workbook", () => {
       assertBorder(ws2.getCell("C3"), ["right", "bottom"]);
     });
 
-    it("issue 880 - malformed comment does not crash on write", async () => {
+    it("malformed comment does not crash on write", async () => {
       const sourceFile = excelTestDataPath("test-issue-880.xlsx");
       const outFile = testFilePath("issue-880.workbook");
 
@@ -349,13 +349,13 @@ describe("Workbook", () => {
       expect(stat.size).toBeGreaterThan(0);
     }, 6000);
 
-    it("issue 988 - table without autofilter model", async () => {
+    it("table without autofilter model", async () => {
       const wb = new Workbook();
       await wb.xlsx.readFile(excelTestDataPath("test-issue-988.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     }, 6000);
 
-    describe("issue 2315 - worksheet file naming with non-sequential sheetIds", () => {
+    describe("worksheet file naming with non-sequential sheetIds", () => {
       it("uses sequential file names regardless of sheetId values", async () => {
         const workbook = new Workbook();
         const ws1: any = workbook.addWorksheet("Sheet1");
@@ -402,7 +402,7 @@ describe("Workbook", () => {
       });
     });
 
-    describe("issue 2925 - many definedNames should not cause OOM", () => {
+    describe("many definedNames should not cause OOM", () => {
       it("loads file with many definedNames without memory issues", async () => {
         const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
 
@@ -442,15 +442,15 @@ describe("Workbook", () => {
       }, 60000);
     });
 
-    describe("pull request regressions", () => {
-      it("pull request 1220 - worksheet should not be undefined", async () => {
+    describe("regressions", () => {
+      it("worksheet should not be undefined", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("test-pr-1220.xlsx"));
         const ws = wb.getWorksheet(1);
         expect(ws).toBeDefined();
       });
 
-      it("pull request 728 - reads worksheet hidden state", async () => {
+      it("reads worksheet hidden state", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("test-pr-728.xlsx"));
 
@@ -460,13 +460,13 @@ describe("Workbook", () => {
         });
       });
 
-      it("pull request 567 - reads workbook with whole-column defined names", async () => {
+      it("reads workbook with whole-column defined names", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("test-pr-567.xlsx"));
         expect(wb.worksheets.length).toBeGreaterThan(0);
       });
 
-      it("pull request 1487 - lastColumn with an empty column", async () => {
+      it("lastColumn with an empty column", async () => {
         const wb = new Workbook();
         const ws = wb.addWorksheet("Sheet1");
 
@@ -482,7 +482,7 @@ describe("Workbook", () => {
         expect(ws2.lastColumn).toBe(ws2.getColumn(2));
       });
 
-      it("pull request 1576 - inlineStr cell type support", async () => {
+      it("inlineStr cell type support", async () => {
         const wb = new Workbook();
         await wb.xlsx.readFile(excelTestDataPath("test-issue-1575.xlsx"));
 
@@ -498,7 +498,7 @@ describe("Workbook", () => {
         expect(ws.getCell("C3").value).toBe("6.0");
       });
 
-      describe("pull request 896 - preserve whitespace", () => {
+      describe("preserve whitespace", () => {
         it("preserves leading and trailing whitespace", async () => {
           const testFile = testFilePath("pr-896.whitespace");
           const wb = new Workbook();
@@ -572,7 +572,7 @@ describe("Workbook", () => {
         });
       });
 
-      it("pull request 2244 - writeFile rejects when image file is missing", async () => {
+      it("writeFile rejects when image file is missing", async () => {
         const testFile = testFilePath("pr-2244.missing-image");
 
         let error: unknown;

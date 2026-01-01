@@ -46,7 +46,7 @@ describe("CacheField", () => {
       });
     });
 
-    describe("numeric sharedItems (Issue #15)", () => {
+    describe("numeric sharedItems", () => {
       it("should render integer sharedItems with <n> elements", () => {
         const cacheField = new CacheField({
           name: "Amount",

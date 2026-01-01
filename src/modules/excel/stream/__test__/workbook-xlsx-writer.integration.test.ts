@@ -41,7 +41,7 @@ describe("WorkbookWriter", () => {
         });
     });
 
-    it("issue 275 - hyperlink with query arguments corrupts workbook", async () => {
+    it("hyperlink with query arguments corrupts workbook", async () => {
       const filename = testFilePath("issue-275.workbook-writer");
       const wb = new WorkbookWriter({
         filename,
@@ -65,7 +65,7 @@ describe("WorkbookWriter", () => {
       expect(ws2.getCell("A1").value).toEqual(hyperlink);
     });
 
-    it("issue 1339 - special cell values produce a valid file", async () => {
+    it("special cell values produce a valid file", async () => {
       const filename = testFilePath("issue-1339.workbook-writer");
       const wb = new WorkbookWriter({
         filename,

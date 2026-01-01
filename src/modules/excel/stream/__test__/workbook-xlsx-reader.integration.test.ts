@@ -285,7 +285,7 @@ describe("WorkbookReader", () => {
   });
 
   describe("cached styles", () => {
-    it("should emit Date objects when styles are cached (issue 1328)", async () => {
+    it("should emit Date objects when styles are cached", async () => {
       const rows: any[] = [];
 
       const workbookReader = new WorkbookReader(
@@ -313,7 +313,7 @@ describe("WorkbookReader", () => {
   });
 
   describe("worksheet names", () => {
-    it("should preserve worksheet name on streaming XLSX reader (issue 1364)", async () => {
+    it("should preserve worksheet name on streaming XLSX reader", async () => {
       const names: string[] = [];
       const workbookReader = new WorkbookReader(streamTestDataPath("test-issue-1364.xlsx"), {});
 
@@ -330,7 +330,7 @@ describe("WorkbookReader", () => {
     });
   });
 
-  describe("pull request 1431", () => {
+  describe("rich text within shared strings", () => {
     it("streaming reader should handle rich text within shared strings", async () => {
       const testFile = testFilePath("pr-1431.stream-reader.test");
 
