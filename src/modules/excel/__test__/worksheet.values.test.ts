@@ -170,6 +170,87 @@ describe("Worksheet", () => {
       expect(ws.getCell("C1").value).toBe("D.O.B.");
     });
 
+    describe("issue 2740 - date column headers", () => {
+      it("supports Date type as column header", async () => {
+        const workbook = new Workbook();
+        const ws = workbook.addWorksheet("Sheet1");
+        const dateValue = new Date("2024-02-02");
+
+        ws.columns = [
+          { header: dateValue, key: "date1", width: 15, style: { numFmt: "yyyy/mm/dd" } },
+          { header: "Name", key: "name", width: 20 }
+        ];
+
+        ws.addRow({ date1: new Date("2024-03-15"), name: "Test 1" });
+
+        const headerCell = ws.getCell("A1");
+        expect(headerCell.value).toBeInstanceOf(Date);
+        expect((headerCell.value as Date).toISOString()).toBe("2024-02-02T00:00:00.000Z");
+        expect(headerCell.numFmt).toBe("yyyy/mm/dd");
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const wb2 = new Workbook();
+        await wb2.xlsx.load(buffer);
+
+        const ws2 = wb2.getWorksheet("Sheet1");
+        const headerCell2 = ws2!.getCell("A1");
+        expect(headerCell2.value).toBeInstanceOf(Date);
+      });
+
+      it("supports number type as column header", () => {
+        const workbook = new Workbook();
+        const ws = workbook.addWorksheet("Sheet1");
+
+        ws.columns = [
+          { header: 12345, key: "num", width: 15 },
+          { header: "Name", key: "name", width: 20 }
+        ];
+
+        const headerCell = ws.getCell("A1");
+        expect(headerCell.value).toBe(12345);
+        expect(typeof headerCell.value).toBe("number");
+      });
+
+      it("supports mixed types in multi-row headers", () => {
+        const workbook = new Workbook();
+        const ws = workbook.addWorksheet("Sheet1");
+        const date1 = new Date("2024-01-01");
+        const date2 = new Date("2024-01-31");
+
+        ws.columns = [
+          { header: [date1, "January"], key: "jan", width: 15 },
+          { header: ["Q1", date2], key: "q1", width: 15 }
+        ];
+
+        expect(ws.getCell("A1").value).toBeInstanceOf(Date);
+        expect(ws.getCell("A2").value).toBe("January");
+        expect(ws.getCell("B1").value).toBe("Q1");
+        expect(ws.getCell("B2").value).toBeInstanceOf(Date);
+      });
+
+      it("applies column style to date headers", () => {
+        const workbook = new Workbook();
+        const ws = workbook.addWorksheet("Sheet1");
+
+        ws.columns = [
+          {
+            header: new Date("2024-06-15"),
+            key: "date",
+            width: 15,
+            style: {
+              numFmt: "dd-mmm-yyyy",
+              font: { bold: true }
+            }
+          }
+        ];
+
+        const headerCell = ws.getCell("A1");
+        expect(headerCell.value).toBeInstanceOf(Date);
+        expect(headerCell.numFmt).toBe("dd-mmm-yyyy");
+        expect(headerCell.font?.bold).toBe(true);
+      });
+    });
+
     it("adds column headers by number", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("blort");
@@ -376,6 +457,16 @@ describe("Worksheet", () => {
           expect(ws.getCell("B5").type).toBe(Enums.ValueType.String);
           expect(ws.getCell("C5").value).toBe("5,3b");
           expect(ws.getCell("C5").type).toBe(Enums.ValueType.String);
+        });
+
+        it("issue 2125 - spliceRows remove last row", () => {
+          const wb = new Workbook();
+          const ws = wb.addWorksheet("issue-2125");
+          ws.addRows([["1st"], ["2nd"], ["3rd"]]);
+
+          ws.spliceRows(ws.rowCount, 1);
+
+          expect(ws.getRow(ws.rowCount).getCell(1).value).toBe("2nd");
         });
         it("Remove and insert fewer", () => {
           const wb = new Workbook();
@@ -748,6 +839,29 @@ describe("Worksheet", () => {
           expect(ws.getCell("B3").value).toBe(3);
           expect(ws.getCell("B3").type).toBe(Enums.ValueType.Number);
           expect(ws.getCell("C3").type).toBe(Enums.ValueType.Null);
+        });
+
+        it("pull request 1334 - comments shift correctly on spliceColumns", async () => {
+          const wb = new Workbook();
+          const ws = wb.addWorksheet("testSheet");
+
+          ws.addRow(["test1", "test2", "test3", "test4", "test5", "test6", "test7", "test8"]);
+
+          const row = ws.getRow(1);
+          row.getCell(1).note = "test1";
+          row.getCell(2).note = "test2";
+          row.getCell(3).note = "test3";
+          row.getCell(4).note = "test4";
+
+          ws.spliceColumns(2, 1);
+
+          expect(row.getCell(1).note).toBe("test1");
+          expect(row.getCell(2).note).toBe("test3");
+          expect(row.getCell(3).note).toBe("test4");
+          expect(row.getCell(4).note).toBe(undefined);
+
+          const buffer = await wb.xlsx.writeBuffer();
+          expect(buffer.byteLength).toBeGreaterThan(0);
         });
         it("Remove and insert fewer", () => {
           const wb = new Workbook();

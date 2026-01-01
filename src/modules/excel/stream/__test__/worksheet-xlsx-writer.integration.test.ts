@@ -561,5 +561,34 @@ describe("WorksheetWriter", () => {
       expect(ws2.getCell("B2").value).toBe(30);
       expect(ws2.getCell("C2").value).toBe("NYC");
     });
+
+    it("pull request 1262 - protect should work with streaming workbook writer", async () => {
+      const testFile = testFilePath("pr-1262.stream-writer.test");
+      const workbook = new WorkbookWriter({
+        filename: testFile
+      });
+
+      const sheet = workbook.addWorksheet("data");
+      const row = sheet.addRow(["readonly cell"]);
+      row.getCell(1).protection = {
+        locked: true
+      };
+      row.commit();
+
+      expect(sheet.protect).toBeDefined();
+
+      await sheet.protect("password", {
+        spinCount: 1
+      });
+
+      sheet.commit();
+      await workbook.commit();
+
+      const checkBook = new Workbook();
+      await checkBook.xlsx.readFile(testFile);
+      const checkSheet = checkBook.getWorksheet("data");
+      expect(checkSheet).toBeDefined();
+      expect(checkSheet!.sheetProtection.spinCount).toBe(1);
+    });
   });
 });

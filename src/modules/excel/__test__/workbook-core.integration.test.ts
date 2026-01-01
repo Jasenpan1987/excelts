@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
+import fs from "fs";
 import { testUtils } from "../../../__test__/hehe/index";
 import { testFilePath } from "../../../__test__/hehe/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../enums";
 import { makeTestDataPath } from "../utils/test-data-path";
+import { extractAll } from "../../archive/extract";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
@@ -129,6 +131,466 @@ describe("Workbook", () => {
           expect(wb2.getWorksheet("Hello, World!")).toBeTruthy();
           expect(wb2.getWorksheet("This & That")).toBeTruthy();
         });
+    });
+
+    it('issue 234 - removes "vertical tab" and other invalid control characters', async () => {
+      const filename = testFilePath("issue-234.workbook");
+      const wb = new Workbook();
+      const ws = wb.addWorksheet("Sheet1");
+
+      ws.getCell("A1").value = "Hello, \x01World!";
+      ws.getCell("A2").value = "Hello, \x0bWorld!";
+
+      await wb.xlsx.writeFile(filename);
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(filename);
+      const ws2 = wb2.getWorksheet("Sheet1");
+      expect(ws2.getCell("A1").value).toBe("Hello, World!");
+      expect(ws2.getCell("A2").value).toBe("Hello, World!");
+    });
+
+    it("issue 703 - special cell values produce a valid file", async () => {
+      const filename = testFilePath("issue-703.workbook");
+      const wb = new Workbook();
+      const ws = wb.addWorksheet("Sheet1");
+      const specialValues = [
+        "constructor",
+        "hasOwnProperty",
+        "isPrototypeOf",
+        "propertyIsEnumerable",
+        "toLocaleString",
+        "toString",
+        "valueOf",
+        "__defineGetter__",
+        "__defineSetter__",
+        "__lookupGetter__",
+        "__lookupSetter__",
+        "__proto__"
+      ];
+
+      for (let i = 0; i < specialValues.length; i++) {
+        const value = specialValues[i];
+        ws.addRow([value]);
+        ws.getCell(`B${i + 1}`).value = value;
+      }
+
+      await wb.xlsx.writeFile(filename);
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(filename);
+      const ws2 = wb2.getWorksheet("Sheet1");
+      for (let i = 0; i < specialValues.length; i++) {
+        const value = specialValues[i];
+        expect(ws2.getCell(`A${i + 1}`).value).toBe(value);
+        expect(ws2.getCell(`B${i + 1}`).value).toBe(value);
+      }
+    });
+
+    it("issue 877 - hyperlink without text does not crash on write", async () => {
+      const sourceFile = excelTestDataPath("test-issue-877.xlsx");
+      const outFile = testFilePath("issue-877.workbook");
+
+      const wb = new Workbook();
+      await wb.xlsx.readFile(sourceFile);
+      const buffer = await wb.xlsx.writeBuffer({
+        useStyles: true,
+        useSharedStrings: true
+      });
+      await fs.promises.writeFile(outFile, buffer);
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(outFile);
+      expect(wb2.worksheets.length).toBeGreaterThan(0);
+    });
+
+    it("issue 163 - readFile should not throw", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-163.xlsx"));
+      expect(wb.worksheets.length).toBeGreaterThan(0);
+    });
+
+    it("issue 176 - unexpected xml node should not break parsing", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-176.xlsx"));
+      expect(wb.worksheets.length).toBeGreaterThan(0);
+    });
+
+    describe("issue 219 - 1904 dates", () => {
+      it("reads 1904-based workbook", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("1904.xlsx"));
+
+        expect(wb.properties.date1904).toBe(true);
+        const ws = wb.getWorksheet("Sheet1");
+        expect((ws.getCell("B4").value as Date).toISOString()).toBe("1904-01-01T00:00:00.000Z");
+      });
+
+      it("writes and reads 1904-based workbook", async () => {
+        const filename = testFilePath("issue-219.workbook");
+        const wb = new Workbook();
+        wb.properties.date1904 = true;
+        const ws = wb.addWorksheet("Sheet1");
+        ws.getCell("B4").value = new Date("1904-01-01T00:00:00.000Z");
+
+        await wb.xlsx.writeFile(filename);
+
+        const wb2 = new Workbook();
+        await wb2.xlsx.readFile(filename);
+        expect(wb2.properties.date1904).toBe(true);
+        const ws2 = wb2.getWorksheet("Sheet1");
+        expect((ws2.getCell("B4").value as Date).toISOString()).toBe("1904-01-01T00:00:00.000Z");
+      });
+    });
+
+    it("issue 257 - sheet order is preserved", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-257.xlsx"));
+      expect(wb.worksheets.map(ws => ws.name)).toEqual(["First", "Second"]);
+    });
+
+    describe("issue 2961 - missing r attribute in row/cell elements", () => {
+      it("reads xlsx missing r attributes", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+
+        const ws = wb.worksheets[0];
+        expect(ws).toBeDefined();
+        expect(ws.rowCount).toBe(2);
+
+        const row1 = ws.getRow(1);
+        expect(row1.getCell(1).value).toBeDefined();
+        expect(row1.getCell(2).value).toBeDefined();
+        expect(row1.getCell(3).value).toBeDefined();
+
+        const row2 = ws.getRow(2);
+        expect(row2.getCell(1).value).toBe(1);
+        expect(row2.getCell(2).value).toBeDefined();
+        expect(row2.getCell(3).value).toBeDefined();
+      });
+
+      it("infers cell addresses when r is missing", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+        const ws = wb.worksheets[0];
+
+        expect(ws.getCell("A1").value).toBeDefined();
+        expect(ws.getCell("B1").value).toBeDefined();
+        expect(ws.getCell("C1").value).toBeDefined();
+        expect(ws.getCell("A2").value).toBeDefined();
+        expect(ws.getCell("B2").value).toBeDefined();
+        expect(ws.getCell("C2").value).toBeDefined();
+      });
+
+      it("can write back after reading", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+
+        const buffer = await wb.xlsx.writeBuffer();
+        expect(buffer).toBeDefined();
+        expect(buffer.byteLength).toBeGreaterThan(0);
+      });
+    });
+
+    it("issue 1669 - optional autofilter and custom autofilter on tables", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-1669.xlsx"));
+      expect(wb.worksheets.length).toBeGreaterThan(0);
+    });
+
+    it("issue 539 - <contentType /> element", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("1519293514-KRISHNAPATNAM_LINE_UP.xlsx"));
+      expect(wb.worksheets.length).toBeGreaterThan(0);
+    });
+
+    it("issue 623 - borders for merged cells survive rewrite", async () => {
+      const outFile = testFilePath("issue-623.workbook");
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-623.xlsx"));
+
+      const assertBorder = (cell: any, borders: Array<"left" | "right" | "top" | "bottom">) => {
+        expect(cell.style?.border).toBeTruthy();
+        borders.forEach(b => {
+          expect(cell.style.border).toHaveProperty(b);
+        });
+      };
+
+      const ws = wb.getWorksheet(1);
+      assertBorder(ws.getCell("B2"), ["left", "top"]);
+      assertBorder(ws.getCell("B3"), ["left", "bottom"]);
+      assertBorder(ws.getCell("C2"), ["right", "top"]);
+      assertBorder(ws.getCell("C3"), ["right", "bottom"]);
+
+      await wb.xlsx.writeFile(outFile);
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(outFile);
+      const ws2 = wb2.getWorksheet(1);
+      assertBorder(ws2.getCell("B2"), ["left", "top"]);
+      assertBorder(ws2.getCell("B3"), ["left", "bottom"]);
+      assertBorder(ws2.getCell("C2"), ["right", "top"]);
+      assertBorder(ws2.getCell("C3"), ["right", "bottom"]);
+    });
+
+    it("issue 880 - malformed comment does not crash on write", async () => {
+      const sourceFile = excelTestDataPath("test-issue-880.xlsx");
+      const outFile = testFilePath("issue-880.workbook");
+
+      const wb = new Workbook();
+      await wb.xlsx.readFile(sourceFile);
+      const buffer = await wb.xlsx.writeBuffer({
+        useStyles: true,
+        useSharedStrings: true
+      });
+      await fs.promises.writeFile(outFile, buffer);
+
+      const stat = await fs.promises.stat(outFile);
+      expect(stat.size).toBeGreaterThan(0);
+    }, 6000);
+
+    it("issue 988 - table without autofilter model", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(excelTestDataPath("test-issue-988.xlsx"));
+      expect(wb.worksheets.length).toBeGreaterThan(0);
+    }, 6000);
+
+    describe("issue 2315 - worksheet file naming with non-sequential sheetIds", () => {
+      it("uses sequential file names regardless of sheetId values", async () => {
+        const workbook = new Workbook();
+        const ws1: any = workbook.addWorksheet("Sheet1");
+        const ws2: any = workbook.addWorksheet("Sheet2");
+
+        ws1.id = 1;
+        ws2.id = 3;
+
+        ws1.getCell("A1").value = "Sheet 1 Data";
+        ws2.getCell("A1").value = "Sheet 2 Data";
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const zipData = await extractAll(new Uint8Array(buffer));
+
+        expect(zipData.has("xl/worksheets/sheet1.xml")).toBe(true);
+        expect(zipData.has("xl/worksheets/sheet2.xml")).toBe(true);
+        expect(zipData.has("xl/worksheets/sheet3.xml")).toBe(false);
+
+        const relsData = zipData.get("xl/_rels/workbook.xml.rels");
+        const relsContent = new TextDecoder().decode(relsData?.data);
+        expect(relsContent).toContain("worksheets/sheet1.xml");
+        expect(relsContent).toContain("worksheets/sheet2.xml");
+        expect(relsContent).not.toContain("worksheets/sheet3.xml");
+      });
+
+      it("preserves sheetId values in workbook.xml while using sequential file names", async () => {
+        const workbook = new Workbook();
+        const ws1: any = workbook.addWorksheet("Sheet1");
+        const ws2: any = workbook.addWorksheet("Sheet2");
+
+        ws1.id = 1;
+        ws2.id = 3;
+
+        ws1.getCell("A1").value = "Data 1";
+        ws2.getCell("A1").value = "Data 2";
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const zipData = await extractAll(new Uint8Array(buffer));
+
+        const workbookData = zipData.get("xl/workbook.xml");
+        const workbookContent = new TextDecoder().decode(workbookData?.data);
+        expect(workbookContent).toContain('sheetId="1"');
+        expect(workbookContent).toContain('sheetId="3"');
+      });
+    });
+
+    describe("issue 2925 - many definedNames should not cause OOM", () => {
+      it("loads file with many definedNames without memory issues", async () => {
+        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+
+        const wb = new Workbook();
+        await wb.xlsx.readFile(sourceFile);
+        expect(wb.worksheets.length).toBeGreaterThan(0);
+
+        const definedNamesModel = wb.definedNames.model;
+        expect(Array.isArray(definedNamesModel)).toBe(true);
+        expect(definedNamesModel.length).toBeLessThan(1000);
+      }, 60000);
+
+      it("loads file from buffer without memory issues", async () => {
+        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+        const buffer = await fs.promises.readFile(sourceFile);
+
+        const wb = new Workbook();
+        await wb.xlsx.load(buffer);
+        expect(wb.worksheets.length).toBeGreaterThan(0);
+      }, 60000);
+
+      it("filters out array constants from definedNames", async () => {
+        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+
+        const wb = new Workbook();
+        await wb.xlsx.readFile(sourceFile);
+
+        const allRanges: string[] = [];
+        (wb.definedNames.model as Array<{ ranges: string[] }>).forEach(dn => {
+          allRanges.push(...dn.ranges);
+        });
+
+        allRanges.forEach(range => {
+          expect(range.startsWith("{")).toBe(false);
+          expect(range.endsWith("}")).toBe(false);
+        });
+      }, 60000);
+    });
+
+    describe("pull request regressions", () => {
+      it("pull request 1220 - worksheet should not be undefined", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("test-pr-1220.xlsx"));
+        const ws = wb.getWorksheet(1);
+        expect(ws).toBeDefined();
+      });
+
+      it("pull request 728 - reads worksheet hidden state", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("test-pr-728.xlsx"));
+
+        const expected: Record<number, string> = { 1: "visible", 2: "hidden", 3: "visible" };
+        wb.eachSheet((ws, sheetId) => {
+          expect(ws.state).toBe(expected[sheetId]);
+        });
+      });
+
+      it("pull request 567 - reads workbook with whole-column defined names", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("test-pr-567.xlsx"));
+        expect(wb.worksheets.length).toBeGreaterThan(0);
+      });
+
+      it("pull request 1487 - lastColumn with an empty column", async () => {
+        const wb = new Workbook();
+        const ws = wb.addWorksheet("Sheet1");
+
+        ws.getCell("A1").value = "not empty";
+        ws.getCell("B1").style = { numFmt: "@" };
+
+        const buffer = await wb.xlsx.writeBuffer();
+
+        const wb2 = new Workbook();
+        await wb2.xlsx.load(buffer);
+
+        const ws2 = wb2.getWorksheet("Sheet1");
+        expect(ws2.lastColumn).toBe(ws2.getColumn(2));
+      });
+
+      it("pull request 1576 - inlineStr cell type support", async () => {
+        const wb = new Workbook();
+        await wb.xlsx.readFile(excelTestDataPath("test-issue-1575.xlsx"));
+
+        const ws = wb.getWorksheet("Sheet1");
+        expect(ws.getCell("A1").value).toBe("A");
+        expect(ws.getCell("B1").value).toBe("B");
+        expect(ws.getCell("C1").value).toBe("C");
+        expect(ws.getCell("A2").value).toBe("1.0");
+        expect(ws.getCell("B2").value).toBe("2.0");
+        expect(ws.getCell("C2").value).toBe("3.0");
+        expect(ws.getCell("A3").value).toBe("4.0");
+        expect(ws.getCell("B3").value).toBe("5.0");
+        expect(ws.getCell("C3").value).toBe("6.0");
+      });
+
+      describe("pull request 896 - preserve whitespace", () => {
+        it("preserves leading and trailing whitespace", async () => {
+          const testFile = testFilePath("pr-896.whitespace");
+          const wb = new Workbook();
+          const ws = wb.addWorksheet("foo");
+          ws.getCell("A1").value = " leading";
+          ws.getCell("A1").note = " leading";
+          ws.getCell("B1").value = "trailing ";
+          ws.getCell("B1").note = "trailing ";
+          ws.getCell("C1").value = " both ";
+          ws.getCell("C1").note = " both ";
+
+          await wb.xlsx.writeFile(testFile);
+
+          const wb2 = new Workbook();
+          await wb2.xlsx.readFile(testFile);
+          const ws2 = wb2.getWorksheet("foo");
+          expect(ws2.getCell("A1").value).toBe(" leading");
+          expect(ws2.getCell("A1").note).toBe(" leading");
+          expect(ws2.getCell("B1").value).toBe("trailing ");
+          expect(ws2.getCell("B1").note).toBe("trailing ");
+          expect(ws2.getCell("C1").value).toBe(" both ");
+          expect(ws2.getCell("C1").note).toBe(" both ");
+        });
+
+        it("preserves newlines", async () => {
+          const testFile = testFilePath("pr-896.newlines");
+          const wb = new Workbook();
+          const ws = wb.addWorksheet("foo");
+          ws.getCell("A1").value = "Hello,\nWorld!";
+          ws.getCell("A1").note = "Later,\nAlligator!";
+          ws.getCell("B1").value = " Hello, \n World! ";
+          ws.getCell("B1").note = " Later, \n Alligator! ";
+
+          await wb.xlsx.writeFile(testFile);
+
+          const wb2 = new Workbook();
+          await wb2.xlsx.readFile(testFile);
+          const ws2 = wb2.getWorksheet("foo");
+          expect(ws2.getCell("A1").value).toBe("Hello,\nWorld!");
+          expect(ws2.getCell("A1").note).toBe("Later,\nAlligator!");
+          expect(ws2.getCell("B1").value).toBe(" Hello, \n World! ");
+          expect(ws2.getCell("B1").note).toBe(" Later, \n Alligator! ");
+        });
+
+        it("preserves richText and comment texts with leading new line", async () => {
+          const testFile = testFilePath("pr-896.richtext");
+          const wb = new Workbook();
+          const ws = wb.addWorksheet("sheet1");
+          ws.getColumn(1).width = 20;
+
+          const RT_ARR = [
+            { text: "First Line:\n", font: { bold: true } },
+            { text: "Second Line\n" },
+            { text: "Third Line\n" },
+            { text: "Last Line" }
+          ];
+          const TEST_VALUE = { richText: RT_ARR };
+          const TEST_NOTE = { texts: RT_ARR };
+
+          ws.getCell("A1").value = TEST_VALUE;
+          ws.getCell("A1").note = TEST_NOTE;
+          ws.getCell("A1").alignment = { wrapText: true };
+
+          await wb.xlsx.writeFile(testFile);
+
+          const wb2 = new Workbook();
+          await wb2.xlsx.readFile(testFile);
+          const ws2 = wb2.getWorksheet("sheet1");
+          expect(ws2).toBeDefined();
+          expect(ws2.getCell("A1").value).toEqual(TEST_VALUE);
+        });
+      });
+
+      it("pull request 2244 - writeFile rejects when image file is missing", async () => {
+        const testFile = testFilePath("pr-2244.missing-image");
+
+        let error: unknown;
+        try {
+          const workbook = new Workbook();
+          const worksheet = workbook.addWorksheet("sheet");
+          const imageId1 = workbook.addImage({
+            filename: "path/to/image.jpg",
+            extension: "jpeg"
+          });
+          worksheet.addImage(imageId1, "B2:D6");
+          await workbook.xlsx.writeFile(testFile);
+        } catch (err) {
+          error = err;
+        }
+
+        expect(error).toBeInstanceOf(Error);
+      });
     });
 
     it("creator, lastModifiedBy, etc", () => {

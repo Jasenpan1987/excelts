@@ -41,6 +41,72 @@ describe("WorkbookWriter", () => {
         });
     });
 
+    it("issue 275 - hyperlink with query arguments corrupts workbook", async () => {
+      const filename = testFilePath("issue-275.workbook-writer");
+      const wb = new WorkbookWriter({
+        filename,
+        useStyles: true
+      });
+      const ws = wb.addWorksheet("Sheet1");
+
+      const hyperlink = {
+        text: "Somewhere with query params",
+        hyperlink: 'www.somewhere.com?a=1&b=2&c=<>&d="\'"'
+      };
+
+      ws.getCell("A1").value = hyperlink;
+      ws.commit();
+
+      await wb.commit();
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(filename);
+      const ws2 = wb2.getWorksheet("Sheet1");
+      expect(ws2.getCell("A1").value).toEqual(hyperlink);
+    });
+
+    it("issue 1339 - special cell values produce a valid file", async () => {
+      const filename = testFilePath("issue-1339.workbook-writer");
+      const wb = new WorkbookWriter({
+        filename,
+        useStyles: true,
+        useSharedStrings: true
+      });
+      const ws = wb.addWorksheet("Sheet1");
+
+      const specialValues = [
+        "constructor",
+        "hasOwnProperty",
+        "isPrototypeOf",
+        "propertyIsEnumerable",
+        "toLocaleString",
+        "toString",
+        "valueOf",
+        "__defineGetter__",
+        "__defineSetter__",
+        "__lookupGetter__",
+        "__lookupSetter__",
+        "__proto__"
+      ];
+
+      for (let i = 0, len = specialValues.length; i < len; i++) {
+        const value = specialValues[i];
+        ws.addRow([value]);
+        ws.getCell(`B${i + 1}`).value = value;
+      }
+
+      await wb.commit();
+
+      const wb2 = new Workbook();
+      await wb2.xlsx.readFile(filename);
+      const ws2 = wb2.getWorksheet("Sheet1");
+      for (let i = 0, len = specialValues.length; i < len; i++) {
+        const value = specialValues[i];
+        expect(ws2.getCell(`A${i + 1}`).value).toBe(value);
+        expect(ws2.getCell(`B${i + 1}`).value).toBe(value);
+      }
+    });
+
     it("shared formula", () => {
       const options = {
         filename: TEST_XLSX_FILE_NAME,

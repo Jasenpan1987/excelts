@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Workbook } from "../../../index";
-import type { DataValidationWithFormulae } from "../../../modules/excel/types";
+import type { DataValidationWithFormulae } from "../types";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -14,12 +14,9 @@ describe("DataValidation Large Range Performance", () => {
 
   describe("parsing large range validations", () => {
     it("should parse entire column validation (B2:B1048576) efficiently", async () => {
-      // Create a workbook with entire column validation
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // Manually set up a large range validation in the model
-      // This simulates what Excel does when you apply validation to entire column
       ws.dataValidations.model["range:B2:B1048576"] = {
         type: "list",
         formulae: ["Option1,Option2,Option3"],
@@ -31,22 +28,17 @@ describe("DataValidation Large Range Performance", () => {
       const filePath = path.join(tempDir, "large-range.xlsx");
       await wb.xlsx.writeFile(filePath);
 
-      // Now read it back and time it
       const wb2 = new Workbook();
       const start = performance.now();
       await wb2.xlsx.readFile(filePath);
       const elapsed = performance.now() - start;
 
-      // Should parse in under 500ms (was 3+ seconds before fix)
-      // Using 500ms to account for slower CI environments and Windows
       expect(elapsed).toBeLessThan(500);
 
       const ws2 = wb2.getWorksheet("Test");
-      // Validation should be found for cells in the range
       expect(ws2?.getCell("B2").dataValidation).toBeDefined();
       expect(ws2?.getCell("B100").dataValidation).toBeDefined();
       expect(ws2?.getCell("B1000000").dataValidation).toBeDefined();
-      // But not outside the range
       expect(ws2?.getCell("B1").dataValidation).toBeUndefined();
       expect(ws2?.getCell("A2").dataValidation).toBeUndefined();
     });
@@ -55,7 +47,6 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // 5 columns with entire column validations (like SKU.Template.11.xlsx)
       ws.dataValidations.model["range:B2:B1048576"] = {
         type: "list",
         formulae: ["A,B,C"],
@@ -93,8 +84,6 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const elapsed = performance.now() - start;
 
-      // Should parse quickly even with 5 entire columns
-      // Using 1000ms to account for slower CI environments and Windows
       expect(elapsed).toBeLessThan(1000);
 
       const ws2 = wb2.getWorksheet("Test");
@@ -111,7 +100,6 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // Apply validation to a small range (10x10 = 100 cells, under 1000 threshold)
       for (let row = 1; row <= 10; row++) {
         for (let col = 1; col <= 10; col++) {
           ws.getCell(row, col).dataValidation = {
@@ -129,10 +117,8 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const ws2 = wb2.getWorksheet("Test");
 
-      // All cells should have validation
       expect(ws2?.getCell("A1").dataValidation).toBeDefined();
       expect(ws2?.getCell("J10").dataValidation).toBeDefined();
-      // Outside range should not
       expect(ws2?.getCell("K1").dataValidation).toBeUndefined();
     });
 
@@ -140,7 +126,6 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // 40x25 = 1000 cells
       ws.dataValidations.model["A1:Y40"] = {
         type: "list",
         formulae: ["Test"],
@@ -154,7 +139,6 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const ws2 = wb2.getWorksheet("Test");
 
-      // Should be accessible
       expect(ws2?.getCell("A1").dataValidation).toBeDefined();
       expect(ws2?.getCell("Y40").dataValidation).toBeDefined();
     });
@@ -163,7 +147,6 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // 41x25 = 1025 cells - should NOT be expanded
       ws.dataValidations.model["range:A1:Y41"] = {
         type: "list",
         formulae: ["Test"],
@@ -177,7 +160,6 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const ws2 = wb2.getWorksheet("Test");
 
-      // Should still be accessible via range lookup
       expect(ws2?.getCell("A1").dataValidation).toBeDefined();
       expect(ws2?.getCell("Y41").dataValidation).toBeDefined();
     });
@@ -209,24 +191,19 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // Apply same validation to two separate small ranges
       const validation = {
         type: "list" as const,
         formulae: ["A,B,C"],
         allowBlank: true
       };
 
-      // First range E4:L9
       for (let row = 4; row <= 9; row++) {
         for (let col = 5; col <= 12; col++) {
-          // E=5, L=12
           ws.getCell(row, col).dataValidation = validation;
         }
       }
-      // Second range N4:U9
       for (let row = 4; row <= 9; row++) {
         for (let col = 14; col <= 21; col++) {
-          // N=14, U=21
           ws.getCell(row, col).dataValidation = validation;
         }
       }
@@ -238,12 +215,10 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const ws2 = wb2.getWorksheet("Test");
 
-      // Both ranges should have validation
       expect(ws2?.getCell("E4").dataValidation).toBeDefined();
       expect(ws2?.getCell("L9").dataValidation).toBeDefined();
       expect(ws2?.getCell("N4").dataValidation).toBeDefined();
       expect(ws2?.getCell("U9").dataValidation).toBeDefined();
-      // Between the ranges should not
       expect(ws2?.getCell("M4").dataValidation).toBeUndefined();
     });
 
@@ -273,12 +248,10 @@ describe("DataValidation Large Range Performance", () => {
       const ws1 = wb.addWorksheet("Data");
       const ws2 = wb.addWorksheet("Input");
 
-      // Set up some data
       ws1.getCell("A1").value = "Option1";
       ws1.getCell("A2").value = "Option2";
       ws1.getCell("A3").value = "Option3";
 
-      // Large range validation referencing another sheet
       ws2.dataValidations.model["range:A1:A1048576"] = {
         type: "list",
         formulae: ["Data!$A$1:$A$3"],
@@ -305,14 +278,12 @@ describe("DataValidation Large Range Performance", () => {
       const wb = new Workbook();
       const ws = wb.addWorksheet("Test");
 
-      // First set a large range
       ws.dataValidations.model["range:A1:Z100"] = {
         type: "list",
         formulae: ["Large"],
         allowBlank: true
       };
 
-      // Then override a specific cell
       ws.getCell("B2").dataValidation = {
         type: "list",
         formulae: ["Specific"],
@@ -326,12 +297,10 @@ describe("DataValidation Large Range Performance", () => {
       await wb2.xlsx.readFile(filePath);
       const ws2 = wb2.getWorksheet("Test");
 
-      // Specific cell should have specific validation (direct match first)
       const dvB2 = ws2?.getCell("B2").dataValidation as DataValidationWithFormulae | undefined;
       const dvA1 = ws2?.getCell("A1").dataValidation as DataValidationWithFormulae | undefined;
       const dvZ100 = ws2?.getCell("Z100").dataValidation as DataValidationWithFormulae | undefined;
       expect(dvB2?.formulae?.[0]).toBe("Specific");
-      // Other cells in range should have large range validation
       expect(dvA1?.formulae?.[0]).toBe("Large");
       expect(dvZ100?.formulae?.[0]).toBe("Large");
     });
@@ -388,14 +357,11 @@ describe("DataValidation Large Range Performance", () => {
         formulae: ["Test"]
       };
 
-      // Remove validation from A1
       ws.dataValidations.remove("A1");
 
-      // Before writing, A1 should return undefined
       expect(ws.getCell("A1").dataValidation).toBeUndefined();
       expect(ws.getCell("A2").dataValidation).toBeDefined();
 
-      // After round-trip, removed validation should stay removed
       const filePath = path.join(tempDir, "remove.xlsx");
       await wb.xlsx.writeFile(filePath);
 
@@ -426,12 +392,10 @@ describe("DataValidation Large Range Performance", () => {
         formulae: ["Test"]
       };
 
-      // Inside range
       expect(ws.dataValidations.find("B2")).toBeDefined();
       expect(ws.dataValidations.find("C5")).toBeDefined();
       expect(ws.dataValidations.find("D10")).toBeDefined();
 
-      // Outside range
       expect(ws.dataValidations.find("A1")).toBeUndefined();
       expect(ws.dataValidations.find("B1")).toBeUndefined();
       expect(ws.dataValidations.find("E2")).toBeUndefined();

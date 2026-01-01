@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import { testUtils } from "../../../../__test__/hehe/index";
-import { ValueType, Workbook } from "../../../../index";
+import { ValueType, Workbook, WorkbookReader, WorkbookWriter } from "../../../../index";
 import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
 import { makeTestDataPath } from "../../utils/test-data-path";
 
@@ -213,6 +213,166 @@ describe("WorkbookReader", () => {
     it("should decode the underscore", () => {
       const cell = worksheet.getCell("A1");
       expect(cell.value).toBe("_x000D_");
+    });
+  });
+
+  describe("with a spreadsheet that contains shared formulas", () => {
+    it("should read shared formula models from a file", async () => {
+      const wb = new Workbook();
+      await wb.xlsx.readFile(streamTestDataPath("fibonacci.xlsx"));
+
+      const ws = wb.getWorksheet("fib");
+
+      expect(ws.getCell("A4").value).toEqual({
+        formula: "A3+1",
+        shareType: "shared",
+        ref: "A4:A19",
+        result: 4
+      });
+      expect(ws.getCell("A5").value).toEqual({ sharedFormula: "A4", result: 5 });
+
+      expect(ws.getCell("A4").type).toBe(ValueType.Formula);
+      expect(ws.getCell("A5").type).toBe(ValueType.Formula);
+    });
+  });
+
+  describe("hyperlinks cache", () => {
+    it("should resolve worksheet hyperlink rIds to targets", async () => {
+      const worksheets: any[] = [];
+
+      const workbookReader = new WorkbookReader(
+        fs.createReadStream(streamTestDataPath("test-issue-877.xlsx")),
+        {
+          worksheets: "emit",
+          sharedStrings: "cache",
+          styles: "ignore",
+          hyperlinks: "cache",
+          entries: "ignore"
+        }
+      );
+
+      await new Promise<void>((resolve, reject) => {
+        workbookReader.on("worksheet", worksheet => {
+          worksheets.push(worksheet);
+        });
+        workbookReader.on("end", resolve);
+        workbookReader.on("error", reject);
+        workbookReader.read();
+      });
+
+      const targets: string[] = [];
+      for (const worksheet of worksheets) {
+        const sheetNo = worksheet.sheetNo ?? worksheet.id;
+        const hyperlinks = worksheet.hyperlinks as undefined | Record<string, { rId: string }>;
+        if (!hyperlinks) {
+          continue;
+        }
+
+        for (const ref in hyperlinks) {
+          const rId = hyperlinks[ref].rId;
+          const target = (workbookReader as any).getHyperlinkTarget?.(sheetNo, rId) as
+            | string
+            | undefined;
+          if (target) {
+            targets.push(target);
+          }
+        }
+      }
+
+      expect(targets.length).toBeGreaterThan(0);
+      expect(targets[0]).toBeTypeOf("string");
+    });
+  });
+
+  describe("cached styles", () => {
+    it("should emit Date objects when styles are cached (issue 1328)", async () => {
+      const rows: any[] = [];
+
+      const workbookReader = new WorkbookReader(
+        fs.createReadStream(streamTestDataPath("dateIssue.xlsx")),
+        {
+          worksheets: "emit",
+          styles: "cache",
+          sharedStrings: "cache",
+          hyperlinks: "ignore",
+          entries: "ignore"
+        }
+      );
+
+      await new Promise<void>((resolve, reject) => {
+        workbookReader.on("worksheet", worksheet => {
+          worksheet.on("row", row => rows.push(row.values[1]));
+        });
+        workbookReader.on("end", resolve);
+        workbookReader.on("error", reject);
+        workbookReader.read();
+      });
+
+      expect(rows).to.deep.equal(["Date", new Date("2020-11-20T00:00:00.000Z")]);
+    });
+  });
+
+  describe("worksheet names", () => {
+    it("should preserve worksheet name on streaming XLSX reader (issue 1364)", async () => {
+      const names: string[] = [];
+      const workbookReader = new WorkbookReader(streamTestDataPath("test-issue-1364.xlsx"), {});
+
+      await new Promise<void>((resolve, reject) => {
+        workbookReader.on("worksheet", worksheet => {
+          names.push(worksheet.name);
+        });
+        workbookReader.on("end", resolve);
+        workbookReader.on("error", reject);
+        workbookReader.read();
+      });
+
+      expect(names).to.include("Sum Worksheet");
+    });
+  });
+
+  describe("pull request 1431", () => {
+    it("streaming reader should handle rich text within shared strings", async () => {
+      const testFile = testFilePath("pr-1431.stream-reader.test");
+
+      const rowData = [
+        {
+          richText: [
+            { font: { bold: true }, text: "This should " },
+            { font: { italic: true }, text: "be one shared string value" }
+          ]
+        },
+        "this should be the second shared string"
+      ];
+
+      const workbook = new WorkbookWriter({
+        filename: testFile,
+        useSharedStrings: true
+      });
+
+      const sheet = workbook.addWorksheet("data");
+      sheet.addRow(rowData).commit();
+      sheet.commit();
+      await workbook.commit();
+
+      const workbookReader = new WorkbookReader(testFile, {
+        entries: "emit",
+        hyperlinks: "cache",
+        sharedStrings: "cache",
+        styles: "cache",
+        worksheets: "emit"
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        workbookReader.on("worksheet", worksheet =>
+          worksheet.on("row", row => {
+            expect(row.values[1]).toEqual(rowData[0]);
+            expect(row.values[2]).toBe(rowData[1]);
+            resolve();
+          })
+        );
+        workbookReader.on("error", reject);
+        workbookReader.read();
+      });
     });
   });
 
