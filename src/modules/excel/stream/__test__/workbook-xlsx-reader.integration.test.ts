@@ -3,7 +3,9 @@ import fs from "fs";
 import { testUtils } from "../../../../__test__/hehe/index";
 import { ValueType, Workbook } from "../../../../index";
 import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
-import { streamTestDataPath } from "./utils/test";
+import { makeTestDataPath } from "../../utils/test-data-path";
+
+const streamTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 const TEST_FILE_NAME = testFilePath("wb-xlsx-reader.test");
 

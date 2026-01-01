@@ -3,7 +3,9 @@ import { testUtils } from "../../../__test__/hehe/index";
 import { testFilePath } from "../../../__test__/hehe/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../enums";
-import { excelTestDataPath } from "./utils/test";
+import { makeTestDataPath } from "../utils/test-data-path";
+
+const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 const TEST_XLSX_FILE_NAME = testFilePath("workbook.test");
 const TEST_CSV_FILE_NAME = testFilePath("wb.test", ".csv");

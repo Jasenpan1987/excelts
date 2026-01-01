@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { Workbook } from "../../../index";
-import { excelTestDataPath } from "./utils/test";
+import { makeTestDataPath } from "../utils/test-data-path";
+
+const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 // =============================================================================
 // This spec is based around a gold standard Excel workbook 'gold.xlsx'

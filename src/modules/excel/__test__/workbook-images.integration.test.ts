@@ -4,7 +4,9 @@ import { promisify } from "util";
 import { Workbook } from "../../../index";
 
 import { testFilePath } from "../../../__test__/hehe/test-file-helper";
-import { excelTestDataPath } from "./utils/test";
+import { makeTestDataPath } from "../utils/test-data-path";
+
+const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 const IMAGE_FILENAME = excelTestDataPath("image.png");
 

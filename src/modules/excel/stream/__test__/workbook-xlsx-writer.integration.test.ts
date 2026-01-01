@@ -4,7 +4,9 @@ import { promisify } from "util";
 import { testUtils } from "../../../../__test__/hehe/index";
 import { Workbook, WorkbookWriter } from "../../../../index";
 import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
-import { streamTestDataPath } from "./utils/test";
+import { makeTestDataPath } from "../../utils/test-data-path";
+
+const streamTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
 const TEST_XLSX_FILE_NAME = testFilePath("wb-xlsx-writer.test");
 const IMAGE_FILENAME = streamTestDataPath("image.png");
