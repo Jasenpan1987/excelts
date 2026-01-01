@@ -53,3 +53,7 @@ export function parse(
   }
   return result;
 }
+
+export function parseTyped<T>(buffer: Uint8Array, format: [string, number][]): T {
+  return parse(buffer, format) as T;
+}

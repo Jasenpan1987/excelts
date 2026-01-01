@@ -81,7 +81,7 @@ export function createDeflateStream(options: StreamCompressOptions = {}): Deflat
  * Create a true streaming INFLATE decompressor
  */
 export function createInflateStream(): InflateStream {
-  return createInflateRaw() as unknown as InflateStream;
+  return createInflateRaw();
 }
 
 /**

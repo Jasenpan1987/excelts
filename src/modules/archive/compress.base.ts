@@ -182,7 +182,7 @@ async function transformWithStream(
     // (writer.write/close may wait for the readable side to be consumed).
     const readPromise = streamToUint8Array(reader);
 
-    await writer.write(data as unknown as BufferSource);
+    await writer.write(data as BufferSource);
     await writer.close();
 
     return await readPromise;

@@ -8,7 +8,8 @@
 import { DateParser, DateFormatter, type DateFormat } from "../../utils/datetime";
 import { parseCsv, formatCsv, type CsvParseOptions, type CsvFormatOptions } from "./csv-core";
 import { CsvParserStream, CsvFormatterStream, type CsvFormatterStreamOptions } from "./csv-stream";
-import type { Readable, Writable } from "../stream";
+import { pipeline } from "../stream";
+import type { IReadable, IWritable } from "../stream/types";
 import type { Workbook } from "../../doc/workbook";
 import type { Worksheet } from "../../doc/worksheet";
 import type { CellErrorValue } from "../../types";
@@ -197,22 +198,21 @@ class CSV {
   // Stream Operations
   // ---------------------------------------------------------------------------
 
-  async read(stream: Readable, options?: CsvReadOptions): Promise<Worksheet> {
+  async read(stream: IReadable<any>, options?: CsvReadOptions): Promise<Worksheet> {
     const worksheet = this.workbook.addWorksheet(options?.sheetName);
     const dateFormats = options?.dateFormats ?? DEFAULT_DATE_FORMATS;
     const map = options?.map || createDefaultValueMapper(dateFormats);
     const parser = new CsvParserStream(options?.parserOptions);
 
     return new Promise((resolve, reject) => {
-      stream.pipe(parser);
       parser.on("data", (row: string[]) => worksheet.addRow(row.map(map)));
-      parser.on("end", () => resolve(worksheet));
-      parser.on("error", reject);
-      stream.on("error", reject);
+      pipeline(stream, parser)
+        .then(() => resolve(worksheet))
+        .catch(reject);
     });
   }
 
-  async write(stream: Writable, options?: CsvWriteOptions): Promise<void> {
+  async write(stream: IWritable<any>, options?: CsvWriteOptions): Promise<void> {
     const worksheet = this.workbook.getWorksheet(options?.sheetName || options?.sheetId);
     if (!worksheet) {
       stream.end();
@@ -224,7 +224,7 @@ class CSV {
     const includeEmptyRows = options?.includeEmptyRows !== false;
     const formatterOptions: CsvFormatterStreamOptions = { ...options?.formatterOptions };
     const formatter = new CsvFormatterStream(formatterOptions);
-    formatter.pipe(stream);
+    const pipelinePromise = pipeline(formatter, stream);
 
     let lastRow = 1;
     worksheet.eachRow((row: any, rowNumber: number) => {
@@ -239,15 +239,11 @@ class CSV {
       lastRow = rowNumber;
     });
 
-    return new Promise((resolve, reject) => {
-      formatter.on("error", reject);
-      stream.on("error", reject);
-      stream.on("finish", () => resolve());
-      formatter.end();
-    });
+    formatter.end();
+    await pipelinePromise;
   }
 
-  createReadStream(options?: CsvWriteOptions): Readable {
+  createReadStream(options?: CsvWriteOptions): IReadable<any> {
     const worksheet = this.workbook.getWorksheet(options?.sheetName || options?.sheetId);
     const { dateFormat, dateUTC } = options || {};
     const map = options?.map || createDefaultWriteMapper(dateFormat, dateUTC);
@@ -274,16 +270,16 @@ class CSV {
       setTimeout(() => formatter.end(), 0);
     }
 
-    return formatter as unknown as Readable;
+    return formatter;
   }
 
-  createWriteStream(options?: CsvReadOptions): Writable {
+  createWriteStream(options?: CsvReadOptions): IWritable<any> {
     const worksheet = this.workbook.addWorksheet(options?.sheetName);
     const dateFormats = options?.dateFormats ?? DEFAULT_DATE_FORMATS;
     const map = options?.map || createDefaultValueMapper(dateFormats);
     const parser = new CsvParserStream(options?.parserOptions);
     parser.on("data", (row: string[]) => worksheet.addRow(row.map(map)));
-    return parser as unknown as Writable;
+    return parser;
   }
 
   // ---------------------------------------------------------------------------

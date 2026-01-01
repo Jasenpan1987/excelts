@@ -20,7 +20,7 @@ import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
  * Creates an InflateRaw stream using Node.js native zlib.
  */
 function createInflateRaw(): Transform {
-  return zlib.createInflateRaw() as unknown as Transform;
+  return zlib.createInflateRaw();
 }
 
 export type { CrxHeader } from "./parse.base";

@@ -27,10 +27,29 @@ export interface CsvWorksheetModuleImports {
   createDefaultWriteMapper: (dateFormat?: string, dateUTC?: boolean) => (value: any) => any;
 }
 
+export interface CsvWorksheetModuleImportsGeneric<TWorkbook> {
+  Workbook: new () => TWorkbook;
+
+  parseCsvToWorksheet: (
+    content: string,
+    workbook: TWorkbook,
+    options?: CsvReadOptions
+  ) => Worksheet;
+  formatWorksheetToCsv: (worksheet: Worksheet | undefined, options?: CsvWriteOptions) => string;
+  createDefaultValueMapper: (dateFormats: readonly string[]) => (value: string) => any;
+  createDefaultWriteMapper: (dateFormat?: string, dateUTC?: boolean) => (value: any) => any;
+}
+
 /**
  * Run all shared CSV worksheet tests with the provided module imports
  */
-export function runCsvWorksheetTests(imports: CsvWorksheetModuleImports): void {
+interface WorkbookLike {
+  addWorksheet(name?: string): Worksheet;
+}
+
+export function runCsvWorksheetTests<TWorkbook extends WorkbookLike>(
+  imports: CsvWorksheetModuleImportsGeneric<TWorkbook>
+): void {
   const {
     Workbook,
     parseCsvToWorksheet,
@@ -39,7 +58,7 @@ export function runCsvWorksheetTests(imports: CsvWorksheetModuleImports): void {
     createDefaultWriteMapper
   } = imports;
 
-  let workbook: Workbook;
+  let workbook: TWorkbook;
 
   beforeEach(() => {
     workbook = new Workbook();

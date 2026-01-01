@@ -50,10 +50,17 @@ interface ProcessedEntry {
   offset: number;
 }
 
-interface ZipEntryInput {
+/**
+ * ZIP file entry
+ */
+export interface ZipEntry {
+  /** File name (can include directory path, use forward slashes) */
   name: string;
+  /** File data (will be compressed unless level=0) */
   data: Uint8Array;
+  /** File modification time (optional, defaults to current time) */
   modTime?: Date;
+  /** File comment (optional) */
   comment?: string;
 }
 
@@ -82,7 +89,7 @@ function computeLocalRecordSize(entry: ProcessedEntry): number {
 }
 
 function buildProcessedEntry(
-  entry: ZipEntryInput,
+  entry: ZipEntry,
   offset: number,
   settings: ZipBuildSettings,
   compressedData: Uint8Array
@@ -114,7 +121,7 @@ function buildProcessedEntry(
 
 function appendProcessedEntry(
   processedEntries: ProcessedEntry[],
-  entry: ZipEntryInput,
+  entry: ZipEntry,
   compressedData: Uint8Array,
   currentOffset: number,
   settings: ZipBuildSettings
@@ -125,20 +132,6 @@ function appendProcessedEntry(
     processedEntry,
     nextOffset: currentOffset + computeLocalRecordSize(processedEntry)
   };
-}
-
-/**
- * ZIP file entry
- */
-export interface ZipEntry {
-  /** File name (can include directory path, use forward slashes) */
-  name: string;
-  /** File data (will be compressed unless level=0) */
-  data: Uint8Array;
-  /** File modification time (optional, defaults to current time) */
-  modTime?: Date;
-  /** File comment (optional) */
-  comment?: string;
 }
 
 /**
@@ -279,7 +272,7 @@ export async function createZip(
   let currentOffset = 0;
 
   for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i]! as unknown as ZipEntryInput;
+    const entry = entries[i]!;
     const compressedData = compressedDatas[i]!;
     const result = appendProcessedEntry(
       processedEntries,
@@ -328,7 +321,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
 
     const result = appendProcessedEntry(
       processedEntries,
-      entry as unknown as ZipEntryInput,
+      entry,
       compressedData,
       currentOffset,
       settings
@@ -391,7 +384,7 @@ export class ZipBuilder {
 
     const result = appendProcessedEntry(
       this.entries,
-      entry as unknown as ZipEntryInput,
+      entry,
       compressedData,
       this.currentOffset,
       this.settings
@@ -418,7 +411,7 @@ export class ZipBuilder {
 
     const result = appendProcessedEntry(
       this.entries,
-      entry as unknown as ZipEntryInput,
+      entry,
       compressedData,
       this.currentOffset,
       this.settings

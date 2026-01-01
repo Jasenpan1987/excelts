@@ -8,7 +8,7 @@ import {
 
 describe("archive/index runtime exports (browser)", () => {
   it("should match the export contract", () => {
-    const actual = getRuntimeExportKeys(archive as unknown as Record<string, unknown>);
+    const actual = getRuntimeExportKeys(archive);
     const expected = [...ARCHIVE_RUNTIME_EXPORTS].sort();
     expect(actual).toEqual(expected);
   });

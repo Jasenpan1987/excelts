@@ -41,6 +41,6 @@ export const ARCHIVE_RUNTIME_EXPORTS = [
 
 export type ArchiveRuntimeExport = (typeof ARCHIVE_RUNTIME_EXPORTS)[number];
 
-export function getRuntimeExportKeys(moduleNamespace: Record<string, unknown>): string[] {
+export function getRuntimeExportKeys(moduleNamespace: object): string[] {
   return Object.keys(moduleNamespace).sort();
 }

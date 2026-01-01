@@ -7,7 +7,7 @@ import {
   pipeline,
   type Readable
 } from "../stream";
-import { parse as parseBuffer } from "./utils/parse-buffer";
+import { parseTyped as parseBuffer } from "./utils/parse-buffer";
 import { ByteQueue } from "./byte-queue";
 import { indexOfUint8ArrayPattern } from "./utils/bytes";
 import { readUint32LE, writeUint32LE } from "./utils/binary";
@@ -414,7 +414,7 @@ export class PullStream extends Duplex {
 
 export async function readCrxHeader(pull: PullFn): Promise<CrxHeader> {
   const data = await pull(12);
-  const header = parseBuffer(data, CRX_HEADER_FORMAT) as unknown as CrxHeader;
+  const header = parseBuffer<CrxHeader>(data, CRX_HEADER_FORMAT);
   const pubKeyLength = header.pubKeyLength || 0;
   const signatureLength = header.signatureLength || 0;
 
@@ -425,12 +425,12 @@ export async function readCrxHeader(pull: PullFn): Promise<CrxHeader> {
 }
 
 export async function readLocalFileHeader(pull: PullFn): Promise<{
-  vars: LocalFileHeaderVars;
+  vars: EntryVars;
   fileNameBuffer: Uint8Array;
   extraFieldData: Uint8Array;
 }> {
   const data = await pull(26);
-  const vars = parseBuffer(data, LOCAL_FILE_HEADER_FORMAT) as unknown as LocalFileHeaderVars;
+  const vars = parseBuffer<EntryVars>(data, LOCAL_FILE_HEADER_FORMAT);
   const fileNameBuffer = await pull(vars.fileNameLength || 0);
   const extraFieldData = await pull(vars.extraFieldLength || 0);
   return { vars, fileNameBuffer, extraFieldData };
@@ -438,15 +438,15 @@ export async function readLocalFileHeader(pull: PullFn): Promise<{
 
 export async function readDataDescriptor(pull: PullFn): Promise<DataDescriptorVars> {
   const data = await pull(16);
-  return parseBuffer(data, DATA_DESCRIPTOR_FORMAT) as unknown as DataDescriptorVars;
+  return parseBuffer<DataDescriptorVars>(data, DATA_DESCRIPTOR_FORMAT);
 }
 
 export async function consumeCentralDirectoryFileHeader(pull: PullFn): Promise<void> {
   const data = await pull(42);
-  const vars = parseBuffer(data, CENTRAL_DIRECTORY_FILE_HEADER_FORMAT) as unknown as Record<
-    string,
-    number | null
-  >;
+  const vars = parseBuffer<Record<string, number | null>>(
+    data,
+    CENTRAL_DIRECTORY_FILE_HEADER_FORMAT
+  );
   await pull(vars.fileNameLength || 0);
   await pull(vars.extraFieldLength || 0);
   await pull(vars.fileCommentLength || 0);
@@ -454,10 +454,7 @@ export async function consumeCentralDirectoryFileHeader(pull: PullFn): Promise<v
 
 export async function consumeEndOfCentralDirectoryRecord(pull: PullFn): Promise<void> {
   const data = await pull(18);
-  const vars = parseBuffer(data, END_OF_CENTRAL_DIRECTORY_FORMAT) as unknown as Record<
-    string,
-    number | null
-  >;
+  const vars = parseBuffer<Record<string, number | null>>(data, END_OF_CENTRAL_DIRECTORY_FORMAT);
   await pull(vars.commentLength || 0);
 }
 
@@ -853,7 +850,7 @@ async function readFileRecord(
     fileNameBuffer,
     extraFieldData
   } = await readLocalFileHeader(async l => io.pull(l));
-  const vars = headerVars as unknown as EntryVars;
+  const vars = headerVars;
 
   if (state.crxHeader) {
     vars.crxHeader = state.crxHeader;

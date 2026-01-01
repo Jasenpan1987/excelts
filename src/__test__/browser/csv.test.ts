@@ -14,22 +14,20 @@ import {
 } from "../../modules/csv/csv.browser";
 import {
   runCsvWorksheetTests,
-  type CsvWorksheetModuleImports
+  type CsvWorksheetModuleImportsGeneric
 } from "../../modules/csv/__test__/csv-worksheet.shared";
 
 // =============================================================================
 // Run Shared Tests
 // =============================================================================
 describe("CSV Worksheet - Browser", () => {
-  // Type cast is needed because browser Workbook has different private property types
-  // than Node.js Workbook, but the public API is identical
-  const imports: CsvWorksheetModuleImports = {
-    Workbook: Workbook as unknown as CsvWorksheetModuleImports["Workbook"],
+  const imports = {
+    Workbook,
     parseCsvToWorksheet,
     formatWorksheetToCsv,
     createDefaultValueMapper,
     createDefaultWriteMapper
-  };
+  } satisfies CsvWorksheetModuleImportsGeneric<InstanceType<typeof Workbook>>;
 
   runCsvWorksheetTests(imports);
 });

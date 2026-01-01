@@ -12,16 +12,19 @@ import {
   createDefaultValueMapper,
   createDefaultWriteMapper
 } from "../csv.browser";
-import { runCsvWorksheetTests, type CsvWorksheetModuleImports } from "./csv-worksheet.shared";
+import {
+  runCsvWorksheetTests,
+  type CsvWorksheetModuleImportsGeneric
+} from "./csv-worksheet.shared";
 
 describe("CSV Browser - Worksheet Integration", () => {
-  const imports: CsvWorksheetModuleImports = {
+  const imports = {
     Workbook,
     parseCsvToWorksheet,
     formatWorksheetToCsv,
     createDefaultValueMapper,
     createDefaultWriteMapper
-  };
+  } satisfies CsvWorksheetModuleImportsGeneric<InstanceType<typeof Workbook>>;
 
   runCsvWorksheetTests(imports);
 });

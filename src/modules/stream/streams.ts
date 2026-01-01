@@ -112,7 +112,7 @@ export { Readable, Transform, Duplex, PassThrough };
  * This keeps Web/Node branching at the stream-module boundary.
  */
 export function normalizeWritable<T = Uint8Array>(
-  stream: WritableLike | WritableStream<T>
+  stream: WritableLike | WritableStream<T> | NodeWritable
 ): WritableLike {
   if (stream instanceof Writable) {
     return stream;
@@ -120,7 +120,7 @@ export function normalizeWritable<T = Uint8Array>(
 
   // Node.js Writable: accept structurally even if typed as unknown.
   if (stream instanceof (NodeWritable as any)) {
-    return new Writable<T>({ stream: stream as unknown as NodeWritable });
+    return new Writable<T>({ stream: stream as any });
   }
 
   // Web WritableStream: detect by getWriter() (avoid relying on global WritableStream).
@@ -130,7 +130,7 @@ export function normalizeWritable<T = Uint8Array>(
   }
 
   // Assume it structurally matches Node's Writable; wrap for consistent API.
-  return new Writable<T>({ stream: stream as unknown as NodeWritable });
+  return new Writable<T>({ stream: stream as any });
 }
 
 // Import for internal use
@@ -154,6 +154,13 @@ export interface PipelineOptions {
 
 const isReadableStream = (value: unknown): value is ReadableStream<any> =>
   !!value && typeof value === "object" && typeof (value as any).getReader === "function";
+
+const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown> => {
+  if (!value || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
+  return typeof (value as any)[Symbol.asyncIterator] === "function";
+};
 
 const isWritableStream = (value: unknown): value is WritableStream<any> =>
   !!value && typeof value === "object" && typeof (value as any).getWriter === "function";
@@ -626,9 +633,14 @@ export async function streamToPromise(stream: PipelineStream): Promise<void> {
 export async function streamToBuffer(
   stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
 ): Promise<Uint8Array> {
-  const iterable: AsyncIterable<Uint8Array> = isReadableStream(stream)
-    ? ((Readable as any).fromWeb(stream as any) as AsyncIterable<Uint8Array>)
-    : (stream as unknown as AsyncIterable<Uint8Array>);
+  let iterable: AsyncIterable<Uint8Array>;
+  if (isReadableStream(stream)) {
+    iterable = (Readable as any).fromWeb(stream as any) as AsyncIterable<Uint8Array>;
+  } else if (isAsyncIterable(stream)) {
+    iterable = stream;
+  } else {
+    throw new Error("streamToBuffer: unsupported stream type");
+  }
   const chunks: Buffer[] = [];
   let totalLength = 0;
   for await (const chunk of iterable as any) {
@@ -676,9 +688,14 @@ export async function streamToString(
 export async function drainStream(
   stream: AsyncIterable<unknown> | ReadableStream<unknown>
 ): Promise<void> {
-  const iterable: AsyncIterable<unknown> = isReadableStream(stream)
-    ? ((Readable as any).fromWeb(stream as any) as AsyncIterable<unknown>)
-    : (stream as unknown as AsyncIterable<unknown>);
+  let iterable: AsyncIterable<unknown>;
+  if (isReadableStream(stream)) {
+    iterable = (Readable as any).fromWeb(stream as any) as AsyncIterable<unknown>;
+  } else if (isAsyncIterable(stream)) {
+    iterable = stream;
+  } else {
+    throw new Error("drainStream: unsupported stream type");
+  }
 
   for await (const _chunk of iterable) {
     // Consume data
@@ -1188,7 +1205,7 @@ export const consumers = {
     options?: BlobPropertyBag
   ): Promise<Blob> {
     const bytes = await streamToUint8Array(stream);
-    return new Blob([bytes as unknown as BlobPart], options);
+    return new Blob([bytes as BlobPart], options);
   },
 
   async buffer(

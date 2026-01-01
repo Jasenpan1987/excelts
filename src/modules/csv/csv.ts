@@ -11,7 +11,6 @@ import {
   type CsvStreamReadOptions,
   type CsvStreamWriteOptions
 } from "./csv.browser";
-import type { Readable, Writable } from "../stream";
 import type { Worksheet } from "../../doc/worksheet";
 
 class CSV extends CSVBrowser {
@@ -25,7 +24,7 @@ class CSV extends CSVBrowser {
       highWaterMark: options?.highWaterMark ?? 64 * 1024
     });
 
-    return this.read(readStream as unknown as Readable, options);
+    return this.read(readStream, options);
   }
 
   override async writeFile(filename: string, options?: CsvStreamWriteOptions): Promise<void> {
@@ -34,7 +33,7 @@ class CSV extends CSVBrowser {
       highWaterMark: options?.highWaterMark ?? 64 * 1024
     });
 
-    return this.write(writeStream as unknown as Writable, options);
+    return this.write(writeStream, options);
   }
 }
 

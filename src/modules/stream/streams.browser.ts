@@ -27,6 +27,8 @@ import type {
   WritableLike
 } from "./types";
 
+import type { Writable as NodeWritable } from "stream";
+
 import { EventEmitter } from "./event-emitter";
 import {
   PullStream as StandalonePullStream,
@@ -61,9 +63,9 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   private _closed: boolean = false;
   private _paused: boolean = true;
   private _flowing: boolean = false;
-  private _pipeTo: Writable<T>[] = [];
+  private _pipeTo: WritableLike[] = [];
   private _pipeListeners: Map<
-    Writable<T>,
+    WritableLike,
     { data: (chunk: T) => void; end: () => void; error: (err: Error) => void }
   > = new Map();
   private _encoding: string | null = null;
@@ -366,7 +368,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       if (!this._decoder) {
         this._decoder = getTextDecoder(this._encoding);
       }
-      return this._decoder.decode(chunk) as unknown as T;
+      return this._decoder.decode(chunk) as any;
     }
     return chunk;
   }
@@ -459,15 +461,27 @@ export class Readable<T = Uint8Array> extends EventEmitter {
    * Pipe to a writable stream, transform stream, or duplex stream
    */
   pipe<W extends Writable<T> | Transform<T, any> | Duplex<any, T>>(destination: W): W {
-    // Get the actual writable target
-    let target: Writable<T>;
-    if (destination instanceof Transform) {
-      target = destination._writable;
-    } else if (destination instanceof Duplex) {
-      target = destination._writable as unknown as Writable<T>;
-    } else {
-      target = destination as Writable<T>;
+    // IMPORTANT:
+    // Do not rely on `instanceof` here.
+    // In bundled/minified builds, multiple copies of this module can exist,
+    // causing `instanceof Transform/Writable/Duplex` to fail even when the object
+    // is a valid destination.
+    const dest: any = destination as any;
+
+    // Get the actual writable target.
+    // Prefer internal `_writable` (Transform/Duplex wrappers), else treat the destination as writable-like.
+    const candidate: any = dest?._writable ?? dest;
+    const hasWrite = typeof candidate?.write === "function";
+    const hasEnd = typeof candidate?.end === "function";
+    const hasOn = typeof candidate?.on === "function";
+    const hasOnce = typeof candidate?.once === "function";
+    const hasOff = typeof candidate?.off === "function";
+
+    if (!hasWrite || !hasEnd || (!hasOnce && !hasOn) || (!hasOff && !candidate?.removeListener)) {
+      throw new Error("Readable.pipe: invalid destination");
     }
+
+    const target: WritableLike = candidate;
 
     this._pipeTo.push(target);
 
@@ -476,7 +490,19 @@ export class Readable<T = Uint8Array> extends EventEmitter {
       const canWrite = target.write(chunk);
       if (!canWrite) {
         this.pause();
-        target.once("drain", () => this.resume());
+        if (typeof (target as any).once === "function") {
+          (target as any).once("drain", () => this.resume());
+        } else {
+          const resumeOnce = (): void => {
+            if (typeof (target as any).off === "function") {
+              (target as any).off("drain", resumeOnce);
+            } else if (typeof (target as any).removeListener === "function") {
+              (target as any).removeListener("drain", resumeOnce);
+            }
+            this.resume();
+          };
+          (target as any).on("drain", resumeOnce);
+        }
       }
     };
 
@@ -485,7 +511,12 @@ export class Readable<T = Uint8Array> extends EventEmitter {
     };
 
     const errorListener = (err: Error): void => {
-      target.destroy(err);
+      if (typeof (target as any).destroy === "function") {
+        (target as any).destroy(err);
+      } else {
+        // Best-effort: forward error to the destination if it supports events.
+        (target as any).emit?.("error", err);
+      }
     };
 
     // Store listeners for later removal in unpipe
@@ -506,7 +537,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   /**
    * Unpipe from destination
    */
-  unpipe(destination?: Writable<T>): this {
+  unpipe(destination?: WritableLike): this {
     if (destination) {
       const idx = this._pipeTo.indexOf(destination);
       if (idx !== -1) {
@@ -938,6 +969,16 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   /**
    * Reduce all chunks to a single value
    */
+  async reduce(
+    fn: (previous: T, data: T, options?: { signal?: AbortSignal }) => T | Promise<T>,
+    initial?: T,
+    options?: { signal?: AbortSignal }
+  ): Promise<T>;
+  async reduce<R>(
+    fn: (previous: R, data: T, options?: { signal?: AbortSignal }) => R | Promise<R>,
+    initial: R,
+    options?: { signal?: AbortSignal }
+  ): Promise<R>;
   async reduce<R>(
     fn: (previous: R, data: T, options?: { signal?: AbortSignal }) => R | Promise<R>,
     initial?: R,
@@ -952,7 +993,7 @@ export class Readable<T = Uint8Array> extends EventEmitter {
         throw new Error("AbortError");
       }
       if (first && accumulator === undefined) {
-        accumulator = chunk as unknown as R;
+        accumulator = chunk as any as R;
         first = false;
       } else {
         accumulator = await fn(accumulator as R, chunk, { signal });
@@ -1073,16 +1114,18 @@ export class Readable<T = Uint8Array> extends EventEmitter {
   /**
    * Compose this stream with another iterable/stream
    */
+  compose<R>(stream: (source: AsyncIterable<T>) => AsyncIterable<R>): Readable<R>;
+  compose<R>(stream: Duplex<R, T>): Duplex<R, T>;
   compose<R>(
-    stream: Duplex<T, R> | ((source: AsyncIterable<T>) => AsyncIterable<R>)
-  ): Duplex<T, R> {
+    stream: Duplex<R, T> | ((source: AsyncIterable<T>) => AsyncIterable<R>)
+  ): Readable<R> | Duplex<R, T> {
     if (typeof stream === "function") {
       // It's an async generator function
       const output = stream(this);
-      return Readable.from(output) as unknown as Duplex<T, R>;
+      return Readable.from(output);
     }
     // It's a Duplex stream
-    this.pipe(stream as unknown as Writable<T>);
+    this.pipe(stream);
     return stream;
   }
 }
@@ -1545,7 +1588,7 @@ export class Writable<T = Uint8Array> extends EventEmitter {
  * Keeps Web/Node branching at the stream-module boundary.
  */
 export function normalizeWritable<T = Uint8Array>(
-  stream: WritableLike | WritableStream<T>
+  stream: WritableLike | WritableStream<T> | NodeWritable
 ): WritableLike {
   if (stream instanceof Writable) {
     return stream;
@@ -1728,7 +1771,7 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
             }
           } else {
             // Default: pass through
-            controller.enqueue(chunk as unknown as TOutput);
+            controller.enqueue(chunk as any as TOutput);
           }
         } catch (err) {
           controller.error(err);
@@ -2160,7 +2203,7 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     callback: (error?: Error | null, data?: TOutput) => void
   ): void {
     // Default: pass through unchanged
-    callback(null, chunk as unknown as TOutput);
+    callback(null, chunk as any as TOutput);
   }
 
   /**
@@ -2194,6 +2237,7 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
    */
   static from<R = Uint8Array, W = Uint8Array>(
     source:
+      | Duplex<R, W>
       | Readable<R>
       | Writable<W>
       | AsyncIterable<R>
@@ -2205,10 +2249,27 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
   ): Duplex<R, W> {
     // If it's already a Duplex, return as-is
     if (source instanceof Duplex) {
-      return source as unknown as Duplex<R, W>;
+      return source;
     }
 
-    // If it has readable and writable properties
+    const forwardReadableToDuplex = (readable: Readable<R>, duplex: Duplex<R, W>): void => {
+      const sink = new Writable<R>({
+        objectMode: duplex.readableObjectMode,
+        write(chunk, _encoding, callback) {
+          duplex.push(chunk);
+          callback();
+        },
+        final(callback) {
+          duplex.push(null);
+          callback();
+        }
+      });
+
+      readable.on("error", err => duplex.emit("error", err));
+      readable.pipe(sink);
+    };
+
+    // If it has readable and/or writable properties
     if (
       typeof source === "object" &&
       source !== null &&
@@ -2216,35 +2277,57 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
       "writable" in source
     ) {
       const duplex = new Duplex<R, W>();
-      if ((source as any).readable) {
-        (source as any).readable.pipe(duplex);
+      const pair = source as { readable?: Readable<R>; writable?: Writable<W> };
+
+      if (pair.readable) {
+        forwardReadableToDuplex(pair.readable, duplex);
       }
-      if ((source as any).writable) {
-        duplex.pipe((source as any).writable);
+
+      if (pair.writable) {
+        return new Duplex<R, W>({
+          objectMode: duplex.writableObjectMode,
+          write(chunk, encoding, callback) {
+            pair.writable!.write(chunk, encoding, callback);
+          },
+          final(callback) {
+            pair.writable!.end(callback);
+          }
+        });
       }
+
       return duplex;
     }
 
     // If it's an iterable
-    if (Symbol.asyncIterator in (source as any) || Symbol.iterator in (source as any)) {
-      const readable = Readable.from(source as AsyncIterable<R>);
+    if (
+      typeof source === "object" &&
+      source !== null &&
+      (Symbol.asyncIterator in (source as object) || Symbol.iterator in (source as object))
+    ) {
+      const readable = Readable.from(source as AsyncIterable<R> | Iterable<R>);
       const duplex = new Duplex<R, W>();
-      readable.pipe(duplex._writable as unknown as Writable<R>);
+      forwardReadableToDuplex(readable, duplex);
       return duplex;
     }
 
     // If it's a Readable
     if (source instanceof Readable) {
       const duplex = new Duplex<R, W>();
-      source.pipe(duplex._writable as unknown as Writable<R>);
+      forwardReadableToDuplex(source, duplex);
       return duplex;
     }
 
     // If it's a Writable
     if (source instanceof Writable) {
-      const duplex = new Duplex<R, W>();
-      duplex._readable.pipe(source as unknown as Writable<R>);
-      return duplex;
+      return new Duplex<R, W>({
+        objectMode: true,
+        write(chunk, encoding, callback) {
+          source.write(chunk as W, encoding, callback);
+        },
+        final(callback) {
+          source.end(callback);
+        }
+      });
     }
 
     throw new Error("Duplex.from: unsupported source type");
@@ -2447,9 +2530,11 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
    */
   pipe<W extends Writable<TRead> | Transform<TRead, any>>(destination: W): W {
     if (destination instanceof Transform) {
-      return this._readable.pipe(destination._writable) as unknown as W;
+      this._readable.pipe(destination._writable);
+      return destination;
     }
-    return this._readable.pipe(destination as Writable<TRead>) as W;
+    this._readable.pipe(destination);
+    return destination;
   }
 
   /**
@@ -2870,6 +2955,13 @@ type PipelineCallback = (err?: Error | null) => void;
 const isReadableStream = (value: unknown): value is ReadableStream<any> =>
   !!value && typeof value === "object" && typeof (value as any).getReader === "function";
 
+const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown> => {
+  if (!value || (typeof value !== "object" && typeof value !== "function")) {
+    return false;
+  }
+  return typeof (value as any)[Symbol.asyncIterator] === "function";
+};
+
 const isWritableStream = (value: unknown): value is WritableStream<any> =>
   !!value && typeof value === "object" && typeof (value as any).getWriter === "function";
 
@@ -3174,9 +3266,14 @@ export async function streamToPromise(stream: PipelineStream): Promise<void> {
 export async function streamToUint8Array(
   stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
 ): Promise<Uint8Array> {
-  const iterable: AsyncIterable<Uint8Array> = isReadableStream(stream)
-    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<Uint8Array>)
-    : (stream as unknown as AsyncIterable<Uint8Array>);
+  let iterable: AsyncIterable<Uint8Array>;
+  if (isReadableStream(stream)) {
+    iterable = Readable.fromWeb(stream as any);
+  } else if (isAsyncIterable(stream)) {
+    iterable = stream;
+  } else {
+    throw new Error("streamToUint8Array: unsupported stream type");
+  }
 
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
@@ -3227,9 +3324,14 @@ export async function streamToString(
 export async function drainStream(
   stream: AsyncIterable<unknown> | ReadableStream<unknown>
 ): Promise<void> {
-  const iterable: AsyncIterable<unknown> = isReadableStream(stream)
-    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<unknown>)
-    : (stream as unknown as AsyncIterable<unknown>);
+  let iterable: AsyncIterable<unknown>;
+  if (isReadableStream(stream)) {
+    iterable = Readable.fromWeb(stream as any);
+  } else if (isAsyncIterable(stream)) {
+    iterable = stream;
+  } else {
+    throw new Error("drainStream: unsupported stream type");
+  }
 
   for await (const _chunk of iterable) {
     // Consume data
@@ -3509,7 +3611,7 @@ export function compose<T = any, R = any>(
   if (len === 0) {
     return new Transform<T, R>({
       objectMode: true,
-      transform: chunk => chunk as unknown as R
+      transform: chunk => chunk as any as R
     });
   }
 
@@ -3602,7 +3704,7 @@ export function compose<T = any, R = any>(
 
   const composed = new ComposedTransform({
     objectMode: first?.objectMode ?? true,
-    transform: chunk => chunk as unknown as R
+    transform: chunk => chunk as any as R
   });
 
   // Forward errors from any transform
@@ -3901,9 +4003,14 @@ async function collectStreamChunks(
 ): Promise<{ chunks: Uint8Array[]; totalLength: number }> {
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
-  const iterable: AsyncIterable<Uint8Array> = isReadableStream(stream)
-    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<Uint8Array>)
-    : (stream as unknown as AsyncIterable<Uint8Array>);
+  let iterable: AsyncIterable<Uint8Array>;
+  if (isReadableStream(stream)) {
+    iterable = Readable.fromWeb(stream as any);
+  } else if (isAsyncIterable(stream)) {
+    iterable = stream;
+  } else {
+    throw new Error("collectStreamChunks: unsupported stream type");
+  }
 
   for await (const chunk of iterable) {
     chunks.push(chunk);

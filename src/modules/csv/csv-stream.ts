@@ -5,7 +5,8 @@
  * Works identically in both Node.js and Browser environments.
  */
 
-import { Transform, type Readable } from "../stream";
+import { Transform } from "../stream";
+import type { IReadable } from "../stream/types";
 import type {
   CsvParseOptions,
   CsvFormatOptions,
@@ -762,7 +763,7 @@ function escapeRegex(str: string): string {
 export function createCsvReadableStream(
   rows: unknown[][],
   options: CsvFormatOptions = {}
-): Readable {
+): IReadable<any> {
   const formatter = new CsvFormatterStream(options);
 
   // Use setTimeout to allow piping before data flows
@@ -773,7 +774,7 @@ export function createCsvReadableStream(
     formatter.end();
   }, 0);
 
-  return formatter as unknown as Readable;
+  return formatter;
 }
 
 /**

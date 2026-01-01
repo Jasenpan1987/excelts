@@ -41,7 +41,7 @@ class WorkbookWriter extends WorkbookWriterBase<WorksheetWriter> {
    */
   protected _createOutputStream(options: WorkbookWriterOptions): OutputStreamLike {
     if (options.filename) {
-      return fs.createWriteStream(options.filename) as unknown as OutputStreamLike;
+      return fs.createWriteStream(options.filename);
     }
     return super._createOutputStream(options);
   }

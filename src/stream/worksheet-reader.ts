@@ -329,9 +329,7 @@ class WorksheetReader extends EventEmitter {
             switch (node.name) {
               case "cols":
                 inCols = false;
-                this._columns = (
-                  Column as unknown as { fromModel(model: ParsedColumnModel[]): Column[] }
-                ).fromModel(cols!);
+                this._columns = Column.fromModel(cols!);
                 break;
               case "sheetData":
                 inRows = false;
