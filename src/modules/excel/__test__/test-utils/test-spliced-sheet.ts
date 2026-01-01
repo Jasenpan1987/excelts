@@ -610,34 +610,10 @@ export const splice = {
         const ws = wb.getWorksheet("splice-column-insert-more");
         expect(ws).toBeDefined();
 
-        expect(ws.getRow(1).values).to.deep.equal([
-          ,
-          "1,1",
-          "one",
-          "une",
-          "uno",
-          "1,4",
-          "1,5"
-        ]);
-        expect(ws.getRow(2).values).to.deep.equal([
-          ,
-          "2,1",
-          "two",
-          "deux",
-          "due",
-          "2,4",
-          "2,5"
-        ]);
+        expect(ws.getRow(1).values).to.deep.equal([, "1,1", "one", "une", "uno", "1,4", "1,5"]);
+        expect(ws.getRow(2).values).to.deep.equal([, "2,1", "two", "deux", "due", "2,4", "2,5"]);
         expect(ws.getRow(3).values).to.deep.equal([, , "three", "trois", "tre"]);
-        expect(ws.getRow(4).values).to.deep.equal([
-          ,
-          4.1,
-          "four",
-          "quatre",
-          "quatro",
-          ,
-          4.5
-        ]);
+        expect(ws.getRow(4).values).to.deep.equal([, 4.1, "four", "quatre", "quatro", , 4.5]);
         expect(ws.getRow(5).values).to.deep.equal([
           ,
           "5,1",
