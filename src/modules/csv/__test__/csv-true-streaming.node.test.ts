@@ -1,7 +1,7 @@
 /**
- * True Streaming CSV Tests - Node.js Implementation
+ * True Streaming CSV Tests - Node.js
  *
- * Uses Node.js-specific APIs to verify TRUE streaming behavior for CSV.
+ * Runs the shared true-streaming test suite against the Node.js CSV streams.
  */
 
 import { beforeAll } from "vitest";

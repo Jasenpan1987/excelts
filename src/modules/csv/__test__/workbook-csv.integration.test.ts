@@ -8,7 +8,7 @@ describe("Workbook", () => {
   describe("CSV", () => {
     it("differentiates between strings with leading numbers and dates when reading csv files", async () => {
       const wb = new Workbook();
-      const worksheet = await wb.csv.readFile(csvTestDataPath("test-issue-991.csv"));
+      const worksheet = await wb.csv.readFile(csvTestDataPath("date-vs-leading-zeros.csv"));
 
       expect(worksheet.getCell("A1").value.toString()).toBe(
         new Date("2019-11-04T00:00:00").toString()
@@ -24,7 +24,7 @@ describe("Workbook", () => {
     });
 
     it("supports encoding option on writeFile + readFile roundtrip", async () => {
-      const TEST_CSV_FILE_NAME = testFilePath("issue-995-encoding.test", ".csv");
+      const TEST_CSV_FILE_NAME = testFilePath("csv-encoding-utf8-roundtrip", ".csv");
       const HEBREW_TEST_STRING = "משהו שכתוב בעברית";
 
       const wb = new Workbook();
