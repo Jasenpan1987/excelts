@@ -9,7 +9,7 @@ function toPath(fileUrlOrPath: string): string {
   return fileUrlOrPath;
 }
 
-function findRepoRoot(startDir: string): string {
+function findRepoRoot(startDir: string): string | undefined {
   let currentDir = startDir;
 
   while (true) {
@@ -20,7 +20,7 @@ function findRepoRoot(startDir: string): string {
 
     const parentDir = path.dirname(currentDir);
     if (parentDir === currentDir) {
-      return startDir;
+      return undefined;
     }
     currentDir = parentDir;
   }
@@ -33,11 +33,10 @@ export function testOutDir(): string {
     return cachedOutDir;
   }
 
-  const cwdRoot = findRepoRoot(process.cwd());
-  const selfDir = path.dirname(fileURLToPath(import.meta.url));
-  const selfRoot = findRepoRoot(selfDir);
-
-  const repoRoot = fs.existsSync(path.join(cwdRoot, "package.json")) ? cwdRoot : selfRoot;
+  const repoRoot =
+    findRepoRoot(process.cwd()) ??
+    findRepoRoot(path.dirname(fileURLToPath(import.meta.url))) ??
+    process.cwd();
   const outDir = path.join(repoRoot, "out");
 
   fs.mkdirSync(outDir, { recursive: true });
@@ -46,22 +45,21 @@ export function testOutDir(): string {
 }
 
 function stripKnownTestSuffix(baseName: string): string {
-  return baseName
-    .replace(/\.test\.[cm]?[jt]s$/i, "")
-    .replace(/\.spec\.[cm]?[jt]s$/i, "")
-    .replace(/\.test$/i, "")
-    .replace(/\.spec$/i, "");
+  // Keeps legacy behavior for names like *.integration.test.ts
+  return baseName.replace(/\.(?:test|spec)(?:\.[cm]?[jt]s)?$/i, "");
+}
+
+function uniqueTestFilePathFromFilename(filename: string, extension: string): string {
+  const base = stripKnownTestSuffix(path.basename(filename));
+  return path.join(testOutDir(), `${base}${extension}`);
 }
 
 export function getUniqueTestFilePath(testFileUrlOrPath: string, extension = ".xlsx"): string {
-  const filePath = toPath(testFileUrlOrPath);
-  const base = stripKnownTestSuffix(path.basename(filePath));
-  return path.join(testOutDir(), `${base}${extension}`);
+  return uniqueTestFilePathFromFilename(toPath(testFileUrlOrPath), extension);
 }
 
 export function getUniqueTestFilePathCJS(filename: string, extension = ".xlsx"): string {
-  const base = stripKnownTestSuffix(path.basename(filename));
-  return path.join(testOutDir(), `${base}${extension}`);
+  return uniqueTestFilePathFromFilename(filename, extension);
 }
 
 export function testFilePath(name: string, extension = ".xlsx"): string {
