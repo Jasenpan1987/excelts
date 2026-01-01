@@ -329,225 +329,237 @@ const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 export type { CrxHeader, EntryProps, EntryVars, ParseOptions, ZipEntry };
 
-// =============================================================================
-// Parse Class - Browser Version (extends Duplex)
-// =============================================================================
+export type ParseStream = Duplex & {
+  promise(): Promise<void>;
+};
 
-/**
- * ZIP Stream Parser for browsers.
- *
- * Extends Duplex to be compatible with stream.pipe(zip) pattern.
- * - Writable side: accepts ZIP data
- * - Readable side: emits ZipEntry objects
- */
-export class Parse extends Duplex {
-  private _opts: ParseOptions;
-  private readonly _buffer = new ByteQueue();
-  private _finished = false;
-  private _pendingResolve?: () => void;
-  private _driverState: ParseDriverState = {};
-  private _parsingDone: Promise<void> = Promise.resolve();
+export function createParseClass(createInflateRawFn: InflateFactory): {
+  new (opts?: ParseOptions): ParseStream;
+} {
+  /**
+   * ZIP Stream Parser for browsers.
+   *
+   * Extends Duplex to be compatible with stream.pipe(zip) pattern.
+   * - Writable side: accepts ZIP data
+   * - Readable side: emits ZipEntry objects
+   */
+  return class Parse extends Duplex {
+    private _opts: ParseOptions;
+    private readonly _buffer = new ByteQueue();
+    private _finished = false;
+    private _pendingResolve?: () => void;
+    private _driverState: ParseDriverState = {};
+    private _parsingDone: Promise<void> = Promise.resolve();
 
-  crxHeader?: CrxHeader;
-  __emittedError?: Error;
+    crxHeader?: CrxHeader;
+    __emittedError?: Error;
 
-  constructor(opts: ParseOptions = {}) {
-    super({
-      objectMode: true,
-      write: (chunk: Uint8Array, _encoding: string, callback: (err?: Error | null) => void) => {
-        this._handleWrite(chunk);
-        callback();
-      },
-      final: (callback: (err?: Error | null) => void) => {
-        this._finished = true;
-        this._wakeUp();
-        this.emit("data-available");
-        this._parsingDone.then(() => callback()).catch(callback);
-      }
-    });
-
-    this._opts = opts;
-
-    const io: ParseIO = {
-      pull: (length: number) => this._pull(length),
-      pullUntil: (pattern: Uint8Array, includeEof?: boolean) =>
-        this._pullUntil(pattern, includeEof),
-      stream: (length: number) => this._stream(length),
-      streamUntilDataDescriptor: () => this._streamUntilDataDescriptor(),
-      setDone: () => {
-        this.push(null);
-      }
-    };
-
-    const emitter: ParseEmitter = {
-      emitEntry: (entry: ZipEntry) => {
-        this.emit("entry", entry);
-      },
-      pushEntry: (entry: ZipEntry) => {
-        this.push(entry);
-      },
-      // Browser version historically only pushed entries when forceStream=true.
-      // Keep this behavior to avoid changing stream piping semantics.
-      pushEntryIfPiped: (_entry: ZipEntry) => {
-        return;
-      },
-      emitCrxHeader: (header: CrxHeader) => {
-        this.crxHeader = header;
-        this.emit("crx-header", header);
-      },
-      emitError: (err: Error) => {
-        this.__emittedError = err;
-        this.emit("error", err);
-      },
-      emitClose: () => {
-        this.emit("close");
-      }
-    };
-
-    const inflateFactory: InflateFactory = () => createInflateRaw();
-
-    queueMicrotask(() => {
-      this._parsingDone = runParseLoop(this._opts, io, emitter, inflateFactory, this._driverState);
-      this._parsingDone.catch((e: Error) => {
-        if (!this.__emittedError || this.__emittedError !== e) {
-          this.__emittedError = e;
-          this.emit("error", e);
+    constructor(opts: ParseOptions = {}) {
+      super({
+        objectMode: true,
+        write: (chunk: Uint8Array, _encoding: string, callback: (err?: Error | null) => void) => {
+          this._handleWrite(chunk);
+          callback();
+        },
+        final: (callback: (err?: Error | null) => void) => {
+          this._finished = true;
+          this._wakeUp();
+          this.emit("data-available");
+          this._parsingDone.then(() => callback()).catch(callback);
         }
-        this.emit("close");
       });
-    });
-  }
 
-  private _handleWrite(chunk: Uint8Array): void {
-    this._buffer.append(chunk);
-    this._wakeUp();
-    this.emit("data-available");
-  }
+      this._opts = opts;
 
-  private _wakeUp(): void {
-    if (this._pendingResolve) {
-      const resolve = this._pendingResolve;
-      this._pendingResolve = undefined;
-      resolve();
-    }
-  }
-
-  private _waitForData(): Promise<void> {
-    return new Promise(resolve => {
-      this._pendingResolve = resolve;
-    });
-  }
-
-  private async _pull(length: number): Promise<Uint8Array> {
-    if (length === 0) {
-      return new Uint8Array(0);
-    }
-
-    while (this._buffer.length < length) {
-      if (this._finished) {
-        if (this._buffer.length > 0) {
-          const data = this._buffer.read(this._buffer.length);
-          return data;
+      const io: ParseIO = {
+        pull: (length: number) => this._pull(length),
+        pullUntil: (pattern: Uint8Array, includeEof?: boolean) =>
+          this._pullUntil(pattern, includeEof),
+        stream: (length: number) => this._stream(length),
+        streamUntilDataDescriptor: () => this._streamUntilDataDescriptor(),
+        setDone: () => {
+          this.push(null);
         }
-        throw new Error("FILE_ENDED");
-      }
-      await this._waitForData();
+      };
+
+      const emitter: ParseEmitter = {
+        emitEntry: (entry: ZipEntry) => {
+          this.emit("entry", entry);
+        },
+        pushEntry: (entry: ZipEntry) => {
+          this.push(entry);
+        },
+        // Browser version historically only pushed entries when forceStream=true.
+        // Keep this behavior to avoid changing stream piping semantics.
+        pushEntryIfPiped: (_entry: ZipEntry) => {
+          return;
+        },
+        emitCrxHeader: (header: CrxHeader) => {
+          this.crxHeader = header;
+          this.emit("crx-header", header);
+        },
+        emitError: (err: Error) => {
+          this.__emittedError = err;
+          this.emit("error", err);
+        },
+        emitClose: () => {
+          this.emit("close");
+        }
+      };
+
+      queueMicrotask(() => {
+        this._parsingDone = runParseLoop(
+          this._opts,
+          io,
+          emitter,
+          () => createInflateRawFn(),
+          this._driverState
+        );
+        this._parsingDone.catch((e: Error) => {
+          if (!this.__emittedError || this.__emittedError !== e) {
+            this.__emittedError = e;
+            this.emit("error", e);
+          }
+          this.emit("close");
+        });
+      });
     }
 
-    return this._buffer.read(length);
-  }
-
-  private async _pullUntil(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
-    const chunks: Uint8Array[] = [];
-    let searchFrom = 0;
-    const overlap = Math.max(0, pattern.length - 1);
-
-    while (true) {
-      const view = this._buffer.view();
-      const match = indexOfUint8ArrayPattern(view, pattern, searchFrom);
-
-      if (match !== -1) {
-        const toRead = match + (includeEof ? pattern.length : 0);
-        if (toRead > 0) {
-          chunks.push(this._buffer.read(toRead));
-        }
-        return concatUint8Arrays(chunks);
-      }
-
-      // No match yet. Avoid rescanning bytes that can't start a match.
-      searchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
-
-      if (this._finished) {
-        throw new Error("FILE_ENDED");
-      }
-
-      const safeLen = Math.max(0, this._buffer.length - pattern.length);
-      if (safeLen > 0) {
-        chunks.push(this._buffer.read(safeLen));
-        searchFrom = Math.max(0, searchFrom - safeLen);
-      }
-
-      await this._waitForData();
+    private _handleWrite(chunk: Uint8Array): void {
+      this._buffer.append(chunk);
+      this._wakeUp();
+      this.emit("data-available");
     }
-  }
 
-  private _stream(length: number): PassThrough {
-    const output = new PassThrough();
-    let remaining = length;
-    let done = false;
+    private _wakeUp(): void {
+      if (this._pendingResolve) {
+        const resolve = this._pendingResolve;
+        this._pendingResolve = undefined;
+        resolve();
+      }
+    }
 
-    const pull = (): void => {
-      if (done) {
-        return;
+    private _waitForData(): Promise<void> {
+      return new Promise(resolve => {
+        this._pendingResolve = resolve;
+      });
+    }
+
+    private async _pull(length: number): Promise<Uint8Array> {
+      if (length === 0) {
+        return new Uint8Array(0);
       }
 
-      while (remaining > 0 && this._buffer.length > 0) {
-        const toRead = Math.min(remaining, this._buffer.length);
-        const chunk = this._buffer.read(toRead);
-        remaining -= toRead;
-        output.write(chunk);
-      }
-
-      if (remaining === 0) {
-        done = true;
-        this.removeListener("data-available", pull);
-        output.end();
-      } else if (this._finished) {
-        done = true;
-        this.removeListener("data-available", pull);
-        output.destroy(new Error("FILE_ENDED"));
-      }
-    };
-
-    this.on("data-available", pull);
-    queueMicrotask(() => pull());
-    return output;
-  }
-
-  private _streamUntilDataDescriptor(): PassThrough {
-    return streamUntilValidatedDataDescriptor({
-      source: {
-        getView: () => this._buffer.view(),
-        getLength: () => this._buffer.length,
-        read: (length: number) => this._buffer.read(length),
-        isFinished: () => this._finished,
-        onDataAvailable: (cb: () => void) => {
-          this.on("data-available", cb);
-          return () => this.removeListener("data-available", cb);
+      while (this._buffer.length < length) {
+        if (this._finished) {
+          if (this._buffer.length > 0) {
+            const data = this._buffer.read(this._buffer.length);
+            return data;
+          }
+          throw new Error("FILE_ENDED");
         }
-      },
-      dataDescriptorSignature
-    });
-  }
+        await this._waitForData();
+      }
 
-  promise(): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      this.on("finish", resolve);
-      this.on("end", resolve);
-      this.on("error", reject);
-    });
-  }
+      return this._buffer.read(length);
+    }
+
+    private async _pullUntil(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
+      const chunks: Uint8Array[] = [];
+      let searchFrom = 0;
+      const overlap = Math.max(0, pattern.length - 1);
+
+      while (true) {
+        const view = this._buffer.view();
+        const match = indexOfUint8ArrayPattern(view, pattern, searchFrom);
+
+        if (match !== -1) {
+          const toRead = match + (includeEof ? pattern.length : 0);
+          if (toRead > 0) {
+            chunks.push(this._buffer.read(toRead));
+          }
+          return concatUint8Arrays(chunks);
+        }
+
+        // No match yet. Avoid rescanning bytes that can't start a match.
+        searchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
+
+        if (this._finished) {
+          throw new Error("FILE_ENDED");
+        }
+
+        const safeLen = Math.max(0, this._buffer.length - pattern.length);
+        if (safeLen > 0) {
+          chunks.push(this._buffer.read(safeLen));
+          searchFrom = Math.max(0, searchFrom - safeLen);
+        }
+
+        await this._waitForData();
+      }
+    }
+
+    private _stream(length: number): PassThrough {
+      const output = new PassThrough();
+      let remaining = length;
+      let done = false;
+
+      const pull = (): void => {
+        if (done) {
+          return;
+        }
+
+        while (remaining > 0 && this._buffer.length > 0) {
+          const toRead = Math.min(remaining, this._buffer.length);
+          const chunk = this._buffer.read(toRead);
+          remaining -= toRead;
+          output.write(chunk);
+        }
+
+        if (remaining === 0) {
+          done = true;
+          this.removeListener("data-available", pull);
+          output.end();
+        } else if (this._finished) {
+          done = true;
+          this.removeListener("data-available", pull);
+          output.destroy(new Error("FILE_ENDED"));
+        }
+      };
+
+      this.on("data-available", pull);
+      queueMicrotask(() => pull());
+      return output;
+    }
+
+    private _streamUntilDataDescriptor(): PassThrough {
+      return streamUntilValidatedDataDescriptor({
+        source: {
+          getView: () => this._buffer.view(),
+          getLength: () => this._buffer.length,
+          read: (length: number) => this._buffer.read(length),
+          isFinished: () => this._finished,
+          onDataAvailable: (cb: () => void) => {
+            this.on("data-available", cb);
+            return () => this.removeListener("data-available", cb);
+          }
+        },
+        dataDescriptorSignature
+      });
+    }
+
+    promise(): Promise<void> {
+      return new Promise<void>((resolve, reject) => {
+        this.on("finish", resolve);
+        this.on("end", resolve);
+        this.on("error", reject);
+      });
+    }
+  };
 }
+
+const BaseParse = createParseClass(createInflateRaw);
+
+export class Parse extends BaseParse {}
 
 export function createParse(opts?: ParseOptions): Parse {
   return new Parse(opts);

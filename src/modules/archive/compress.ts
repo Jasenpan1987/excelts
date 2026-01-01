@@ -70,7 +70,7 @@ export async function compress(
  * @param options - Compression options
  * @returns Compressed data
  */
-export function compressSync(data: Uint8Array, options: { level?: number } = {}): Uint8Array {
+export function compressSync(data: Uint8Array, options: CompressOptions = {}): Uint8Array {
   const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
 
   if (level === 0) {

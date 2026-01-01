@@ -15,16 +15,32 @@ import {
   hasDeflateRaw,
   Zip,
   ZipDeflate
-} from "../../modules/archive/index.browser";
+} from "../../modules/archive/index";
+
+function hasNativeDeflateRawWebStreams(): boolean {
+  if (typeof CompressionStream === "undefined" || typeof DecompressionStream === "undefined") {
+    return false;
+  }
+  try {
+    new CompressionStream("deflate-raw");
+    new DecompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 describe("True Streaming Verification - Browser", () => {
   describe("CompressionStream availability", () => {
     it("should detect CompressionStream support correctly", () => {
-      const supported = hasDeflateRaw();
-      // In modern browsers (Chrome 103+, Safari 16.4+), this should be true
-      // The test just verifies the function works
-      expect(typeof supported).toBe("boolean");
-      console.log("Browser supports CompressionStream deflate-raw:", supported);
+      const hasLibrarySupport = hasDeflateRaw();
+      const hasNativeSupport = hasNativeDeflateRawWebStreams();
+
+      expect(typeof hasLibrarySupport).toBe("boolean");
+      expect(typeof hasNativeSupport).toBe("boolean");
+
+      console.log("Browser supports deflate-raw (library):", hasLibrarySupport);
+      console.log("Browser supports deflate-raw (native web streams):", hasNativeSupport);
     });
   });
 
@@ -99,7 +115,7 @@ describe("True Streaming Verification - Browser", () => {
       // With true streaming (CompressionStream), we expect SOME data during writes
       // but browser may buffer more than Node.js
       // The key test is that compression/decompression works correctly (next test)
-      if (hasDeflateRaw()) {
+      if (hasNativeDeflateRawWebStreams()) {
         // Modern browser - should have multiple chunks total (not just 1 at the very end)
         expect(results.length).toBeGreaterThanOrEqual(1);
       }

@@ -9,10 +9,7 @@
 
 import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
-import {
-  probeDeflateRawCompressionStream,
-  probeDeflateRawDecompressionStream
-} from "./compress.base";
+import { probeDeflateRawWebStreams } from "./compress.base";
 import { concatUint8Arrays } from "./utils/bytes";
 import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
 
@@ -24,11 +21,18 @@ import {
 } from "./streaming-compress.base";
 
 /**
- * Check if browser supports deflate-raw CompressionStream
- * Does NOT cache - always checks current state (for testability)
+ * Check if deflate-raw streaming compression is supported by this library.
+ *
+ * In browsers, the library always supports deflate-raw via the JS fallback.
+ * Native deflate-raw Web Streams support (CompressionStream/DecompressionStream)
+ * is used when available, but is not required.
  */
 export function hasDeflateRaw(): boolean {
-  return probeDeflateRawCompressionStream() && probeDeflateRawDecompressionStream();
+  return true;
+}
+
+function hasNativeDeflateRawWebStreams(): boolean {
+  return probeDeflateRawWebStreams();
 }
 
 class WebStreamCodec extends EventEmitter {
@@ -267,7 +271,7 @@ export function createDeflateStream(
 ): TrueStreamingDeflate | FallbackDeflate {
   const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
 
-  if (hasDeflateRaw()) {
+  if (hasNativeDeflateRawWebStreams()) {
     return new TrueStreamingDeflate(level);
   } else {
     return new FallbackDeflate(level);
@@ -337,7 +341,7 @@ class FallbackInflate extends EventEmitter {
  * Create a streaming INFLATE decompressor
  */
 export function createInflateStream(): TrueStreamingInflate | FallbackInflate {
-  if (hasDeflateRaw()) {
+  if (hasNativeDeflateRawWebStreams()) {
     return new TrueStreamingInflate();
   } else {
     return new FallbackInflate();

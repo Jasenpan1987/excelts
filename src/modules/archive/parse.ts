@@ -7,6 +7,7 @@ import {
   streamUntilValidatedDataDescriptor,
   type EntryProps,
   type EntryVars,
+  type InflateFactory,
   type ParseDriverState,
   type ParseEmitter,
   type ParseIO,
@@ -32,7 +33,7 @@ export type ParseStream = PullStream & {
   promise(): Promise<void>;
 };
 
-export function createParseClass(createInflateRawFn: () => Transform | PassThrough): {
+export function createParseClass(createInflateRawFn: InflateFactory): {
   new (opts?: ParseOptions): ParseStream;
 } {
   return class Parse extends PullStream {

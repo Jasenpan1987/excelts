@@ -26,11 +26,13 @@ import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
 export { type CompressOptions };
 
 /**
- * Check if CompressionStream with "deflate-raw" is available
- * Note: Chrome 80-102 has CompressionStream but not deflate-raw support
+ * Check if CompressionStream is available in this environment.
+ *
+ * Note: Some environments may expose CompressionStream but not support
+ * the "deflate-raw" format that ZIP requires.
  */
 export function hasCompressionStream(): boolean {
-  return hasDeflateRawCompressionStream();
+  return typeof CompressionStream !== "undefined";
 }
 
 /**
