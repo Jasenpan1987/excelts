@@ -1,5 +1,13 @@
-// Generate a PivotTable fixture for a shared-field scenario
-import { Workbook } from "../src/index";
+// --------------------------------------------------
+// Generates a pivot-table workbook using a Table as source.
+// Intended for manual verification in Excel (e.g. refresh).
+// Output is written to the repo-root out/ directory.
+// --------------------------------------------------
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { Workbook } from "../../../index";
 
 async function main() {
   const workbook = new Workbook();
@@ -32,7 +40,9 @@ async function main() {
   });
 
   // Write file
-  const filename = "./pivot-table-shared-field.xlsx";
+  const outDir = path.join(process.cwd(), "out");
+  fs.mkdirSync(outDir, { recursive: true });
+  const filename = path.join(outDir, "pivot-table-from-table-refresh.xlsx");
   await workbook.xlsx.writeFile(filename);
   console.log(`Test file generated: ${filename}`);
   console.log("Open this file in Excel and check:");
