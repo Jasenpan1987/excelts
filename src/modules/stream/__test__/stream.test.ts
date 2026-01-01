@@ -1,8 +1,7 @@
 /**
  * Stream Module Tests (Node.js Environment)
  *
- * Imports and runs shared tests that are identical between Node.js and Browser.
- * Also includes Node.js-specific tests that don't apply to browser environment.
+ * Node.js-specific tests for native stream classes and properties.
  */
 
 import { describe, it, expect } from "vitest";
