@@ -23,9 +23,13 @@ import type {
   PullStreamOptions,
   BufferedStreamOptions,
   DataChunk,
+  ICollector,
   IDuplex,
   IEventEmitter,
+  IPassThrough,
+  IReadable,
   ITransform,
+  IWritable,
   PipelineStreamLike,
   ReadableLike,
   WritableLike
@@ -327,7 +331,7 @@ export function createReadable<_T = Uint8Array>(
     read?: (size: number) => void;
     destroy?: (error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Readable {
+): IReadable<_T> {
   return new Readable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
@@ -342,7 +346,7 @@ export function createReadable<_T = Uint8Array>(
 export function createReadableFromAsyncIterable<T>(
   iterable: AsyncIterable<T>,
   options?: ReadableStreamOptions
-): Readable {
+): IReadable<T> {
   return Readable.from(iterable, {
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode ?? true
@@ -352,7 +356,10 @@ export function createReadableFromAsyncIterable<T>(
 /**
  * Create a readable stream from an array
  */
-export function createReadableFromArray<T>(data: T[], options?: ReadableStreamOptions): Readable {
+export function createReadableFromArray<T>(
+  data: T[],
+  options?: ReadableStreamOptions
+): IReadable<T> {
   let index = 0;
   return new Readable({
     highWaterMark: options?.highWaterMark,
@@ -376,7 +383,7 @@ export function createWritable<T = Uint8Array>(
     final?: (callback: (error?: Error | null) => void) => void;
     destroy?: (error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Writable<T> {
+): IWritable<T> {
   return new Writable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
@@ -393,7 +400,7 @@ export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
   options?: TransformStreamOptions & {
     flush?: () => TOutput | Promise<TOutput> | void;
   }
-): Transform {
+): ITransform<TInput, TOutput> {
   return new Transform({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
@@ -459,7 +466,7 @@ export function createDuplex<_TRead = Uint8Array, TWrite = Uint8Array>(
     final?: (this: any, callback: (error?: Error | null) => void) => void;
     destroy?: (this: any, error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Duplex {
+): IDuplex<_TRead, TWrite> {
   return new Duplex({
     allowHalfOpen: (options as any)?.allowHalfOpen,
     readableHighWaterMark: options?.readableHighWaterMark,
@@ -476,7 +483,7 @@ export function createDuplex<_TRead = Uint8Array, TWrite = Uint8Array>(
 /**
  * Create a passthrough stream
  */
-export function createPassThrough<_T = any>(options?: TransformStreamOptions): PassThrough {
+export function createPassThrough<_T = any>(options?: TransformStreamOptions): IPassThrough<_T> {
   return new PassThrough({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode
@@ -572,7 +579,7 @@ export class Collector<T = Uint8Array> extends Writable {
 /**
  * Create a collector stream
  */
-export function createCollector<T = Uint8Array>(options?: WritableStreamOptions): Collector<T> {
+export function createCollector<T = Uint8Array>(options?: WritableStreamOptions): ICollector<T> {
   return new Collector<T>(options);
 }
 
@@ -746,7 +753,7 @@ export function addAbortSignal<
 export function createReadableFromGenerator<T>(
   generator: () => AsyncGenerator<T, void, unknown>,
   options?: ReadableStreamOptions
-): Readable {
+): IReadable<T> {
   return Readable.from(generator(), {
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode ?? true
@@ -759,7 +766,7 @@ export function createReadableFromGenerator<T>(
 export function createReadableFromPromise<T>(
   promise: Promise<T>,
   options?: ReadableStreamOptions
-): Readable {
+): IReadable<T> {
   const readable = new Readable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode ?? true,
@@ -891,7 +898,9 @@ const emptyRead = function (this: Readable): void {
 /**
  * Create a readable stream that emits nothing and immediately ends
  */
-export function createEmptyReadable<_T = Uint8Array>(options?: ReadableStreamOptions): Readable {
+export function createEmptyReadable<_T = Uint8Array>(
+  options?: ReadableStreamOptions
+): IReadable<_T> {
   return new Readable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,
@@ -911,7 +920,7 @@ const nullWrite = (
 /**
  * Create a writable stream that discards all data (like /dev/null)
  */
-export function createNullWritable<_T = any>(options?: WritableStreamOptions): Writable<_T> {
+export function createNullWritable<_T = any>(options?: WritableStreamOptions): IWritable<_T> {
   return new Writable({
     highWaterMark: options?.highWaterMark,
     objectMode: options?.objectMode,

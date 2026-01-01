@@ -19,9 +19,13 @@ import type {
   PullStreamOptions,
   BufferedStreamOptions,
   DataChunk,
+  ICollector,
   IDuplex,
   IEventEmitter,
+  IPassThrough,
+  IReadable,
   ITransform,
+  IWritable,
   PipelineStreamLike,
   ReadableLike,
   WritableLike
@@ -2779,7 +2783,7 @@ export function createReadable<T = Uint8Array>(
     read?: (size: number) => void;
     destroy?: (error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Readable<T> {
+): IReadable<T> {
   const readable = new Readable<T>(options);
 
   // Override read behavior if provided
@@ -2800,7 +2804,7 @@ export function createReadable<T = Uint8Array>(
 export function createReadableFromAsyncIterable<T>(
   iterable: AsyncIterable<T>,
   options?: ReadableStreamOptions
-): Readable<T> {
+): IReadable<T> {
   const readable = new Readable<T>({ ...options, objectMode: options?.objectMode ?? true });
 
   (async () => {
@@ -2826,7 +2830,7 @@ export function createReadableFromAsyncIterable<T>(
 export function createReadableFromArray<T>(
   data: T[],
   options?: ReadableStreamOptions
-): Readable<T> {
+): IReadable<T> {
   let index = 0;
   const readable = new Readable<T>({
     ...options,
@@ -2856,7 +2860,7 @@ export function createWritable<T = Uint8Array>(
     final?: (callback: (error?: Error | null) => void) => void;
     destroy?: (error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Writable<T> {
+): IWritable<T> {
   // Create a custom WritableStream with user's handlers
   const stream = new WritableStream<T>({
     write: async chunk => {
@@ -2898,7 +2902,7 @@ export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
   options?: TransformStreamOptions & {
     flush?: () => TOutput | Promise<TOutput> | void;
   }
-): Transform<TInput, TOutput> {
+): ITransform<TInput, TOutput> {
   return new Transform<TInput, TOutput>({
     ...options,
     transform: transformFn,
@@ -2909,14 +2913,14 @@ export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
 /**
  * Create a collector stream
  */
-export function createCollector<T = Uint8Array>(options?: WritableStreamOptions): Collector<T> {
+export function createCollector<T = Uint8Array>(options?: WritableStreamOptions): ICollector<T> {
   return new Collector<T>(options);
 }
 
 /**
  * Create a passthrough stream
  */
-export function createPassThrough<T = any>(options?: TransformStreamOptions): PassThrough<T> {
+export function createPassThrough<T = any>(options?: TransformStreamOptions): IPassThrough<T> {
   return new PassThrough(options);
 }
 
@@ -3457,7 +3461,7 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(
     final?: (this: any, callback: (error?: Error | null) => void) => void;
     destroy?: (this: any, error: Error | null, callback: (error: Error | null) => void) => void;
   }
-): Duplex<TRead, TWrite> {
+): IDuplex<TRead, TWrite> {
   const readableObjectMode = options?.readableObjectMode ?? options?.objectMode;
   const writableObjectMode = options?.writableObjectMode ?? options?.objectMode;
 
@@ -3558,7 +3562,7 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(
 export function createReadableFromGenerator<T>(
   generator: () => AsyncGenerator<T, void, unknown>,
   options?: ReadableStreamOptions
-): Readable<T> {
+): IReadable<T> {
   const readable = new Readable<T>({ ...options, objectMode: options?.objectMode ?? true });
 
   (async () => {
@@ -3584,7 +3588,7 @@ export function createReadableFromGenerator<T>(
 export function createReadableFromPromise<T>(
   promise: Promise<T>,
   options?: ReadableStreamOptions
-): Readable<T> {
+): IReadable<T> {
   const readable = new Readable<T>({ ...options, objectMode: options?.objectMode ?? true });
 
   promise
@@ -3753,7 +3757,7 @@ const pushNull = (readable: Readable<any>): void => {
 /**
  * Create a readable stream that emits nothing and immediately ends
  */
-export function createEmptyReadable<T = Uint8Array>(options?: ReadableStreamOptions): Readable<T> {
+export function createEmptyReadable<T = Uint8Array>(options?: ReadableStreamOptions): IReadable<T> {
   const readable = new Readable<T>(options);
   queueMicrotask(() => pushNull(readable));
   return readable;
@@ -3769,7 +3773,7 @@ const nullWriteHandler: UnderlyingSink<any> = {
 /**
  * Create a writable stream that discards all data (like /dev/null)
  */
-export function createNullWritable<T = any>(options?: WritableStreamOptions): Writable<T> {
+export function createNullWritable<T = any>(options?: WritableStreamOptions): IWritable<T> {
   return new Writable<T>({
     ...options,
     stream: new WritableStream<T>(nullWriteHandler)

@@ -108,61 +108,64 @@ type _NonClassExport_createBufferedStream = Assert<
   >
 >;
 type _NonClassExport_createCollector = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createCollector"], BrowserRuntimeNonClass["createCollector"]>
+  IsEqualStrict<NodeRuntimeNonClass["createCollector"], BrowserRuntimeNonClass["createCollector"]>
 >;
 type _NonClassExport_createDuplex = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createDuplex"], BrowserRuntimeNonClass["createDuplex"]>
+  IsEqualStrict<NodeRuntimeNonClass["createDuplex"], BrowserRuntimeNonClass["createDuplex"]>
 >;
 type _NonClassExport_createEmptyReadable = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createEmptyReadable"],
     BrowserRuntimeNonClass["createEmptyReadable"]
   >
 >;
 type _NonClassExport_createNullWritable = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createNullWritable"],
     BrowserRuntimeNonClass["createNullWritable"]
   >
 >;
 type _NonClassExport_createPassThrough = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createPassThrough"], BrowserRuntimeNonClass["createPassThrough"]>
+  IsEqualStrict<
+    NodeRuntimeNonClass["createPassThrough"],
+    BrowserRuntimeNonClass["createPassThrough"]
+  >
 >;
 type _NonClassExport_createPullStream = Assert<
   IsEqualStrict<NodeRuntimeNonClass["createPullStream"], BrowserRuntimeNonClass["createPullStream"]>
 >;
 type _NonClassExport_createReadable = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createReadable"], BrowserRuntimeNonClass["createReadable"]>
+  IsEqualStrict<NodeRuntimeNonClass["createReadable"], BrowserRuntimeNonClass["createReadable"]>
 >;
 type _NonClassExport_createReadableFromArray = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createReadableFromArray"],
     BrowserRuntimeNonClass["createReadableFromArray"]
   >
 >;
 type _NonClassExport_createReadableFromAsyncIterable = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createReadableFromAsyncIterable"],
     BrowserRuntimeNonClass["createReadableFromAsyncIterable"]
   >
 >;
 type _NonClassExport_createReadableFromGenerator = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createReadableFromGenerator"],
     BrowserRuntimeNonClass["createReadableFromGenerator"]
   >
 >;
 type _NonClassExport_createReadableFromPromise = Assert<
-  ParamsEqual<
+  IsEqualStrict<
     NodeRuntimeNonClass["createReadableFromPromise"],
     BrowserRuntimeNonClass["createReadableFromPromise"]
   >
 >;
 type _NonClassExport_createTransform = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createTransform"], BrowserRuntimeNonClass["createTransform"]>
+  IsEqualStrict<NodeRuntimeNonClass["createTransform"], BrowserRuntimeNonClass["createTransform"]>
 >;
 type _NonClassExport_createWritable = Assert<
-  ParamsEqual<NodeRuntimeNonClass["createWritable"], BrowserRuntimeNonClass["createWritable"]>
+  IsEqualStrict<NodeRuntimeNonClass["createWritable"], BrowserRuntimeNonClass["createWritable"]>
 >;
 type _NonClassExport_drainStream = Assert<
   IsEqualStrict<NodeRuntimeNonClass["drainStream"], BrowserRuntimeNonClass["drainStream"]>
@@ -232,11 +235,10 @@ type _NonClassExport_setDefaultHighWaterMark = Assert<
 >;
 
 // ============================================================================
-// Stream factory return constraints (relaxed)
+// Stream factory return constraints
 //
-// We keep parameter parity strict (Node is the baseline), but allow return types
-// to be the native concrete stream classes in each environment.
-// Both sides must still satisfy the shared interfaces.
+// Factory functions are required to return the shared interfaces so that their
+// signatures are fully identical across Node and browser.
 // ============================================================================
 
 type _FactoryReturn_createReadable_Node = Assert<

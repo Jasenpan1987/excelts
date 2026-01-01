@@ -6,7 +6,7 @@
  */
 
 import { createReadableFromArray, createTransform } from "./streams";
-import type { Readable, Transform } from "./streams";
+import type { IReadable, ITransform } from "./types";
 import {
   stringToUint8Array as _stringToUint8Array,
   uint8ArrayToString as _uint8ArrayToString
@@ -81,27 +81,27 @@ export async function bytes(stream: {
 // Stream Factory Helpers
 // =============================================================================
 
-export function fromString(str: string): Readable {
+export function fromString(str: string): IReadable<Uint8Array> {
   return createReadableFromArray([_stringToUint8Array(str)], {
     objectMode: false
   });
 }
 
-export function fromJSON(data: unknown): Readable {
+export function fromJSON(data: unknown): IReadable<Uint8Array> {
   return fromString(JSON.stringify(data));
 }
 
-export function fromBytes(data: Uint8Array): Readable {
+export function fromBytes(data: Uint8Array): IReadable<Uint8Array> {
   return createReadableFromArray([data], { objectMode: false });
 }
 
 export function transform<TIn = Uint8Array, TOut = TIn>(
   fn: (chunk: TIn) => TOut | Promise<TOut>
-): Transform {
+): ITransform<TIn, TOut> {
   return createTransform<TIn, TOut>(fn);
 }
 
-export function filter<T>(predicate: (chunk: T) => boolean | Promise<boolean>): Transform {
+export function filter<T>(predicate: (chunk: T) => boolean | Promise<boolean>): ITransform<T, T> {
   return createTransform<T, T>(
     async chunk => {
       if (await predicate(chunk)) {

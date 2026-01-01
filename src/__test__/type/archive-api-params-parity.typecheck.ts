@@ -37,17 +37,35 @@ import type * as BrowserParse from "../../modules/archive/parse.browser";
 type _CompressParams = Assert<
   ParamsEqual<typeof NodeCompress.compress, typeof BrowserCompress.compress>
 >;
+type _CompressReturns = Assert<
+  ReturnsEqual<typeof NodeCompress.compress, typeof BrowserCompress.compress>
+>;
 type _CompressSyncParams = Assert<
   ParamsEqual<typeof NodeCompress.compressSync, typeof BrowserCompress.compressSync>
+>;
+type _CompressSyncReturns = Assert<
+  ReturnsEqual<typeof NodeCompress.compressSync, typeof BrowserCompress.compressSync>
 >;
 type _DecompressParams = Assert<
   ParamsEqual<typeof NodeCompress.decompress, typeof BrowserCompress.decompress>
 >;
+type _DecompressReturns = Assert<
+  ReturnsEqual<typeof NodeCompress.decompress, typeof BrowserCompress.decompress>
+>;
 type _DecompressSyncParams = Assert<
   ParamsEqual<typeof NodeCompress.decompressSync, typeof BrowserCompress.decompressSync>
 >;
+type _DecompressSyncReturns = Assert<
+  ReturnsEqual<typeof NodeCompress.decompressSync, typeof BrowserCompress.decompressSync>
+>;
 type _HasCompressionStreamParams = Assert<
   ParamsEqual<typeof NodeCompress.hasCompressionStream, typeof BrowserCompress.hasCompressionStream>
+>;
+type _HasCompressionStreamReturns = Assert<
+  ReturnsEqual<
+    typeof NodeCompress.hasCompressionStream,
+    typeof BrowserCompress.hasCompressionStream
+  >
 >;
 
 // ============================================================================
@@ -57,6 +75,12 @@ type _HasCompressionStreamParams = Assert<
 type _Crc32Params = Assert<ParamsEqual<typeof NodeCrc32.crc32, typeof BrowserCrc32.crc32>>;
 type _Crc32UpdateParams = Assert<
   ParamsEqual<typeof NodeCrc32.crc32Update, typeof BrowserCrc32.crc32Update>
+>;
+type _Crc32FinalizeParams = Assert<
+  ParamsEqual<typeof NodeCrc32.crc32Finalize, typeof BrowserCrc32.crc32Finalize>
+>;
+type _Crc32FinalizeReturns = Assert<
+  ReturnsEqual<typeof NodeCrc32.crc32Finalize, typeof BrowserCrc32.crc32Finalize>
 >;
 type _EnsureCrc32Params = Assert<
   ParamsEqual<typeof NodeCrc32.ensureCrc32, typeof BrowserCrc32.ensureCrc32>
