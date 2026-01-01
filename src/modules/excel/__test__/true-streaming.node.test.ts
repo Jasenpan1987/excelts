@@ -4,9 +4,9 @@
  * Uses Node.js-specific APIs to verify TRUE streaming behavior.
  */
 
-import { PassThrough, Readable } from "../../modules/stream";
+import { PassThrough, Readable } from "../../stream";
 import { beforeAll } from "vitest";
-import { createTrueStreamingTests } from "../hehe/true-streaming-tests";
+import { createTrueStreamingTests } from "../../../__test__/hehe/true-streaming-tests";
 
 // Lazy imports
 let WorkbookWriter: any;
@@ -17,15 +17,15 @@ let unzip: any;
 
 beforeAll(async () => {
   // Dynamic imports for Node.js environment
-  const excelModule = await import("../../index");
+  const excelModule = await import("../../../index");
   WorkbookWriter = excelModule.WorkbookWriter;
   WorkbookReader = excelModule.WorkbookReader;
 
-  const zipModule = await import("../../modules/archive/streaming-zip");
+  const zipModule = await import("../../archive/streaming-zip");
   StreamingZip = zipModule.StreamingZip;
   ZipDeflateFile = zipModule.ZipDeflateFile;
 
-  const unzipModule = await import("../../modules/archive");
+  const unzipModule = await import("../../archive");
   unzip = unzipModule;
 });
 

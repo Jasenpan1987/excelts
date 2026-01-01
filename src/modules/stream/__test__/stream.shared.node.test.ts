@@ -58,12 +58,9 @@ import {
   consumers,
   promises,
   promisify
-} from "../../modules/stream";
+} from "../index";
 
-import {
-  runStreamTests,
-  type StreamModuleImports
-} from "../../modules/stream/__test__/stream.shared";
+import { runStreamTests, type StreamModuleImports } from "./stream.shared";
 
 describe("Stream Module - Shared Tests (Node)", () => {
   const imports: StreamModuleImports = {

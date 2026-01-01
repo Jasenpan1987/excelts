@@ -3,16 +3,16 @@
  */
 
 import { beforeAll } from "vitest";
-import { createXlsxStreamParityTests } from "../hehe/xlsx-stream-parity-tests";
+import { createXlsxStreamParityTests } from "../../../__test__/hehe/xlsx-stream-parity-tests";
 
 let Workbook: any;
 let PassThrough: any;
 
 beforeAll(async () => {
-  const excelModule = await import("../../index");
+  const excelModule = await import("../../../index");
   Workbook = excelModule.Workbook;
 
-  const streamModule = await import("../../modules/stream");
+  const streamModule = await import("../../stream");
   PassThrough = streamModule.PassThrough;
 });
 

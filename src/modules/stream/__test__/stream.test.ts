@@ -7,117 +7,14 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  EventEmitter,
   Readable,
   Writable,
   Transform,
   Duplex,
-  BufferedStream,
-  StringChunk,
-  BufferChunk,
-  ChunkedBuilder,
-  TransactionalChunkedBuilder,
-  PullStream,
-  stringToUint8Array,
-  uint8ArrayToString,
-  uint8ArrayEquals,
-  uint8ArrayIndexOf,
-  concatUint8Arrays,
-  createCollector,
-  createDuplex,
-  createEmptyReadable,
   createNullWritable,
-  createReadableFromAsyncIterable,
-  createReadableFromGenerator,
-  createReadableFromPromise,
-  isStream,
-  isReadable,
-  isWritable,
-  isTransform,
-  isDuplex,
-  isDestroyed,
-  isDisturbed,
-  isErrored,
   createTransform,
-  createReadableFromArray,
-  pipeline,
-  finished,
-  streamToUint8Array,
-  streamToString,
-  drainStream,
-  copyStream,
-  addAbortSignal,
-  compose,
-  finishedAll,
-  once,
-  getDefaultHighWaterMark,
-  setDefaultHighWaterMark,
-  duplexPair,
-  consumers,
-  promises,
-  promisify
+  createReadableFromArray
 } from "../index";
-import { runStreamTests, type StreamModuleImports } from "./stream.shared";
-
-// =============================================================================
-// Run Shared Tests (Identical behavior for Node.js and Browser)
-// =============================================================================
-describe("Stream Module - Shared Tests", () => {
-  // Pass all imports to shared tests
-  const imports: StreamModuleImports = {
-    EventEmitter,
-    Readable,
-    Writable,
-    Transform,
-    Duplex,
-    BufferedStream,
-    PullStream,
-    StringChunk,
-    BufferChunk,
-    ChunkedBuilder,
-    TransactionalChunkedBuilder,
-    createTransform,
-    createCollector,
-    createDuplex,
-    createReadableFromArray,
-    createReadableFromAsyncIterable,
-    createReadableFromGenerator,
-    createReadableFromPromise,
-    createEmptyReadable,
-    createNullWritable,
-    duplexPair,
-    pipeline,
-    finished,
-    streamToUint8Array,
-    streamToString,
-    drainStream,
-    copyStream,
-    concatUint8Arrays,
-    addAbortSignal,
-    compose,
-    finishedAll,
-    once,
-    promisify,
-    isReadable,
-    isWritable,
-    isTransform,
-    isDuplex,
-    isStream,
-    isDestroyed,
-    isDisturbed,
-    isErrored,
-    getDefaultHighWaterMark,
-    setDefaultHighWaterMark,
-    consumers,
-    promises,
-    stringToUint8Array,
-    uint8ArrayToString,
-    uint8ArrayEquals,
-    uint8ArrayIndexOf
-  };
-
-  runStreamTests(imports);
-});
 
 // =============================================================================
 // Node.js-Specific Tests (Not applicable to browser)
