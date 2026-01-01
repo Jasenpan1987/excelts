@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { Workbook } from "../../index";
+import { Workbook } from "../../../index";
+import { excelTestDataPath } from "./utils/test";
 
 // =============================================================================
 // This spec is based around a gold standard Excel workbook 'gold.xlsx'
@@ -9,7 +10,7 @@ describe("Gold Book", () => {
     let wb;
     beforeAll(() => {
       wb = new Workbook();
-      return wb.xlsx.readFile(`${__dirname}/data/gold.xlsx`);
+      return wb.xlsx.readFile(excelTestDataPath("gold.xlsx"));
     });
 
     it("Values", () => {

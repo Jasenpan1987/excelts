@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "../../hehe/index";
-import { testFilePath, testDataPath } from "../../hehe/test-file-helper";
+import { testUtils } from "../../../__test__/hehe/index";
+import { testFilePath } from "../../../__test__/hehe/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
-import { ValueType } from "../../../modules/excel/enums";
+import { ValueType } from "../enums";
+import { excelTestDataPath } from "./utils/test";
 
 const TEST_XLSX_FILE_NAME = testFilePath("workbook.test");
 const TEST_CSV_FILE_NAME = testFilePath("wb.test", ".csv");
@@ -604,7 +605,7 @@ describe("Workbook", () => {
 
     describe("Duplicate Rows", () => {
       it("Duplicate rows with styles properly", () => {
-        const fileDuplicateRowTestFile = testDataPath("duplicateRowTest.xlsx");
+        const fileDuplicateRowTestFile = excelTestDataPath("duplicateRowTest.xlsx");
         const wb = new Workbook();
         return wb.xlsx.readFile(fileDuplicateRowTestFile).then(() => {
           const ws = wb.getWorksheet("duplicateTest");

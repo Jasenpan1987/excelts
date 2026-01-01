@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "../hehe/index";
-import { testFilePath } from "../hehe/test-file-helper";
-import { Workbook, WorkbookWriter, ValueType } from "../../index";
+import { testUtils } from "../../../../__test__/hehe/index";
+import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
+import { Workbook, WorkbookWriter, ValueType } from "../../../../index";
 
 const CONCATENATE_HELLO_WORLD = 'CONCATENATE("Hello", ", ", "World!")';
 

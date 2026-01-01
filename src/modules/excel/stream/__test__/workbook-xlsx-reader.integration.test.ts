@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import fs from "fs";
-import { testUtils } from "../hehe/index";
-import { ValueType, Workbook } from "../../index";
-import { testFilePath, testDataPath } from "../hehe/test-file-helper";
+import { testUtils } from "../../../../__test__/hehe/index";
+import { ValueType, Workbook } from "../../../../index";
+import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
+import { streamTestDataPath } from "./utils/test";
 
 const TEST_FILE_NAME = testFilePath("wb-xlsx-reader.test");
 
@@ -24,7 +25,7 @@ describe("WorkbookReader", () => {
       it("should bail out if the file contains more rows than the limit", () => {
         const workbook = new Workbook();
         // The Fibonacci sheet has 19 rows
-        return workbook.xlsx.readFile(testDataPath("fibonacci.xlsx"), { maxRows: 10 }).then(
+        return workbook.xlsx.readFile(streamTestDataPath("fibonacci.xlsx"), { maxRows: 10 }).then(
           () => {
             throw new Error("Promise unexpectedly fulfilled");
           },
@@ -36,7 +37,7 @@ describe("WorkbookReader", () => {
 
       it("should fail fast on a huge file", async () => {
         const workbook = new Workbook();
-        return workbook.xlsx.readFile(testDataPath("huge.xlsx"), { maxRows: 100 }).then(
+        return workbook.xlsx.readFile(streamTestDataPath("huge.xlsx"), { maxRows: 100 }).then(
           () => {
             throw new Error("Promise unexpectedly fulfilled");
           },
@@ -48,7 +49,7 @@ describe("WorkbookReader", () => {
 
       it("should parse fine if the limit is not exceeded", () => {
         const workbook = new Workbook();
-        return workbook.xlsx.readFile(testDataPath("fibonacci.xlsx"), { maxRows: 20 });
+        return workbook.xlsx.readFile(streamTestDataPath("fibonacci.xlsx"), { maxRows: 20 });
       });
     });
 
@@ -57,7 +58,7 @@ describe("WorkbookReader", () => {
         const workbook = new Workbook();
         // The many-columns sheet has 20 columns in row 2
         return workbook.xlsx
-          .readFile(testDataPath("many-columns.xlsx"), {
+          .readFile(streamTestDataPath("many-columns.xlsx"), {
             maxCols: 15
           })
           .then(
@@ -72,7 +73,7 @@ describe("WorkbookReader", () => {
 
       it("should fail fast on a huge file", async () => {
         const workbook = new Workbook();
-        return workbook.xlsx.readFile(testDataPath("huge.xlsx"), { maxCols: 10 }).then(
+        return workbook.xlsx.readFile(streamTestDataPath("huge.xlsx"), { maxCols: 10 }).then(
           () => {
             throw new Error("Promise unexpectedly fulfilled");
           },
@@ -84,7 +85,7 @@ describe("WorkbookReader", () => {
 
       it("should parse fine if the limit is not exceeded", () => {
         const workbook = new Workbook();
-        return workbook.xlsx.readFile(testDataPath("many-columns.xlsx"), { maxCols: 40 });
+        return workbook.xlsx.readFile(streamTestDataPath("many-columns.xlsx"), { maxCols: 40 });
       });
     });
   });
@@ -95,7 +96,7 @@ describe("WorkbookReader", () => {
         const workbook = new Workbook();
         // The Fibonacci sheet has 19 rows
         return workbook.xlsx
-          .read(fs.createReadStream(testDataPath("fibonacci.xlsx")), {
+          .read(fs.createReadStream(streamTestDataPath("fibonacci.xlsx")), {
             maxRows: 10
           })
           .then(
@@ -110,7 +111,7 @@ describe("WorkbookReader", () => {
 
       it("should parse fine if the limit is not exceeded", () => {
         const workbook = new Workbook();
-        return workbook.xlsx.read(fs.createReadStream(testDataPath("fibonacci.xlsx")), {
+        return workbook.xlsx.read(fs.createReadStream(streamTestDataPath("fibonacci.xlsx")), {
           maxRows: 20
         });
       });
@@ -122,7 +123,7 @@ describe("WorkbookReader", () => {
 
     beforeEach(async () => {
       wb = new Workbook();
-      await wb.xlsx.readFile(testDataPath("test-row-styles.xlsx"));
+      await wb.xlsx.readFile(streamTestDataPath("test-row-styles.xlsx"));
     });
 
     it("edit styles of single row instead of all", () => {
@@ -150,7 +151,7 @@ describe("WorkbookReader", () => {
 
     beforeAll(async () => {
       const workbook = new Workbook();
-      await workbook.xlsx.read(fs.createReadStream(testDataPath("formulas.xlsx")));
+      await workbook.xlsx.read(fs.createReadStream(streamTestDataPath("formulas.xlsx")));
       worksheet = workbook.getWorksheet();
     });
 
@@ -201,7 +202,9 @@ describe("WorkbookReader", () => {
 
     beforeAll(async () => {
       const workbook = new Workbook();
-      await workbook.xlsx.read(fs.createReadStream(testDataPath("shared_string_with_escape.xlsx")));
+      await workbook.xlsx.read(
+        fs.createReadStream(streamTestDataPath("shared_string_with_escape.xlsx"))
+      );
       worksheet = workbook.getWorksheet();
     });
 
@@ -226,7 +229,7 @@ describe("WorkbookReader", () => {
     it("should reject the promise with the XML parse error", () => {
       const workbook = new Workbook();
       return workbook.xlsx
-        .readFile(testDataPath("invalid-xml.xlsx"))
+        .readFile(streamTestDataPath("invalid-xml.xlsx"))
         .then(
           () => {
             throw new Error("Promise unexpectedly fulfilled");
@@ -246,7 +249,7 @@ describe("WorkbookReader", () => {
   describe("with a spreadsheet that is missing some files in the zip container", () => {
     it("should not break", () => {
       const workbook = new Workbook();
-      return workbook.xlsx.readFile(testDataPath("missing-bits.xlsx"));
+      return workbook.xlsx.readFile(streamTestDataPath("missing-bits.xlsx"));
     });
   });
 
@@ -255,7 +258,7 @@ describe("WorkbookReader", () => {
 
     beforeAll(async () => {
       const workbook = new Workbook();
-      await workbook.xlsx.read(fs.createReadStream(testDataPath("images.xlsx")));
+      await workbook.xlsx.read(fs.createReadStream(streamTestDataPath("images.xlsx")));
       worksheet = workbook.getWorksheet();
     });
 
@@ -340,7 +343,7 @@ describe("WorkbookReader", () => {
   describe("with a spreadsheet containing a defined name that kinda looks like it contains a range", () => {
     it("should not crash", () => {
       const workbook = new Workbook();
-      return workbook.xlsx.read(fs.createReadStream(testDataPath("bogus-defined-name.xlsx")));
+      return workbook.xlsx.read(fs.createReadStream(streamTestDataPath("bogus-defined-name.xlsx")));
     });
   });
 });

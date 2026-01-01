@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import { promisify } from "util";
-import { testUtils } from "../../hehe/index";
-import { Workbook, WorkbookWriter } from "../../../index";
-import { testFilePath } from "../../hehe/test-file-helper";
+import { testUtils } from "../../../../__test__/hehe/index";
+import { Workbook, WorkbookWriter } from "../../../../index";
+import { testFilePath } from "../../../../__test__/hehe/test-file-helper";
+import { streamTestDataPath } from "./utils/test";
 
 const TEST_XLSX_FILE_NAME = testFilePath("wb-xlsx-writer.test");
-const IMAGE_FILENAME = `${__dirname}/../data/image.png`;
+const IMAGE_FILENAME = streamTestDataPath("image.png");
 const fsReadFileAsync = promisify(fs.readFile);
 
 describe("WorkbookWriter", () => {
