@@ -33,6 +33,9 @@ import {
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
 import { WorksheetWriter } from "./worksheet-writer";
 
+const EMPTY_U8 = new Uint8Array(0);
+const TEXT_DECODER = new TextDecoder();
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -184,7 +187,8 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
       if (err) {
         this.stream.emit("error", err);
       } else {
-        this.stream.write(new Uint8Array(data));
+        // `streaming-zip` already emits `Uint8Array`; avoid copying per chunk.
+        this.stream.write(data);
         if (final) {
           this.stream.end();
         }
@@ -226,7 +230,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
 
     stream.once("finish", () => {
       stream.removeListener("data", onData);
-      zipFile.push(new Uint8Array(0), true);
+      zipFile.push(EMPTY_U8, true);
       stream.emit("zipped");
     });
 
@@ -239,7 +243,7 @@ export abstract class WorkbookWriterBase<TWorksheetWriter extends WorksheetWrite
 
     let buffer: Uint8Array;
     if (base64) {
-      const base64Data = typeof data === "string" ? data : new TextDecoder().decode(data);
+      const base64Data = typeof data === "string" ? data : TEXT_DECODER.decode(data);
       buffer = base64ToUint8Array(base64Data);
     } else if (typeof data === "string") {
       buffer = stringToUint8Array(data);

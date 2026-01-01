@@ -134,7 +134,7 @@ export abstract class WorkbookReaderBase<
     name?: string;
     state?: WorksheetState;
   },
-  THyperlinkReader extends EventEmitter,
+  THyperlinkReader extends EventEmitter & { hyperlinks?: Record<string, Hyperlink> },
   TWaitingWorksheet = unknown
 > extends EventEmitter {
   input: TInput;
@@ -154,8 +154,19 @@ export abstract class WorkbookReaderBase<
 
   protected _hyperlinkReadersBySheetNo?: Record<string, THyperlinkReader>;
 
+  protected _workbookRelIdByTarget?: Record<string, string>;
+  protected _sheetByRelId?: Record<string, SheetMetadata>;
+
   getHyperlinkReader(sheetNo: number | string): THyperlinkReader | undefined {
     return this._hyperlinkReadersBySheetNo?.[String(sheetNo)];
+  }
+
+  getHyperlink(sheetNo: number | string, rId: string): Hyperlink | undefined {
+    return this.getHyperlinkReader(sheetNo)?.hyperlinks?.[rId];
+  }
+
+  getHyperlinkTarget(sheetNo: number | string, rId: string): string | undefined {
+    return this.getHyperlink(sheetNo, rId)?.target;
   }
 
   // Reader classes passed by subclass
@@ -211,7 +222,12 @@ export abstract class WorkbookReaderBase<
   ): AsyncIterableIterator<WorksheetReadyEvent<TWorksheetReader>>;
 
   _cleanupWaitingWorksheets(_waitingWorksheets: TWaitingWorksheet[]): void {
-    // Default: no cleanup needed
+    // Default: attempt best-effort cleanup if the stored object provides it.
+    for (const ws of _waitingWorksheets as any[]) {
+      if (ws && typeof ws.cleanup === "function") {
+        ws.cleanup();
+      }
+    }
   }
 
   // Unified implementations using passed-in classes
@@ -307,6 +323,14 @@ export abstract class WorkbookReaderBase<
   async _parseRels(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
     const xform = new RelationshipsXform();
     this.workbookRels = await xform.parseStream(iterateStream(entry));
+
+    // Build fast lookup for worksheet relationship ids.
+    this._workbookRelIdByTarget = Object.create(null) as Record<string, string>;
+    for (const rel of this.workbookRels || []) {
+      if (rel?.Target && rel?.Id) {
+        this._workbookRelIdByTarget[rel.Target] = rel.Id;
+      }
+    }
   }
 
   async _parseWorkbook(entry: Parameters<typeof iterateStream>[0]): Promise<void> {
@@ -314,6 +338,12 @@ export abstract class WorkbookReaderBase<
     const workbook = new WorkbookXform();
     this.model = await workbook.parseStream(iterateStream(entry));
     this.properties = workbook.map?.workbookPr as WorkbookPropertiesXform;
+
+    // Build fast lookup for sheet metadata by relationship id.
+    this._sheetByRelId = Object.create(null) as Record<string, SheetMetadata>;
+    for (const sheet of this.model?.sheets || []) {
+      this._sheetByRelId[sheet.rId] = sheet;
+    }
   }
 
   async *_parseSharedStrings(
@@ -449,21 +479,19 @@ export abstract class WorkbookReaderBase<
     sheetNo: string
   ): IterableIterator<WorksheetReadyEvent<TWorksheetReader>> {
     this._emitEntry({ type: "worksheet", id: sheetNo });
+    const sheetNoNumber = parseInt(sheetNo, 10);
     const worksheetReader = this._createWorksheetReader({
-      id: parseInt(sheetNo, 10),
+      id: sheetNoNumber,
       iterator,
       options: this.options as InternalWorksheetOptions
     });
 
     // Preserve original sheet index from the zip path. `worksheetReader.id` may be remapped
     // later using workbook metadata.
-    (worksheetReader as any).sheetNo = parseInt(sheetNo, 10);
+    (worksheetReader as any).sheetNo = sheetNoNumber;
 
-    const matchingRel = (this.workbookRels || []).find(
-      rel => rel.Target === worksheetRelTarget(sheetNo)
-    );
-    const matchingSheet =
-      matchingRel && this.model?.sheets?.find(sheet => sheet.rId === matchingRel.Id);
+    const relId = this._workbookRelIdByTarget?.[worksheetRelTarget(sheetNo)];
+    const matchingSheet = relId ? this._sheetByRelId?.[relId] : undefined;
     if (matchingSheet) {
       worksheetReader.id = matchingSheet.id;
       worksheetReader.name = matchingSheet.name;
@@ -534,7 +562,11 @@ export abstract class WorkbookReaderBase<
         default:
           sheetNo = getWorksheetNoFromWorksheetPath(normalizedPath)?.toString();
           if (sheetNo) {
-            if (this.sharedStrings && this.workbookRels) {
+            // Performance: only wait for sharedStrings when they are actually needed.
+            const hasPrerequisites =
+              !!this.workbookRels &&
+              (this.options.sharedStrings !== "cache" || !!this.sharedStrings);
+            if (hasPrerequisites) {
               yield* this._parseWorksheet(iterateStream(entry), sheetNo);
               continue;
             } else {
@@ -582,21 +614,14 @@ class WorkbookReader extends WorkbookReaderBase<
     super(input, options, WorksheetReader, HyperlinkReader);
   }
 
-  getHyperlink(sheetNo: number | string, rId: string): Hyperlink | undefined {
-    return this.getHyperlinkReader(sheetNo)?.hyperlinks?.[rId];
-  }
-
-  getHyperlinkTarget(sheetNo: number | string, rId: string): string | undefined {
-    return this.getHyperlink(sheetNo, rId)?.target;
-  }
-
   async _storeWaitingWorksheet(sheetNo: string, entry: any): Promise<WaitingWorksheet> {
     const chunks: Uint8Array[] = [];
+    const encoder = new TextEncoder();
     for await (const chunk of iterateStream(entry)) {
       if (chunk instanceof Uint8Array) {
         chunks.push(chunk);
       } else if (typeof chunk === "string") {
-        chunks.push(new TextEncoder().encode(chunk));
+        chunks.push(encoder.encode(chunk));
       }
     }
     return { sheetNo, data: chunks };

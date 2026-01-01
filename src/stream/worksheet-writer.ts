@@ -106,6 +106,7 @@ class WorksheetWriter {
   _sheetCommentsWriter: SheetCommentsWriter;
   _dimensions: Dimensions;
   _rowZero: number;
+  _rowOffset: number;
   committed: boolean;
   dataValidations: DataValidations;
   /** Shared formulae by address */
@@ -178,6 +179,9 @@ class WorksheetWriter {
 
     // first uncommitted row
     this._rowZero = 1;
+
+    // Internal offset into `_rows` to avoid O(n) `Array.shift()` in hot path.
+    this._rowOffset = 0;
 
     // committed flag
     this.committed = false;
@@ -305,12 +309,12 @@ class WorksheetWriter {
       return;
     }
     // commit all rows
-    this._rows!.forEach(cRow => {
+    for (let i = this._rowOffset; i < this._rows!.length; i++) {
+      const cRow = this._rows![i];
       if (cRow) {
-        // write the row to the stream
         this._writeRow(cRow);
       }
-    });
+    }
 
     // we _cannot_ accept new rows from now on
     this._rows = null;
@@ -430,7 +434,7 @@ class WorksheetWriter {
   // =========================================================================
   // Rows
   get _nextRow(): number {
-    return this._rowZero + this._rows!.length;
+    return this._rowZero + (this._rows!.length - this._rowOffset);
   }
 
   // iterate over every uncommitted row in the worksheet, including maybe empty rows
@@ -466,36 +470,50 @@ class WorksheetWriter {
   _commitRow(cRow: Row): void {
     // since rows must be written in order, we commit all rows up till and including cRow
     let found = false;
-    while (this._rows!.length && !found) {
-      const row = this._rows!.shift();
+
+    const rows = this._rows!;
+    while (this._rowOffset < rows.length && !found) {
+      const row = rows[this._rowOffset];
+      rows[this._rowOffset] = undefined as any;
+      this._rowOffset++;
       this._rowZero++;
       if (row) {
         this._writeRow(row);
         found = row.number === cRow.number;
         this._rowZero = row.number + 1;
       }
+
+      // Occasionally compact the buffer to keep indices small and reduce memory.
+      if (this._rowOffset > 1024 && this._rowOffset > rows.length >> 1) {
+        rows.splice(0, this._rowOffset);
+        this._rowOffset = 0;
+      }
     }
   }
 
   get lastRow(): Row | undefined {
     // returns last uncommitted row
-    if (this._rows!.length) {
-      return this._rows![this._rows!.length - 1];
+    const rows = this._rows!;
+    for (let i = rows.length - 1; i >= this._rowOffset; i--) {
+      const row = rows[i];
+      if (row) {
+        return row;
+      }
     }
     return undefined;
   }
 
   // find a row (if exists) by row number
   findRow(rowNumber: number): Row | undefined {
-    const index = rowNumber - this._rowZero;
+    const index = rowNumber - this._rowZero + this._rowOffset;
     return this._rows![index];
   }
 
   getRow(rowNumber: number): Row {
-    const index = rowNumber - this._rowZero;
+    const index = rowNumber - this._rowZero + this._rowOffset;
 
     // may fail if rows have been comitted
-    if (index < 0) {
+    if (index < this._rowOffset) {
       throw new Error("Out of bounds: this row has been committed");
     }
     let row = this._rows![index];
@@ -507,7 +525,7 @@ class WorksheetWriter {
 
   addRow(value: any[] | Record<string, any>): Row {
     const row = new Row(this as any, this._nextRow);
-    this._rows![row.number - this._rowZero] = row;
+    this._rows![row.number - this._rowZero + this._rowOffset] = row;
     row.values = value;
     return row;
   }

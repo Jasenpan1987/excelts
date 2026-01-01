@@ -168,8 +168,9 @@ class WorksheetReader extends EventEmitter {
   async read(): Promise<void> {
     try {
       for await (const events of this.parse()) {
-        for (const { eventType, value } of events) {
-          this.emit(eventType, value);
+        for (let i = 0; i < events.length; i++) {
+          const event = events[i]!;
+          this.emit(event.eventType, event.value);
         }
       }
       this.emit("finished");
@@ -180,7 +181,8 @@ class WorksheetReader extends EventEmitter {
 
   async *[Symbol.asyncIterator](): AsyncIterableIterator<Row> {
     for await (const events of this.parse()) {
-      for (const event of events) {
+      for (let i = 0; i < events.length; i++) {
+        const event = events[i]!;
         if (event.eventType === "row") {
           yield event.value;
         }
@@ -278,9 +280,10 @@ class WorksheetReader extends EventEmitter {
                 break;
               case "c":
                 if (row) {
+                  const styleAttr = node.attributes.s;
                   c = {
                     ref: node.attributes.r,
-                    s: parseInt(node.attributes.s, 10),
+                    s: styleAttr ? parseInt(styleAttr, 10) : 0,
                     t: node.attributes.t
                   };
                 }
@@ -352,8 +355,10 @@ class WorksheetReader extends EventEmitter {
                 break;
 
               case "row":
-                this._dimensions.expandRow(row);
-                (worksheetEvents ||= []).push({ eventType: "row", value: row });
+                if (row) {
+                  this._dimensions.expandRow(row);
+                  (worksheetEvents ||= []).push({ eventType: "row", value: row });
+                }
                 row = null;
                 break;
 

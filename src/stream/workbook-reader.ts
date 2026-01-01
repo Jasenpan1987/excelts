@@ -10,7 +10,7 @@ import os from "os";
 import { join } from "path";
 import { iterateStream } from "../utils/iterate-stream";
 import { WorksheetReader } from "./worksheet-reader";
-import { HyperlinkReader, type Hyperlink } from "./hyperlink-reader";
+import { HyperlinkReader } from "./hyperlink-reader";
 import {
   WorkbookReaderBase,
   type CommonInput,
@@ -56,14 +56,6 @@ class WorkbookReader extends WorkbookReaderBase<
     this.input = input as NodeInput;
   }
 
-  getHyperlink(sheetNo: number | string, rId: string): Hyperlink | undefined {
-    return this.getHyperlinkReader(sheetNo)?.hyperlinks?.[rId];
-  }
-
-  getHyperlinkTarget(sheetNo: number | string, rId: string): string | undefined {
-    return this.getHyperlink(sheetNo, rId)?.target;
-  }
-
   _getStream(input: NodeInput): Readable {
     if (typeof input === "string") {
       return fs.createReadStream(input);
@@ -98,12 +90,6 @@ class WorkbookReader extends WorkbookReaderBase<
         fileStream.close();
         ws.cleanup();
       }
-    }
-  }
-
-  _cleanupWaitingWorksheets(waitingWorksheets: WaitingWorksheet[]): void {
-    for (const ws of waitingWorksheets) {
-      ws.cleanup();
     }
   }
 }
