@@ -3,8 +3,7 @@ import fs from "fs";
 import { promisify } from "util";
 import { testUtils } from "../../__test__/shared";
 import { Workbook, WorkbookWriter } from "../../../../index";
-import { testFilePath } from "../../utils/test";
-import { makeTestDataPath } from "../../utils/test";
+import { makeTestDataPath, testFilePath } from "../../utils/test";
 
 const streamTestDataPath = makeTestDataPath(import.meta.url, "./data");
 

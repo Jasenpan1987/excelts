@@ -1,4 +1,4 @@
-import type { Row } from "../../modules/excel/row";
+import type { Row } from "../../row";
 
 export class ColumnSum {
   private columns: number[];

@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { Workbook } from "../../../index";
-import { testFilePath } from "../utils/test";
-import { makeTestDataPath } from "../utils/test";
+import { makeTestDataPath, testFilePath } from "../utils/test";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
