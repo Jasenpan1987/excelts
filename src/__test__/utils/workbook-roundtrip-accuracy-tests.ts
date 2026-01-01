@@ -56,7 +56,7 @@ function concatChunks(chunks: Uint8Array[]): Uint8Array {
 }
 
 function normalizeRowValues(values: unknown[]): unknown[] {
-  // ExcelJS-style row.values is 1-based: index 0 is usually empty.
+  // row.values is 1-based: index 0 is usually empty.
   if (values.length > 0 && (values[0] === null || values[0] === undefined)) {
     return values.slice(1);
   }

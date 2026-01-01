@@ -73,7 +73,79 @@ import { WorksheetReader } from "./stream/worksheet-reader";
 export { WorkbookWriter, WorkbookReader, WorksheetWriter, WorksheetReader };
 
 // =============================================================================
+// Stream Module - Cross-platform stream utilities
+// Works in both Node.js and Browser environments
+// =============================================================================
+
+export {
+  // Core stream classes (use these directly!)
+  Readable,
+  Writable,
+  Transform,
+  Duplex,
+  PassThrough,
+  EventEmitter,
+  // Specialized streams
+  Collector,
+  PullStream,
+  BufferedStream,
+  // Factory functions (alternative to new Class())
+  createReadable,
+  createWritable,
+  createTransform,
+  createCollector,
+  createPassThrough,
+  createReadableFromArray,
+  createReadableFromAsyncIterable,
+  createReadableFromGenerator,
+  createReadableFromPromise,
+  createDuplex,
+  createEmptyReadable,
+  createNullWritable,
+  // Pipeline utilities
+  pipeline,
+  finished,
+  // High-level convenience functions (EASY TO USE!)
+  collect,
+  text,
+  json,
+  bytes,
+  fromString,
+  fromJSON,
+  fromBytes,
+  transform,
+  filter,
+  // Binary utilities (auto-convert between types!)
+  toUint8Array,
+  bufferToString,
+  stringToUint8Array,
+  uint8ArrayToString,
+  uint8ArrayEquals,
+  uint8ArrayIndexOf,
+  concatUint8Arrays,
+  // Stream utilities
+  streamToUint8Array,
+  streamToBuffer,
+  streamToString,
+  drainStream,
+  copyStream,
+  addAbortSignal,
+  once,
+  // Type guards
+  isReadable,
+  isWritable,
+  isTransform,
+  isDuplex,
+  isStream,
+  isDestroyed,
+  // Consumers API (like Node.js stream/consumers)
+  consumers,
+  // Promises API (like Node.js stream/promises)
+  promises
+} from "./modules/stream/index.browser";
+
+// =============================================================================
 // NOTE: Node.js-only features not available in browser:
-// - Reading from file path (use Uint8Array/ArrayBuffer instead)
-// - Writing to file path (use stream or toBuffer() instead)
+// - Reading from a file path is not supported (use Uint8Array/ArrayBuffer/Blob instead)
+// - Writing to a file path is not supported (use writeBuffer() / stream output, then save as Blob/download)
 // =============================================================================
