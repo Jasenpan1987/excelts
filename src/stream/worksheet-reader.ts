@@ -1,3 +1,9 @@
+/**
+ * WorksheetReader - Cross-Platform Streaming Worksheet Reader
+ *
+ * Works in both Node.js and Browser.
+ */
+
 import { EventEmitter } from "../modules/stream";
 import { parseSax } from "../utils/parse-sax";
 import { xmlDecode, isDateFmt, excelToDate } from "../utils/utils";
@@ -5,7 +11,7 @@ import { colCache } from "../utils/col-cache";
 import { Dimensions } from "../doc/range";
 import { Row } from "../doc/row";
 import { Column } from "../doc/column";
-import type { WorkbookReader, InternalWorksheetOptions } from "./workbook-reader";
+import type { InternalWorksheetOptions } from "./workbook-reader.browser";
 import type { WorksheetState, CellErrorValue } from "../types";
 
 // ============================================================================
@@ -57,15 +63,16 @@ export type WorksheetEvent = RowEvent | HyperlinkEvent;
 // ============================================================================
 
 export interface WorksheetReaderOptions {
-  workbook: WorkbookReader;
+  workbook: any;
   id: number;
   iterator: AsyncIterable<unknown>;
   options?: InternalWorksheetOptions;
 }
 
 class WorksheetReader extends EventEmitter {
-  workbook: WorkbookReader;
+  workbook: any;
   id: number | string;
+  sheetNo: number;
   iterator: AsyncIterable<unknown>;
   options: InternalWorksheetOptions;
   name: string;
@@ -80,6 +87,7 @@ class WorksheetReader extends EventEmitter {
 
     this.workbook = workbook;
     this.id = id;
+    this.sheetNo = typeof id === "number" ? id : parseInt(String(id), 10);
     this.iterator = iterator;
     this.options = options || {};
 
@@ -88,7 +96,7 @@ class WorksheetReader extends EventEmitter {
 
     // column definitions
     this._columns = null;
-    this._keys = {};
+    this._keys = Object.create(null) as Record<string, Column>;
 
     // keep a record of dimensions
     this._dimensions = new Dimensions();
@@ -151,7 +159,10 @@ class WorksheetReader extends EventEmitter {
   }
 
   eachColumnKey(f: (column: Column, key: string) => void): void {
-    Object.keys(this._keys).forEach(key => f(this._keys[key], key));
+    const keys = this._keys;
+    for (const key in keys) {
+      f(keys[key], key);
+    }
   }
 
   async read(): Promise<void> {
@@ -196,7 +207,7 @@ class WorksheetReader extends EventEmitter {
         emitHyperlinks = true;
         break;
       case "cache":
-        this.hyperlinks = hyperlinks = {};
+        this.hyperlinks = hyperlinks = Object.create(null) as Record<string, WorksheetHyperlink>;
         break;
       default:
         break;
@@ -204,6 +215,8 @@ class WorksheetReader extends EventEmitter {
     if (!emitSheet && !emitHyperlinks && !hyperlinks) {
       return;
     }
+
+    const shouldHandleHyperlinks = emitHyperlinks || hyperlinks !== null;
 
     // references
     const { sharedStrings, styles, properties } = this.workbook;
@@ -219,8 +232,11 @@ class WorksheetReader extends EventEmitter {
     let c: CellParseState | null = null;
     let current: { text: string } | null = null;
     for await (const events of parseSax(iterator)) {
-      const worksheetEvents: WorksheetEvent[] = [];
-      for (const { eventType, value } of events) {
+      let worksheetEvents: WorksheetEvent[] | null = null;
+      for (let i = 0; i < events.length; i++) {
+        const evt = events[i];
+        const eventType = evt.eventType;
+        const value = evt.value;
         if (eventType === "opentag") {
           const node = value;
           if (emitSheet) {
@@ -294,7 +310,7 @@ class WorksheetReader extends EventEmitter {
 
           // =================================================================
           //
-          if (emitHyperlinks || hyperlinks) {
+          if (shouldHandleHyperlinks) {
             switch (node.name) {
               case "hyperlinks":
                 inHyperlinks = true;
@@ -306,7 +322,7 @@ class WorksheetReader extends EventEmitter {
                     rId: node.attributes["r:id"]
                   };
                   if (emitHyperlinks) {
-                    worksheetEvents.push({ eventType: "hyperlink", value: hyperlink });
+                    (worksheetEvents ||= []).push({ eventType: "hyperlink", value: hyperlink });
                   } else {
                     hyperlinks![hyperlink.ref] = hyperlink;
                   }
@@ -337,7 +353,7 @@ class WorksheetReader extends EventEmitter {
 
               case "row":
                 this._dimensions.expandRow(row);
-                worksheetEvents.push({ eventType: "row", value: row });
+                (worksheetEvents ||= []).push({ eventType: "row", value: row });
                 row = null;
                 break;
 
@@ -417,13 +433,14 @@ class WorksheetReader extends EventEmitter {
                     }
                   }
                   c = null;
+                  current = null;
                 }
                 break;
               default:
                 break;
             }
           }
-          if (emitHyperlinks || hyperlinks) {
+          if (shouldHandleHyperlinks) {
             switch (node.name) {
               case "hyperlinks":
                 inHyperlinks = false;
@@ -434,7 +451,7 @@ class WorksheetReader extends EventEmitter {
           }
         }
       }
-      if (worksheetEvents.length > 0) {
+      if (worksheetEvents && worksheetEvents.length > 0) {
         yield worksheetEvents;
       }
     }

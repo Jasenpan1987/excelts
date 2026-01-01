@@ -25,14 +25,14 @@ const browserAlias = {
     "modules/stream/streams.browser.ts"
   ),
 
-  // Streaming workbook reader/writer - browser uses base version (no file system)
+  // Streaming workbook reader/writer - browser uses browser version (no file system)
   [path.join(srcPath, "stream/workbook-writer")]: path.join(
     srcPath,
-    "stream/workbook-writer.base.ts"
+    "stream/workbook-writer.browser.ts"
   ),
   [path.join(srcPath, "stream/workbook-reader")]: path.join(
     srcPath,
-    "stream/workbook-reader.base.ts"
+    "stream/workbook-reader.browser.ts"
   ),
 
   // Utility modules - browser versions use Web APIs instead of Node.js APIs

@@ -65,10 +65,10 @@ export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv.browser";
 // Uses cross-platform base implementation without Node.js fs
 // =============================================================================
 
-import { WorkbookWriter } from "./stream/workbook-writer.base";
-import { WorkbookReader } from "./stream/workbook-reader.base";
+import { WorkbookWriter } from "./stream/workbook-writer.browser";
+import { WorkbookReader } from "./stream/workbook-reader.browser";
 import { WorksheetWriter } from "./stream/worksheet-writer";
-import { WorksheetReader } from "./stream/worksheet-reader.base";
+import { WorksheetReader } from "./stream/worksheet-reader";
 
 export { WorkbookWriter, WorkbookReader, WorksheetWriter, WorksheetReader };
 

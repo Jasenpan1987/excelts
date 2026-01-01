@@ -1,12 +1,16 @@
 /**
- * WorkbookReaderBase - Abstract Base Class for Streaming Workbook Reader
+ * WorkbookReader - Browser Streaming Workbook Reader
  *
- * Contains all shared logic. Subclasses only need to:
- * 1. Pass in the correct WorksheetReader/HyperlinkReader classes
- * 2. Implement waiting worksheet storage strategy (memory vs temp file)
+ * This module contains the full shared implementation for the streaming
+ * workbook reader and a browser-compatible `WorkbookReader` that buffers
+ * waiting worksheets in memory.
+ *
+ * Node.js uses `workbook-reader.ts`, which extends the same base implementation
+ * with filesystem-specific features (filename input + temp-file buffering).
  */
 
 import { EventEmitter, Readable } from "../modules/stream";
+import { createParse } from "../modules/archive/parse";
 import { iterateStream } from "../utils/iterate-stream";
 import {
   getWorksheetNoFromWorksheetPath,
@@ -19,8 +23,10 @@ import { parseSax } from "../utils/parse-sax";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";
 import { WorkbookXform } from "../xlsx/xform/book/workbook-xform";
 import { RelationshipsXform } from "../xlsx/xform/core/relationships-xform";
-import { createParse } from "../modules/archive/parse";
 import type { WorksheetState, Font, WorkbookProperties } from "../types";
+
+import { WorksheetReader } from "./worksheet-reader";
+import { HyperlinkReader, type Hyperlink } from "./hyperlink-reader";
 
 // ============================================================================
 // Types
@@ -145,6 +151,12 @@ export abstract class WorkbookReaderBase<
   workbookRels?: WorkbookRelationship[];
   properties?: WorkbookPropertiesXform;
   model?: WorkbookModel;
+
+  protected _hyperlinkReadersBySheetNo?: Record<string, THyperlinkReader>;
+
+  getHyperlinkReader(sheetNo: number | string): THyperlinkReader | undefined {
+    return this._hyperlinkReadersBySheetNo?.[String(sheetNo)];
+  }
 
   // Reader classes passed by subclass
   protected WorksheetReaderClass: ReaderConstructor<TWorksheetReader, this>;
@@ -301,7 +313,7 @@ export abstract class WorkbookReaderBase<
     this._emitEntry({ type: "workbook" });
     const workbook = new WorkbookXform();
     this.model = await workbook.parseStream(iterateStream(entry));
-    this.properties = workbook.map.workbookPr as WorkbookPropertiesXform;
+    this.properties = workbook.map?.workbookPr as WorkbookPropertiesXform;
   }
 
   async *_parseSharedStrings(
@@ -443,6 +455,10 @@ export abstract class WorkbookReaderBase<
       options: this.options as InternalWorksheetOptions
     });
 
+    // Preserve original sheet index from the zip path. `worksheetReader.id` may be remapped
+    // later using workbook metadata.
+    (worksheetReader as any).sheetNo = parseInt(sheetNo, 10);
+
     const matchingRel = (this.workbookRels || []).find(
       rel => rel.Target === worksheetRelTarget(sheetNo)
     );
@@ -458,16 +474,30 @@ export abstract class WorkbookReaderBase<
     }
   }
 
-  *_parseHyperlinks(
+  protected async *_parseHyperlinks(
     iterator: AsyncIterable<unknown>,
     sheetNo: string
-  ): IterableIterator<HyperlinksEvent<THyperlinkReader>> {
+  ): AsyncIterableIterator<HyperlinksEvent<THyperlinkReader>> {
     this._emitEntry({ type: "hyperlinks", id: sheetNo });
     const hyperlinksReader = this._createHyperlinkReader({
       id: parseInt(sheetNo, 10),
       iterator,
       options: this.options as InternalWorksheetOptions
     });
+
+    if (this.options.hyperlinks === "cache") {
+      if (!this._hyperlinkReadersBySheetNo) {
+        this._hyperlinkReadersBySheetNo = Object.create(null) as Record<string, THyperlinkReader>;
+      }
+      this._hyperlinkReadersBySheetNo[sheetNo] = hyperlinksReader;
+
+      const readFn = (hyperlinksReader as any).read as undefined | (() => Promise<void>);
+      if (typeof readFn === "function") {
+        await readFn.call(hyperlinksReader);
+      }
+      return;
+    }
+
     if (this.options.hyperlinks === "emit") {
       yield { eventType: "hyperlinks", value: hyperlinksReader };
     }
@@ -532,3 +562,58 @@ export const WorkbookReaderOptionsSchema = {
   styles: ["cache", "ignore"],
   entries: ["emit", "ignore"]
 } as const;
+
+// ============================================================================
+// Browser-compatible WorkbookReader (buffers waiting worksheets in memory)
+// ============================================================================
+
+interface WaitingWorksheet {
+  sheetNo: string;
+  data: Uint8Array[];
+}
+
+class WorkbookReader extends WorkbookReaderBase<
+  CommonInput,
+  WorksheetReader,
+  HyperlinkReader,
+  WaitingWorksheet
+> {
+  constructor(input: CommonInput, options: WorkbookReaderOptions = {}) {
+    super(input, options, WorksheetReader, HyperlinkReader);
+  }
+
+  getHyperlink(sheetNo: number | string, rId: string): Hyperlink | undefined {
+    return this.getHyperlinkReader(sheetNo)?.hyperlinks?.[rId];
+  }
+
+  getHyperlinkTarget(sheetNo: number | string, rId: string): string | undefined {
+    return this.getHyperlink(sheetNo, rId)?.target;
+  }
+
+  async _storeWaitingWorksheet(sheetNo: string, entry: any): Promise<WaitingWorksheet> {
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of iterateStream(entry)) {
+      if (chunk instanceof Uint8Array) {
+        chunks.push(chunk);
+      } else if (typeof chunk === "string") {
+        chunks.push(new TextEncoder().encode(chunk));
+      }
+    }
+    return { sheetNo, data: chunks };
+  }
+
+  async *_processWaitingWorksheets(
+    waitingWorksheets: WaitingWorksheet[]
+  ): AsyncIterableIterator<WorksheetReadyEvent<WorksheetReader>> {
+    for (const ws of waitingWorksheets) {
+      const iterator = (async function* () {
+        for (const chunk of ws.data) {
+          yield chunk;
+        }
+      })();
+      yield* this._parseWorksheet(iterator, ws.sheetNo);
+    }
+  }
+}
+
+export { WorkbookReader };

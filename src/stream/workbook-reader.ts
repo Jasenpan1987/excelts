@@ -10,14 +10,14 @@ import os from "os";
 import { join } from "path";
 import { iterateStream } from "../utils/iterate-stream";
 import { WorksheetReader } from "./worksheet-reader";
-import { HyperlinkReader } from "./hyperlink-reader";
+import { HyperlinkReader, type Hyperlink } from "./hyperlink-reader";
 import {
   WorkbookReaderBase,
   type CommonInput,
   type WorkbookReaderOptions,
   type WorksheetReadyEvent,
   WorkbookReaderOptionsSchema
-} from "./workbook-reader.abstract";
+} from "./workbook-reader.browser";
 
 // Re-export types
 export type {
@@ -34,7 +34,7 @@ export type {
   WorksheetReadyEvent,
   HyperlinksEvent,
   ParseEvent
-} from "./workbook-reader.abstract";
+} from "./workbook-reader.browser";
 
 export type NodeInput = string | CommonInput;
 
@@ -54,6 +54,14 @@ class WorkbookReader extends WorkbookReaderBase<
   constructor(input: NodeInput, options: WorkbookReaderOptions = {}) {
     super(input as CommonInput, options, WorksheetReader, HyperlinkReader);
     this.input = input as NodeInput;
+  }
+
+  getHyperlink(sheetNo: number | string, rId: string): Hyperlink | undefined {
+    return this.getHyperlinkReader(sheetNo)?.hyperlinks?.[rId];
+  }
+
+  getHyperlinkTarget(sheetNo: number | string, rId: string): string | undefined {
+    return this.getHyperlink(sheetNo, rId)?.target;
   }
 
   _getStream(input: NodeInput): Readable {

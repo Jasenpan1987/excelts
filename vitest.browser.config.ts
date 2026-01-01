@@ -41,26 +41,21 @@ function browserRedirect(): Plugin {
     "/doc/": {
       "../xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../stream/workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
-      "../stream/workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`
+      "../stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
+      "../stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`
     },
     // stream writer/reader imports (src/stream/)
     "/stream/": {
       "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
       "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
-      "./workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
-      "./workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`,
-      "./worksheet-reader": `${streamWriterDir}/worksheet-reader.base.ts`,
-      "./hyperlink-reader": `${streamWriterDir}/hyperlink-reader.base.ts`,
-      "./worksheet-reader.base": `${streamWriterDir}/worksheet-reader.base.ts`,
-      "./workbook-reader.base": `${streamWriterDir}/workbook-reader.base.ts`,
-      "./hyperlink-reader.base": `${streamWriterDir}/hyperlink-reader.base.ts`,
+      "./workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
+      "./workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`
     },
     // browser test imports (from src/__test__/browser/)
     "/__test__/browser/": {
-      "../../stream/workbook-writer": `${streamWriterDir}/workbook-writer.base.ts`,
-      "../../stream/workbook-reader": `${streamWriterDir}/workbook-reader.base.ts`
+      "../../stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
+      "../../stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`
     }
   };
 

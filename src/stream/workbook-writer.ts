@@ -11,7 +11,7 @@ import {
   type WorkbookWriterOptions as BaseOptions,
   type ZipOptions,
   type ZlibOptions
-} from "./workbook-writer.abstract";
+} from "./workbook-writer.browser";
 import { mediaPath } from "../utils/ooxml-paths";
 
 export type { ZipOptions, ZlibOptions };

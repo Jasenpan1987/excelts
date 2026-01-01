@@ -1,11 +1,17 @@
+/**
+ * HyperlinkReader - Streaming Hyperlink Reader
+ *
+ * Cross-platform implementation.
+ */
+
 import { EventEmitter } from "../modules/stream";
 import { parseSax } from "../utils/parse-sax";
 import { Enums } from "../doc/enums";
 import { RelType } from "../xlsx/rel-type";
-import type { WorkbookReader, InternalWorksheetOptions } from "./workbook-reader";
+import type { InternalWorksheetOptions } from "./workbook-reader.browser";
 
-export interface HyperlinkReaderOptions {
-  workbook: WorkbookReader;
+export interface HyperlinkReaderOptions<TWorkbook = unknown> {
+  workbook: TWorkbook;
   id: number;
   iterator: AsyncIterable<unknown>;
   options: InternalWorksheetOptions;
@@ -20,11 +26,12 @@ export interface Hyperlink {
 }
 
 class HyperlinkReader extends EventEmitter {
-  workbook: WorkbookReader;
+  workbook: unknown;
   id: number;
   iterator: AsyncIterable<unknown>;
   options: InternalWorksheetOptions;
   hyperlinks?: Record<string, Hyperlink>;
+  private _hyperlinkCount = 0;
 
   constructor({ workbook, id, iterator, options }: HyperlinkReaderOptions) {
     super();
@@ -36,33 +43,34 @@ class HyperlinkReader extends EventEmitter {
   }
 
   get count(): number {
-    return (this.hyperlinks && Object.keys(this.hyperlinks).length) || 0;
+    return this.hyperlinks ? this._hyperlinkCount : 0;
   }
 
   each(fn: (hyperlink: Hyperlink, rId: string) => void): void {
-    if (this.hyperlinks) {
-      Object.keys(this.hyperlinks).forEach(rId => {
-        fn(this.hyperlinks![rId], rId);
-      });
+    const hyperlinks = this.hyperlinks;
+    if (!hyperlinks) {
+      return;
+    }
+
+    for (const rId in hyperlinks) {
+      fn(hyperlinks[rId], rId);
     }
   }
 
   async read(): Promise<void> {
-    const { iterator, options } = this;
-    let emitHyperlinks = false;
-    let hyperlinks: Record<string, Hyperlink> | null = null;
-    switch (options.hyperlinks) {
-      case "emit":
-        emitHyperlinks = true;
-        break;
-      case "cache":
-        this.hyperlinks = hyperlinks = {};
-        break;
-      default:
-        break;
+    const { iterator } = this;
+    const hyperlinkMode = this.options.hyperlinks;
+
+    const emitHyperlinks = hyperlinkMode === "emit";
+    const cacheHyperlinks = hyperlinkMode === "cache";
+
+    let cachedHyperlinks: Record<string, Hyperlink> | null = null;
+    if (cacheHyperlinks) {
+      this._hyperlinkCount = 0;
+      this.hyperlinks = cachedHyperlinks = Object.create(null) as Record<string, Hyperlink>;
     }
 
-    if (!emitHyperlinks && !hyperlinks) {
+    if (!emitHyperlinks && !cacheHyperlinks) {
       this.emit("finished");
       return;
     }
@@ -70,32 +78,38 @@ class HyperlinkReader extends EventEmitter {
     try {
       for await (const events of parseSax(iterator)) {
         for (const { eventType, value } of events) {
-          if (eventType === "opentag") {
-            const node = value;
-            if (node.name === "Relationship") {
-              const rId = node.attributes.Id;
-              switch (node.attributes.Type) {
-                case RelType.Hyperlink:
-                  {
-                    const relationship: Hyperlink = {
-                      type: Enums.RelationshipType.Hyperlink,
-                      rId,
-                      target: node.attributes.Target,
-                      targetMode: node.attributes.TargetMode
-                    };
-                    if (emitHyperlinks) {
-                      this.emit("hyperlink", relationship);
-                    } else {
-                      hyperlinks![relationship.rId] = relationship;
-                    }
-                  }
-                  break;
-
-                default:
-                  break;
-              }
-            }
+          if (eventType !== "opentag") {
+            continue;
           }
+
+          const node = value;
+          if (node.name !== "Relationship") {
+            continue;
+          }
+
+          const attributes = node.attributes;
+          if (attributes.Type !== RelType.Hyperlink) {
+            continue;
+          }
+
+          const relationship: Hyperlink = {
+            type: Enums.RelationshipType.Hyperlink,
+            rId: attributes.Id,
+            target: attributes.Target,
+            targetMode: attributes.TargetMode
+          };
+
+          if (emitHyperlinks) {
+            this.emit("hyperlink", relationship);
+            continue;
+          }
+
+          // cache mode
+          const rId = relationship.rId;
+          if (cachedHyperlinks && cachedHyperlinks[rId] === undefined) {
+            this._hyperlinkCount += 1;
+          }
+          cachedHyperlinks![rId] = relationship;
         }
       }
       this.emit("finished");

@@ -1,9 +1,11 @@
 /**
- * WorkbookWriterBase - Abstract Base Class for Streaming Excel Writer
+ * WorkbookWriter - Browser Streaming Excel Writer
  *
- * Contains all shared logic. Subclasses only need to:
- * 1. Handle stream creation (file path for Node.js)
- * 2. Handle image loading from file (Node.js only)
+ * This module contains the full cross-platform implementation for the streaming
+ * workbook writer and a browser-compatible `WorkbookWriter` class.
+ *
+ * Node.js uses `workbook-writer.ts`, which extends the same base implementation
+ * with filesystem-specific features (filename output + image loading).
  */
 
 import { Zip, ZipDeflate } from "../modules/archive/streaming-zip";
@@ -29,6 +31,7 @@ import {
   worksheetRelTarget
 } from "../utils/ooxml-paths";
 import type { Image, WorkbookView, AddWorksheetOptions } from "../types";
+import { WorksheetWriter } from "./worksheet-writer";
 
 // ============================================================================
 // Types
@@ -512,3 +515,15 @@ export const WorkbookWriterOptionsSchema = {
   useStyles: ["boolean"],
   trueStreaming: ["boolean"]
 } as const;
+
+// ============================================================================
+// Browser-compatible WorkbookWriter
+// ============================================================================
+
+class WorkbookWriter extends WorkbookWriterBase<WorksheetWriter> {
+  constructor(options: WorkbookWriterOptions = {}) {
+    super(options, WorksheetWriter);
+  }
+}
+
+export { WorkbookWriter };
