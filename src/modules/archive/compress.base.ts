@@ -46,10 +46,63 @@ export interface CompressOptions {
 }
 
 /**
+ * Default threshold (in bytes) to choose the lower-overhead path.
+ *
+ * This is a performance knob, not a correctness requirement.
+ */
+export const DEFAULT_COMPRESS_THRESHOLD_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Resolve the effective threshold bytes.
+ *
+ * Note: `asyncThresholdBytes` is kept for backward compatibility.
+ */
+export function resolveCompressThresholdBytes(options: CompressOptions): number {
+  const value = options.thresholdBytes ?? options.asyncThresholdBytes;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return DEFAULT_COMPRESS_THRESHOLD_BYTES;
+  }
+  return value;
+}
+
+/**
  * Check if CompressionStream is available
  */
 export function hasCompressionStream(): boolean {
   return typeof CompressionStream !== "undefined";
+}
+
+/**
+ * Non-cached probe for CompressionStream("deflate-raw") support.
+ *
+ * Prefer this in code paths that want up-to-date environment checks
+ * (e.g. tests that stub globals).
+ */
+export function probeDeflateRawCompressionStream(): boolean {
+  try {
+    if (typeof CompressionStream === "undefined") {
+      return false;
+    }
+    new CompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Non-cached probe for DecompressionStream("deflate-raw") support.
+ */
+export function probeDeflateRawDecompressionStream(): boolean {
+  try {
+    if (typeof DecompressionStream === "undefined") {
+      return false;
+    }
+    new DecompressionStream("deflate-raw");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let _hasDeflateRawCompressionStream: boolean | null = null;
@@ -69,12 +122,7 @@ export function hasDeflateRawCompressionStream(): boolean {
     return _hasDeflateRawCompressionStream;
   }
 
-  try {
-    new CompressionStream("deflate-raw");
-    _hasDeflateRawCompressionStream = true;
-  } catch {
-    _hasDeflateRawCompressionStream = false;
-  }
+  _hasDeflateRawCompressionStream = probeDeflateRawCompressionStream();
 
   return _hasDeflateRawCompressionStream;
 }

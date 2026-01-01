@@ -15,19 +15,10 @@ import {
   type CompressOptions,
   compressWithStream,
   decompressWithStream,
-  hasDeflateRawCompressionStream
+  hasDeflateRawCompressionStream,
+  resolveCompressThresholdBytes
 } from "./compress.base";
 import { inflateRaw, deflateRawCompressed } from "./deflate-fallback";
-
-const DEFAULT_THRESHOLD_BYTES = 8 * 1024 * 1024;
-
-function resolveThresholdBytes(options: CompressOptions): number {
-  const value = options.thresholdBytes ?? options.asyncThresholdBytes;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return DEFAULT_THRESHOLD_BYTES;
-  }
-  return value;
-}
 
 // Re-export shared types
 export { type CompressOptions };
@@ -58,7 +49,7 @@ export async function compress(
   options: CompressOptions = {}
 ): Promise<Uint8Array> {
   const level = options.level ?? 6;
-  const thresholdBytes = resolveThresholdBytes(options);
+  const thresholdBytes = resolveCompressThresholdBytes(options);
 
   // Level 0 means no compression
   if (level === 0) {
@@ -103,7 +94,7 @@ export async function decompress(
   data: Uint8Array,
   options: CompressOptions = {}
 ): Promise<Uint8Array> {
-  const thresholdBytes = resolveThresholdBytes(options);
+  const thresholdBytes = resolveCompressThresholdBytes(options);
 
   // Use native DecompressionStream only for larger inputs.
   if (hasDeflateRawCompressionStream() && data.byteLength > thresholdBytes) {

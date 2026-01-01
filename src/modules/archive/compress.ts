@@ -9,7 +9,10 @@ import { promisify } from "util";
 import * as zlib from "zlib";
 
 // Re-export shared types and utilities
-export { type CompressOptions, hasCompressionStream } from "./compress.base";
+export {
+  type CompressOptions,
+  hasCompressionStream
+} from "./compress.base";
 
 import type { CompressOptions } from "./compress.base";
 
@@ -24,20 +27,7 @@ const deflateRawAsync = promisify(zlib.deflateRaw) as (
 
 const inflateRawAsync = promisify(zlib.inflateRaw) as (input: zlib.InputType) => Promise<Buffer>;
 
-/**
- * Default threshold for using the lower-overhead sync fast-path.
- *
- * This is a performance knob, not a correctness requirement.
- */
-const DEFAULT_THRESHOLD_BYTES = 8 * 1024 * 1024;
-
-function resolveThresholdBytes(options: CompressOptions): number {
-  const value = options.thresholdBytes ?? options.asyncThresholdBytes;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return DEFAULT_THRESHOLD_BYTES;
-  }
-  return value;
-}
+import { resolveCompressThresholdBytes } from "./compress.base";
 
 /**
  * Compress data using Node.js native zlib
@@ -57,7 +47,7 @@ export async function compress(
   options: CompressOptions = {}
 ): Promise<Uint8Array> {
   const level = options.level ?? 6;
-  const thresholdBytes = resolveThresholdBytes(options);
+  const thresholdBytes = resolveCompressThresholdBytes(options);
 
   // Level 0 means no compression
   if (level === 0) {
@@ -102,7 +92,7 @@ export async function decompress(
   data: Uint8Array,
   options: CompressOptions = {}
 ): Promise<Uint8Array> {
-  const thresholdBytes = resolveThresholdBytes(options);
+  const thresholdBytes = resolveCompressThresholdBytes(options);
 
   // Small-input fast path: avoid threadpool overhead.
   if (data.byteLength <= thresholdBytes) {

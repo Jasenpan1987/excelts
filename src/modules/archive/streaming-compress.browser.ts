@@ -9,11 +9,14 @@
 
 import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
+import {
+  probeDeflateRawCompressionStream,
+  probeDeflateRawDecompressionStream
+} from "./compress.base";
 import { concatUint8Arrays } from "./utils/bytes";
 
-export interface StreamCompressOptions {
-  level?: number;
-}
+export type { StreamCompressOptions } from "./streaming-compress.base";
+import type { StreamCompressOptions } from "./streaming-compress.base";
 
 type StreamCallback = (err?: Error | null) => void;
 
@@ -26,27 +29,7 @@ function asError(err: unknown): Error {
  * Does NOT cache - always checks current state (for testability)
  */
 export function hasDeflateRaw(): boolean {
-  try {
-    if (typeof CompressionStream === "undefined") {
-      return false;
-    }
-    new CompressionStream("deflate-raw");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function hasInflateRaw(): boolean {
-  try {
-    if (typeof DecompressionStream === "undefined") {
-      return false;
-    }
-    new DecompressionStream("deflate-raw");
-    return true;
-  } catch {
-    return false;
-  }
+  return probeDeflateRawCompressionStream();
 }
 
 class WebStreamCodec extends EventEmitter {
@@ -355,7 +338,7 @@ class FallbackInflate extends EventEmitter {
  * Create a streaming INFLATE decompressor
  */
 export function createInflateStream(): TrueStreamingInflate | FallbackInflate {
-  if (hasInflateRaw()) {
+  if (probeDeflateRawDecompressionStream()) {
     return new TrueStreamingInflate();
   } else {
     return new FallbackInflate();
