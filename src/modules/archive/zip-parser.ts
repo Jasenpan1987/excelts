@@ -240,39 +240,15 @@ async function extractEntryData(data: Uint8Array, entry: ZipEntryInfo): Promise<
     throw new Error(`File "${entry.path}" is encrypted and cannot be extracted`);
   }
 
-  const reader = new BinaryReader(data, entry.localHeaderOffset);
+  const compressedData = readEntryCompressedData(data, entry);
 
-  // Read local file header
-  const sig = reader.readUint32();
-  if (sig !== LOCAL_FILE_HEADER_SIG) {
-    throw new Error(`Invalid local file header signature for "${entry.path}"`);
-  }
-
-  reader.skip(2); // version needed
-  reader.skip(2); // flags
-  reader.skip(2); // compression method
-  reader.skip(2); // last mod time
-  reader.skip(2); // last mod date
-  reader.skip(4); // crc32
-  reader.skip(4); // compressed size
-  reader.skip(4); // uncompressed size
-  const fileNameLength = reader.readUint16();
-  const extraFieldLength = reader.readUint16();
-
-  reader.skip(fileNameLength);
-  reader.skip(extraFieldLength);
-
-  // Extract compressed data
-  const compressedData = reader.readBytes(entry.compressedSize);
-
-  // Decompress if needed
   if (entry.compressionMethod === COMPRESSION_STORE) {
     return compressedData;
-  } else if (entry.compressionMethod === COMPRESSION_DEFLATE) {
-    return decompress(compressedData);
-  } else {
-    throw new Error(`Unsupported compression method: ${entry.compressionMethod}`);
   }
+  if (entry.compressionMethod === COMPRESSION_DEFLATE) {
+    return decompress(compressedData);
+  }
+  throw new Error(`Unsupported compression method: ${entry.compressionMethod}`);
 }
 
 /**
@@ -287,9 +263,20 @@ function extractEntryDataSync(data: Uint8Array, entry: ZipEntryInfo): Uint8Array
     throw new Error(`File "${entry.path}" is encrypted and cannot be extracted`);
   }
 
+  const compressedData = readEntryCompressedData(data, entry);
+
+  if (entry.compressionMethod === COMPRESSION_STORE) {
+    return compressedData;
+  }
+  if (entry.compressionMethod === COMPRESSION_DEFLATE) {
+    return decompressSync(compressedData);
+  }
+  throw new Error(`Unsupported compression method: ${entry.compressionMethod}`);
+}
+
+function readEntryCompressedData(data: Uint8Array, entry: ZipEntryInfo): Uint8Array {
   const reader = new BinaryReader(data, entry.localHeaderOffset);
 
-  // Read local file header
   const sig = reader.readUint32();
   if (sig !== LOCAL_FILE_HEADER_SIG) {
     throw new Error(`Invalid local file header signature for "${entry.path}"`);
@@ -309,17 +296,7 @@ function extractEntryDataSync(data: Uint8Array, entry: ZipEntryInfo): Uint8Array
   reader.skip(fileNameLength);
   reader.skip(extraFieldLength);
 
-  // Extract compressed data
-  const compressedData = reader.readBytes(entry.compressedSize);
-
-  // Decompress if needed
-  if (entry.compressionMethod === COMPRESSION_STORE) {
-    return compressedData;
-  } else if (entry.compressionMethod === COMPRESSION_DEFLATE) {
-    return decompressSync(compressedData);
-  } else {
-    throw new Error(`Unsupported compression method: ${entry.compressionMethod}`);
-  }
+  return reader.readBytes(entry.compressedSize);
 }
 
 /**
@@ -376,7 +353,9 @@ export class ZipParser {
   }
 
   /**
-   * Extract a single file (sync, Node.js only)
+   * Extract a single file (sync)
+   *
+   * This is supported in both Node.js and browser builds.
    */
   extractSync(path: string): Uint8Array | null {
     const entry = this.entryMap.get(path);

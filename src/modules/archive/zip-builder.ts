@@ -89,8 +89,40 @@ interface ProcessedEntry {
   offset: number;
 }
 
-function encodeString(value: string): Uint8Array {
-  return encodeUtf8(value);
+function finalizeZip(
+  processedEntries: ProcessedEntry[],
+  zipComment: Uint8Array,
+  centralDirOffset: number
+): Uint8Array {
+  // Build ZIP structure
+  const chunks: Uint8Array[] = [];
+
+  // Local file headers and data
+  for (const entry of processedEntries) {
+    chunks.push(buildLocalFileHeaderChunk(entry));
+    chunks.push(entry.compressedData);
+  }
+
+  // Central directory
+  const centralDirChunks: Uint8Array[] = [];
+  for (const entry of processedEntries) {
+    centralDirChunks.push(buildCentralDirHeaderChunk(entry));
+  }
+  chunks.push(...centralDirChunks);
+
+  const centralDirSize = sumUint8ArrayLengths(centralDirChunks);
+
+  // End of central directory
+  chunks.push(
+    buildEndOfCentralDirectory({
+      entryCount: processedEntries.length,
+      centralDirSize,
+      centralDirOffset,
+      comment: zipComment
+    })
+  );
+
+  return concatUint8Arrays(chunks);
 }
 
 function buildLocalFileHeaderChunk(entry: ProcessedEntry): Uint8Array {
@@ -150,11 +182,25 @@ export async function createZip(
   const zipComment = encodeUtf8(options.comment ?? "");
   const now = new Date();
 
+  const compressOptions: CompressOptions = {
+    level,
+    thresholdBytes: options.thresholdBytes
+  };
+
+  const compressedDatas = await Promise.all(
+    entries.map(async entry => {
+      const isCompressed = level > 0 && entry.data.length > 0;
+      return isCompressed ? compress(entry.data, compressOptions) : entry.data;
+    })
+  );
+
   // Process entries
   const processedEntries: ProcessedEntry[] = [];
   let currentOffset = 0;
 
-  for (const entry of entries) {
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const compressedData = compressedDatas[i]!;
     const nameBytes = encodeUtf8(entry.name);
     const commentBytes = encodeUtf8(entry.comment ?? "");
     const modDate = entry.modTime ?? now;
@@ -163,7 +209,6 @@ export async function createZip(
 
     // Compress data
     const isCompressed = level > 0 && entry.data.length > 0;
-    const compressedData = isCompressed ? await compress(entry.data, { level }) : entry.data;
 
     const processedEntry: ProcessedEntry = {
       name: nameBytes,
@@ -184,38 +229,7 @@ export async function createZip(
     processedEntries.push(processedEntry);
   }
 
-  // Build ZIP structure
-  const chunks: Uint8Array[] = [];
-
-  // Local file headers and data
-  for (const entry of processedEntries) {
-    chunks.push(buildLocalFileHeaderChunk(entry));
-    chunks.push(entry.compressedData);
-  }
-
-  const centralDirOffset = currentOffset;
-
-  // Central directory
-  const centralDirChunks: Uint8Array[] = [];
-  for (const entry of processedEntries) {
-    centralDirChunks.push(buildCentralDirHeaderChunk(entry));
-  }
-  chunks.push(...centralDirChunks);
-
-  const centralDirSize = sumUint8ArrayLengths(centralDirChunks);
-
-  // End of central directory
-  chunks.push(
-    buildEndOfCentralDirectory({
-      entryCount: processedEntries.length,
-      centralDirSize,
-      centralDirOffset,
-      comment: zipComment
-    })
-  );
-
-  // Combine all chunks
-  return concatUint8Arrays(chunks);
+  return finalizeZip(processedEntries, zipComment, currentOffset);
 }
 
 /**
@@ -226,23 +240,28 @@ export async function createZip(
 export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Uint8Array {
   const level = options.level ?? 6;
   const timestamps: ZipTimestampMode = options.timestamps ?? "dos+utc";
-  const zipComment = encodeString(options.comment ?? "");
+  const zipComment = encodeUtf8(options.comment ?? "");
   const now = new Date();
+
+  const compressOptions: CompressOptions = {
+    level,
+    thresholdBytes: options.thresholdBytes
+  };
 
   // Process entries
   const processedEntries: ProcessedEntry[] = [];
   let currentOffset = 0;
 
   for (const entry of entries) {
-    const nameBytes = encodeString(entry.name);
-    const commentBytes = encodeString(entry.comment ?? "");
+    const nameBytes = encodeUtf8(entry.name);
+    const commentBytes = encodeUtf8(entry.comment ?? "");
     const modDate = entry.modTime ?? now;
     const { dosTime, dosDate } = dateToZipDos(modDate);
     const extraField = buildZipTimestampExtraField(modDate, timestamps);
 
     // Compress data
     const isCompressed = level > 0 && entry.data.length > 0;
-    const compressedData = isCompressed ? compressSync(entry.data, { level }) : entry.data;
+    const compressedData = isCompressed ? compressSync(entry.data, compressOptions) : entry.data;
 
     const processedEntry: ProcessedEntry = {
       name: nameBytes,
@@ -262,38 +281,7 @@ export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Ui
     processedEntries.push(processedEntry);
   }
 
-  // Build ZIP structure
-  const chunks: Uint8Array[] = [];
-
-  // Local file headers and data
-  for (const entry of processedEntries) {
-    chunks.push(buildLocalFileHeaderChunk(entry));
-    chunks.push(entry.compressedData);
-  }
-
-  const centralDirOffset = currentOffset;
-
-  // Central directory
-  const centralDirChunks: Uint8Array[] = [];
-  for (const entry of processedEntries) {
-    centralDirChunks.push(buildCentralDirHeaderChunk(entry));
-  }
-  chunks.push(...centralDirChunks);
-
-  const centralDirSize = sumUint8ArrayLengths(centralDirChunks);
-
-  // End of central directory
-  chunks.push(
-    buildEndOfCentralDirectory({
-      entryCount: processedEntries.length,
-      centralDirSize,
-      centralDirOffset,
-      comment: zipComment
-    })
-  );
-
-  // Combine all chunks
-  return concatUint8Arrays(chunks);
+  return finalizeZip(processedEntries, zipComment, currentOffset);
 }
 
 /**
@@ -306,6 +294,7 @@ export class ZipBuilder {
   private level: number;
   private zipComment: Uint8Array;
   private timestamps: ZipTimestampMode;
+  private compressOptions: CompressOptions;
   private finalized = false;
 
   /**
@@ -314,8 +303,13 @@ export class ZipBuilder {
    */
   constructor(options: ZipOptions = {}) {
     this.level = options.level ?? 6;
-    this.zipComment = encodeString(options.comment ?? "");
+    this.zipComment = encodeUtf8(options.comment ?? "");
     this.timestamps = options.timestamps ?? "dos+utc";
+
+    this.compressOptions = {
+      level: this.level,
+      thresholdBytes: options.thresholdBytes
+    };
   }
 
   /**
@@ -328,8 +322,8 @@ export class ZipBuilder {
       throw new Error("Cannot add files after finalizing");
     }
 
-    const nameBytes = encodeString(entry.name);
-    const commentBytes = encodeString(entry.comment ?? "");
+    const nameBytes = encodeUtf8(entry.name);
+    const commentBytes = encodeUtf8(entry.comment ?? "");
     const modDate = entry.modTime ?? new Date();
     const { dosTime, dosDate } = dateToZipDos(modDate);
     const extraField = buildZipTimestampExtraField(modDate, this.timestamps);
@@ -337,7 +331,7 @@ export class ZipBuilder {
     // Compress data
     const isCompressed = this.level > 0 && entry.data.length > 0;
     const compressedData = isCompressed
-      ? await compress(entry.data, { level: this.level })
+      ? await compress(entry.data, this.compressOptions)
       : entry.data;
 
     const processedEntry: ProcessedEntry = {
@@ -369,8 +363,8 @@ export class ZipBuilder {
       throw new Error("Cannot add files after finalizing");
     }
 
-    const nameBytes = encodeString(entry.name);
-    const commentBytes = encodeString(entry.comment ?? "");
+    const nameBytes = encodeUtf8(entry.name);
+    const commentBytes = encodeUtf8(entry.comment ?? "");
     const modDate = entry.modTime ?? new Date();
     const { dosTime, dosDate } = dateToZipDos(modDate);
     const extraField = buildZipTimestampExtraField(modDate, this.timestamps);
@@ -378,7 +372,7 @@ export class ZipBuilder {
     // Compress data
     const isCompressed = this.level > 0 && entry.data.length > 0;
     const compressedData = isCompressed
-      ? compressSync(entry.data, { level: this.level })
+      ? compressSync(entry.data, this.compressOptions)
       : entry.data;
 
     const processedEntry: ProcessedEntry = {
