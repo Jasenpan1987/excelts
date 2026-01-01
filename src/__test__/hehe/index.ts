@@ -1,6 +1,6 @@
 import { fix } from "./tools";
-import { Row } from "../../row";
-import { Column } from "../../column";
+import { Row } from "../../modules/excel/row";
+import { Column } from "../../modules/excel/column";
 import { testWorkbookReader } from "./test-workbook-reader";
 import { dataValidations } from "./test-data-validation-sheet";
 import { conditionalFormatting } from "./test-conditional-formatting-sheet";
@@ -14,7 +14,7 @@ import pageSetup from "./data/page-setup.json" with { type: "json" };
 import conditionalFormattingData from "./data/conditional-formatting.json" with { type: "json" };
 import headerFooter from "./data/header-footer.json" with { type: "json" };
 import { expect } from "vitest";
-import { get } from "../../utils/under-dash";
+import { get } from "../../modules/excel/utils/under-dash";
 
 const testSheets = {
   dataValidations,

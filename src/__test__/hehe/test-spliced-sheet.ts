@@ -1,4 +1,4 @@
-import { ValueType } from "../../enums";
+import { ValueType } from "../../modules/excel/enums";
 import { expect } from "vitest";
 
 export const splice = {

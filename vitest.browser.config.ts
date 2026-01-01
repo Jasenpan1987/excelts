@@ -4,15 +4,61 @@ import { playwright } from "@vitest/browser-playwright";
 
 const archiveDir = path.resolve("./src/modules/archive");
 const streamDir = path.resolve("./src/modules/stream");
-const utilsDir = path.resolve("./src/utils");
-const xlsxDir = path.resolve("./src/xlsx");
-const streamWriterDir = path.resolve("./src/stream");
+const csvDir = path.resolve("./src/modules/csv");
+const utilsDir = path.resolve("./src/modules/excel/utils");
+const xlsxDir = path.resolve("./src/modules/excel/xlsx");
+const streamWriterDir = path.resolve("./src/modules/excel/stream");
 
 /**
  * Vite plugin to redirect module imports to browser-specific versions.
  */
 function browserRedirect(): Plugin {
   const redirects: Record<string, Record<string, string>> = {
+    // excel entrypoints (Workbook module)
+    "/modules/excel/": {
+      "./xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
+      "../csv/csv": `${csvDir}/csv.browser.ts`,
+      "./stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
+      "./stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
+
+      // excel internals that still import shared modules relatively
+      "../../archive/parse": `${archiveDir}/parse.browser.ts`,
+      "../../../archive/parse": `${archiveDir}/parse.browser.ts`,
+      "../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "./utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../stream/streams": `${streamDir}/streams.browser.ts`,
+      "../../../stream/streams": `${streamDir}/streams.browser.ts`
+    },
+
+    // excel subfolders (explicit patterns so moves under /modules/excel/* don't depend on legacy /xlsx/ /stream/ /utils/ patterns)
+    "/modules/excel/xlsx/": {
+      "../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
+      "../../archive/parse": `${archiveDir}/parse.browser.ts`,
+      "../../../archive/parse": `${archiveDir}/parse.browser.ts`
+    },
+    "/modules/excel/stream/": {
+      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
+      "../../stream/streams": `${streamDir}/streams.browser.ts`,
+      "../../../stream/streams": `${streamDir}/streams.browser.ts`,
+      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
+      "../../archive/parse": `${archiveDir}/parse.browser.ts`,
+      "./workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
+      "./workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
+      "../utils/utils": `${utilsDir}/utils.browser.ts`,
+      "../../utils/utils": `${utilsDir}/utils.browser.ts`
+    },
+    "/modules/excel/utils/": {
+      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
+      "../../stream/streams": `${streamDir}/streams.browser.ts`,
+      "./utils": `${utilsDir}/utils.browser.ts`,
+      "./utils/utils": `${utilsDir}/utils.browser.ts`
+    },
+
     "/modules/archive/": {
       "./compress": `${archiveDir}/compress.browser.ts`,
       "./crc32": `${archiveDir}/crc32.browser.ts`,
@@ -22,35 +68,13 @@ function browserRedirect(): Plugin {
       "../stream/streams": `${streamDir}/streams.browser.ts`
     },
     "/modules/stream/": {
-      "./streams": `${streamDir}/streams.browser.ts`
+      "./streams": `${streamDir}/streams.browser.ts`,
+      "./streams.browser": `${streamDir}/streams.browser.ts`
     },
     "/modules/csv/": {
       "../stream/streams": `${streamDir}/streams.browser.ts`,
-      "./streams": `${streamDir}/streams.browser.ts`
-    },
-    "/utils/": {
-      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "./utils": `${utilsDir}/utils.browser.ts`
-    },
-    // xlsx imports
-    "/xlsx/": {
-      "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`
-    },
-    // doc imports
-    "/doc/": {
-      "../xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
-      "../stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`
-    },
-    // stream writer/reader imports (src/stream/)
-    "/stream/": {
-      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
-      "./workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
-      "./workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`
+      "./streams": `${streamDir}/streams.browser.ts`,
+      "./streams.browser": `${streamDir}/streams.browser.ts`
     },
     // browser test imports (from src/__test__/browser/)
     "/__test__/browser/": {

@@ -15,7 +15,10 @@ const banner = `/*!
 const srcPath = path.resolve("./src");
 const browserAlias = {
   // Core modules with platform-specific implementations
-  [path.join(srcPath, "xlsx/xlsx")]: path.join(srcPath, "xlsx/xlsx.browser.ts"),
+  [path.join(srcPath, "modules/excel/xlsx/xlsx")]: path.join(
+    srcPath,
+    "modules/excel/xlsx/xlsx.browser.ts"
+  ),
   [path.join(srcPath, "modules/csv/csv")]: path.join(srcPath, "modules/csv/csv.browser.ts"),
 
   // Stream module - browser version uses our custom stream implementation
@@ -26,19 +29,25 @@ const browserAlias = {
   ),
 
   // Streaming workbook reader/writer - browser uses browser version (no file system)
-  [path.join(srcPath, "stream/workbook-writer")]: path.join(
+  [path.join(srcPath, "modules/excel/stream/workbook-writer")]: path.join(
     srcPath,
-    "stream/workbook-writer.browser.ts"
+    "modules/excel/stream/workbook-writer.browser.ts"
   ),
-  [path.join(srcPath, "stream/workbook-reader")]: path.join(
+  [path.join(srcPath, "modules/excel/stream/workbook-reader")]: path.join(
     srcPath,
-    "stream/workbook-reader.browser.ts"
+    "modules/excel/stream/workbook-reader.browser.ts"
   ),
 
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   // Note: stream-buf.ts is now cross-platform (uses EventEmitter from modules/stream)
-  [path.join(srcPath, "utils/utils")]: path.join(srcPath, "utils/utils.browser.ts"),
-  [path.join(srcPath, "utils/encryptor")]: path.join(srcPath, "utils/encryptor.browser.ts"),
+  [path.join(srcPath, "modules/excel/utils/utils")]: path.join(
+    srcPath,
+    "modules/excel/utils/utils.browser.ts"
+  ),
+  [path.join(srcPath, "modules/excel/utils/encryptor")]: path.join(
+    srcPath,
+    "modules/excel/utils/encryptor.browser.ts"
+  ),
 
   // ZIP utilities - browser versions use CompressionStream instead of Node.js zlib
   [path.join(srcPath, "modules/archive/crc32")]: path.join(

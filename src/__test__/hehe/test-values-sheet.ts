@@ -1,5 +1,5 @@
 import { fix } from "./tools";
-import { ValueType } from "../../enums";
+import { ValueType } from "../../modules/excel/enums";
 import testValuesJson from "./data/sheet-values.json" with { type: "json" };
 import stylesJson from "./data/styles.json" with { type: "json" };
 import propertiesJson from "./data/sheet-properties.json" with { type: "json" };

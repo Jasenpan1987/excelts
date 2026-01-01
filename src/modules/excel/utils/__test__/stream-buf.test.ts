@@ -183,4 +183,17 @@ describe("StreamBuf", () => {
     stream.resume();
     expect(stream.isPaused()).toBe(false);
   });
+
+  it("preserves write order across partial reads", async () => {
+    const stream = new StreamBuf();
+
+    await stream.write("Hello");
+    await stream.write("World");
+
+    const first = stream.read(5);
+    expect(uint8ToString(first)).toBe("Hello");
+
+    const rest = stream.read();
+    expect(uint8ToString(rest)).toBe("World");
+  });
 });

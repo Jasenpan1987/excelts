@@ -1,9 +1,9 @@
 import { fix } from "./tools";
 import testValuesJson from "./data/sheet-values.json" with { type: "json" };
 const testValues = fix(testValuesJson);
-import { dateToExcel } from "../../utils/utils";
-import { ValueType } from "../../enums";
-import { WorkbookReader } from "../../stream/workbook-reader";
+import { dateToExcel } from "../../modules/excel/utils/utils";
+import { ValueType } from "../../modules/excel/enums";
+import { WorkbookReader } from "../../modules/excel/stream/workbook-reader";
 
 function fillFormula(f) {
   return Object.assign({ formula: undefined }, f);

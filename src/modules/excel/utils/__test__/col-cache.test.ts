@@ -173,6 +173,29 @@ describe("colCache", () => {
       sheetName: "Sheet !$:1",
       error: "#REF!"
     });
+
+    expect(colCache.decodeEx("Sheet1!$B$2:$A$1")).toEqual({
+      top: 1,
+      left: 1,
+      bottom: 2,
+      right: 2,
+      sheetName: "Sheet1",
+      tl: {
+        address: "A1",
+        col: 1,
+        row: 1,
+        $col$row: "$A$1",
+        sheetName: "Sheet1"
+      },
+      br: {
+        address: "B2",
+        col: 2,
+        row: 2,
+        $col$row: "$B$2",
+        sheetName: "Sheet1"
+      },
+      dimensions: "A1:B2"
+    });
   });
 
   it("gets address structures (and caches them)", () => {

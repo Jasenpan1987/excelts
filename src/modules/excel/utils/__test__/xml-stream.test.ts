@@ -82,4 +82,26 @@ describe("XmlStream", () => {
     xmlStream.closeNode();
     expect(xmlStream.xml).toBe('<root in="1" also="2"><valid/></root>');
   });
+
+  it("throws when adding attributes without an open node", () => {
+    const xmlStream = new XmlStream();
+
+    expect(() => xmlStream.addAttribute("a", "1")).toThrow(
+      "Cannot write attributes to node if it is not open"
+    );
+    expect(() => xmlStream.addAttributes({ a: "1" })).toThrow(
+      "Cannot write attributes to node if it is not open"
+    );
+  });
+
+  it("throws when adding attributes after closing a node", () => {
+    const xmlStream = new XmlStream();
+
+    xmlStream.openNode("root");
+    xmlStream.closeNode();
+
+    expect(() => xmlStream.addAttribute("a", "1")).toThrow(
+      "Cannot write attributes to node if it is not open"
+    );
+  });
 });
