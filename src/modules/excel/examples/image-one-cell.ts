@@ -1,30 +1,24 @@
-import fs from "fs";
-import path from "path";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Workbook } from "../../../index";
 import { HrStopwatch } from "./utils/hr-stopwatch";
+
+const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const filename = process.argv[2];
 
 const wb = new Workbook();
 const ws = wb.addWorksheet("blort");
 
-ws.getCell("B2").value = "Hello, World!";
-
 const imageId = wb.addImage({
-  filename: path.join(__dirname, "data/image2.png"),
+  filename: path.join(exampleDir, "data/image2.png"),
   extension: "png"
 });
-const backgroundId = wb.addImage({
-  buffer: fs.readFileSync(path.join(__dirname, "data/bubbles.jpg")),
-  extension: "jpeg"
-});
 ws.addImage(imageId, {
-  // tl: { col: 1, row: 1 },
-  tl: "B2",
-  ext: { width: 100, height: 100 }
+  tl: { col: 0.1125, row: 0.4 },
+  br: { col: 2.101046875, row: 3.4 },
+  editAs: "oneCell"
 });
-
-ws.addBackgroundImage(backgroundId);
 
 const stopwatch = new HrStopwatch();
 stopwatch.start();

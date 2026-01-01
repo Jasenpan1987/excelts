@@ -18,57 +18,51 @@ interface ExampleTest {
 
 const examples: ExampleTest[] = [
   {
-    file: "src/modules/excel/examples/test-a1.ts",
+    file: "src/modules/excel/examples/a1-addressing.ts",
     description: "Test A1-style cell references",
     outputFiles: []
   },
   {
-    file: "src/modules/excel/examples/test-colour-cell.ts",
+    file: "src/modules/excel/examples/colour-cell.ts",
     description: "Test cell colors and fills",
-    outputFiles: ["src/modules/excel/examples/data/test-colour-cell.xlsx"],
-    args: ["src/modules/excel/examples/data/test-colour-cell.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/colour-cell.xlsx"],
+    args: ["src/modules/excel/examples/data/colour-cell.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/test-formula.ts",
+    file: "src/modules/excel/examples/formulas.ts",
     description: "Test formula functionality",
-    outputFiles: ["src/modules/excel/examples/data/test-formula.xlsx"],
-    args: ["src/modules/excel/examples/data/test-formula.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/formulas.xlsx"],
+    args: ["src/modules/excel/examples/data/formulas.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/test-hyperlink.ts",
+    file: "src/modules/excel/examples/hyperlinks.ts",
     description: "Test hyperlink functionality",
-    outputFiles: ["src/modules/excel/examples/data/test-hyperlink.xlsx"],
-    args: ["src/modules/excel/examples/data/test-hyperlink.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/hyperlinks.xlsx"],
+    args: ["src/modules/excel/examples/data/hyperlinks.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/test-merge-align.ts",
+    file: "src/modules/excel/examples/merge-align.ts",
     description: "Test cell merging and alignment",
-    outputFiles: ["src/modules/excel/examples/data/test-merge-align.xlsx"],
-    args: ["src/modules/excel/examples/data/test-merge-align.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/merge-align.xlsx"],
+    args: ["src/modules/excel/examples/data/merge-align.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/testBookOut.ts",
-    description: "Test full workbook output (fonts, borders, fills, etc.)",
-    outputFiles: ["src/modules/excel/examples/data/test.xlsx"],
-    args: ["src/modules/excel/examples/data/test.xlsx"]
-  },
-  {
-    file: "src/modules/excel/examples/test-table.ts",
+    file: "src/modules/excel/examples/table.ts",
     description: "Test Excel table functionality",
-    outputFiles: ["src/modules/excel/examples/data/test-table.xlsx"],
-    args: ["src/modules/excel/examples/data/test-table.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/table.xlsx"],
+    args: ["src/modules/excel/examples/data/table.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/test-newline.ts",
+    file: "src/modules/excel/examples/newline.ts",
     description: "Test newlines in cells",
-    outputFiles: ["src/modules/excel/examples/data/test-newline.xlsx"],
-    args: ["src/modules/excel/examples/data/test-newline.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/newline.xlsx"],
+    args: ["src/modules/excel/examples/data/newline.xlsx"]
   },
   {
-    file: "src/modules/excel/examples/testTinyBookOut.ts",
+    file: "src/modules/excel/examples/tiny-workbook.ts",
     description: "Test minimal workbook output",
-    outputFiles: ["src/modules/excel/examples/data/test-tiny.xlsx"],
-    args: ["src/modules/excel/examples/data/test-tiny.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/tiny-workbook.xlsx"],
+    args: ["src/modules/excel/examples/data/tiny-workbook.xlsx"]
   }
 ];
 

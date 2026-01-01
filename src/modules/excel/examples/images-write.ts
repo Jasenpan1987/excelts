@@ -1,7 +1,10 @@
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Workbook } from "../../../index";
 import { HrStopwatch } from "./utils/hr-stopwatch";
+
+const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const filename = process.argv[2];
 
@@ -11,11 +14,11 @@ const ws = wb.addWorksheet("blort");
 ws.getCell("B2").value = "Hello, World!";
 
 const imageId = wb.addImage({
-  filename: path.join(__dirname, "data/image2.png"),
+  filename: path.join(exampleDir, "data/image2.png"),
   extension: "png"
 });
 const backgroundId = wb.addImage({
-  buffer: fs.readFileSync(path.join(__dirname, "data/bubbles.jpg")),
+  buffer: fs.readFileSync(path.join(exampleDir, "data/bubbles.jpg")),
   extension: "jpeg"
 });
 ws.addImage(imageId, {

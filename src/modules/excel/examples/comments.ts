@@ -1,8 +1,15 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { Workbook } from "../../../index";
 
+const inputFile = fileURLToPath(new URL("./data/comments.xlsx", import.meta.url));
+const outputFile = path.join(path.dirname(inputFile), "comments-out.xlsx");
+
 const wb = new Workbook();
+
 wb.xlsx
-  .readFile(require.resolve("./data/comments.xlsx"))
+  .readFile(inputFile)
   .then(() => {
     wb.worksheets.forEach(sheet => {
       console.info(sheet.getCell("A1").model);
@@ -90,11 +97,11 @@ wb.xlsx
           }
         ]
       };
-
-      // sheet.getCell('D2').value = 'Zoo';
-      // sheet.getCell('D2').comment = 'Plain Text Comment';
     });
 
-    return wb.xlsx.writeFile(`${__dirname}/data/test.xlsx`);
+    return wb.xlsx.writeFile(outputFile);
+  })
+  .then(() => {
+    console.log("Wrote", outputFile);
   })
   .catch(console.error);

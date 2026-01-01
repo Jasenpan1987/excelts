@@ -4,7 +4,7 @@ async function main() {
   const workbook = new Workbook();
   const worksheet = workbook.addWorksheet("Data");
 
-  // Simulate issue #15 data: field C is used for both rows and values
+  // Shared-field scenario: field C is used for both rows and values
   const table = worksheet.addTable({
     name: "SalesData",
     ref: "A1",
@@ -22,7 +22,7 @@ async function main() {
 
   const pivotSheet = workbook.addWorksheet("PivotTable");
 
-  // Issue #15: Same field C used for both rows and values
+  // Same field C used for both rows and values
   pivotSheet.addPivotTable({
     sourceTable: table,
     rows: ["C"],
@@ -31,9 +31,9 @@ async function main() {
     metric: "sum"
   });
 
-  await workbook.xlsx.writeFile("issue15-test.xlsx");
+  await workbook.xlsx.writeFile("pivot-table-shared-field-numeric-rows.xlsx");
 
-  console.log("✅ File generated: issue15-test.xlsx");
+  console.log("✅ File generated: pivot-table-shared-field-numeric-rows.xlsx");
   console.log("");
   console.log("Source Data:");
   console.log("  A    B    C");

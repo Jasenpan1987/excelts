@@ -246,7 +246,7 @@ const url = URL.createObjectURL(blob);
 
 如果你想在真实浏览器里做快速手动冒烟测试（创建/下载/读取 XLSX、工作表保护等），可以用这个页面：
 
-- [src/modules/excel/examples/test-browser.html](src/modules/excel/examples/test-browser.html)
+- [src/modules/excel/examples/browser-smoke.html](src/modules/excel/examples/browser-smoke.html)
 
 使用方式：
 
@@ -255,7 +255,7 @@ npm run build:browser
 npx serve .
 ```
 
-然后打开 `http://localhost:3000/src/modules/excel/examples/test-browser.html`。
+然后打开 `http://localhost:3000/src/modules/excel/examples/browser-smoke.html`。
 
 ### 浏览器版本注意事项
 

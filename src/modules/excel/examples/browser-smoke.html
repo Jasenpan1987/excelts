@@ -16,7 +16,6 @@
     h1 { color: #2563eb; }
     .card {
       background: white;
-      border-radius: 8px;
       padding: 20px;
       margin: 20px 0;
       box-shadow: 0 2px 4px rgba(0,0,0,0.1);
@@ -138,7 +137,7 @@
     // Load the bundle
     const startTime = performance.now();
     const script = document.createElement('script');
-    script.src = '../../../../dist/browser/excelts.iife.min.js';
+    script.src = '../../../../dist/excelts.iife.min.js';
     script.onload = () => {
       const loadTime = (performance.now() - startTime).toFixed(0);
       document.getElementById('loadTime').textContent = loadTime + 'ms';
@@ -147,7 +146,7 @@
       log(`Available exports: ${Object.keys(window.ExcelTS).join(', ')}`);
       
       // Fetch bundle size
-      fetch('../../../../dist/browser/excelts.iife.min.js')
+      fetch('../../../../dist/excelts.iife.min.js')
         .then(r => r.blob())
         .then(b => {
           document.getElementById('bundleSize').textContent = (b.size / 1024).toFixed(0) + ' KB';

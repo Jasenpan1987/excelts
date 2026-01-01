@@ -2,8 +2,6 @@
 // This example demonstrates creating a pivot table
 // from a Table source using the sourceTable property.
 //
-// Based on: https://github.com/cjnoname/excelts/issues/5
-//
 // Requirements for sourceTable:
 // - Table must have headerRow enabled (default: true)
 // - Table must have at least one data row

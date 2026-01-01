@@ -247,7 +247,7 @@ const url = URL.createObjectURL(blob);
 
 For a quick manual smoke test in a real browser (create/download/read XLSX, worksheet protection, etc.), use:
 
-- [src/modules/excel/examples/test-browser.html](src/modules/excel/examples/test-browser.html)
+- [src/modules/excel/examples/browser-smoke.html](src/modules/excel/examples/browser-smoke.html)
 
 Steps:
 
@@ -256,7 +256,7 @@ npm run build:browser
 npx serve .
 ```
 
-Then open `http://localhost:3000/src/modules/excel/examples/test-browser.html`.
+Then open `http://localhost:3000/src/modules/excel/examples/browser-smoke.html`.
 
 ### Browser-Specific Notes
 

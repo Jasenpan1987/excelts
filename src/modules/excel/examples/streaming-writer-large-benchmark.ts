@@ -5,6 +5,9 @@
  */
 import { WorkbookWriter } from "../../../index";
 
+import fs from "node:fs";
+import path from "node:path";
+
 async function main() {
   console.time("xlsx");
 
@@ -14,8 +17,11 @@ async function main() {
   console.log(`Writing ${ROW_COUNT} rows x ${COL_COUNT} columns = ${ROW_COUNT * COL_COUNT} cells`);
 
   // Create workbook writer (streaming mode)
+  const outDir = path.resolve(process.cwd(), "out");
+  fs.mkdirSync(outDir, { recursive: true });
+
   const book = new WorkbookWriter({
-    filename: "temp/test-issue-2941-stream.xlsx",
+    filename: path.join(outDir, "streaming-writer-large-benchmark.xlsx"),
     useStyles: false,
     useSharedStrings: false,
     zip: { zlib: { level: 1 } }

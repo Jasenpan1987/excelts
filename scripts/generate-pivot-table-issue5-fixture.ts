@@ -1,4 +1,4 @@
-// Generate test file for GitHub Issue #5 - PivotTable fix verification
+// Generate a PivotTable fixture for a shared-field scenario
 import { Workbook } from "../src/index";
 
 async function main() {
@@ -32,7 +32,7 @@ async function main() {
   });
 
   // Write file
-  const filename = "./test-pivot-issue5.xlsx";
+  const filename = "./pivot-table-shared-field.xlsx";
   await workbook.xlsx.writeFile(filename);
   console.log(`Test file generated: ${filename}`);
   console.log("Open this file in Excel and check:");

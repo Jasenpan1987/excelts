@@ -1,13 +1,16 @@
-import path from "path";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { WorkbookWriter } from "../../../index";
 import { HrStopwatch } from "./utils/hr-stopwatch";
+
+const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 
 const [, , filename] = process.argv;
 
 const wb = new WorkbookWriter({ filename });
 
 const imageId = wb.addImage({
-  filename: path.join(__dirname, "data/image2.png"),
+  filename: path.join(exampleDir, "data/image2.png"),
   extension: "png"
 });
 
