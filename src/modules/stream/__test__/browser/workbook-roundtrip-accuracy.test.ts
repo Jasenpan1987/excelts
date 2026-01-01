@@ -3,13 +3,13 @@
  */
 
 import { beforeAll } from "vitest";
-import { createWorkbookRoundtripAccuracyTests } from "../../modules/stream/__test__/streaming/workbook-roundtrip-accuracy-tests";
+import { createWorkbookRoundtripAccuracyTests } from "../streaming/workbook-roundtrip-accuracy-tests";
 
 let WorkbookWriter: any;
 let WorkbookReader: any;
 
 beforeAll(async () => {
-  const excelModule = await import("../../index.browser");
+  const excelModule = await import("../../../../index.browser");
   WorkbookWriter = excelModule.WorkbookWriter;
   WorkbookReader = excelModule.WorkbookReader;
 });

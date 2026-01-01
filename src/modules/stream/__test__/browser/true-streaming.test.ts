@@ -6,11 +6,8 @@
  */
 
 import { describe, beforeAll, expect, it } from "vitest";
-import { createTrueStreamingTests } from "../../modules/stream/__test__/streaming/true-streaming-tests";
-import {
-  yieldToEventLoop,
-  generateLargeText
-} from "../../modules/stream/__test__/streaming/streaming-test-base";
+import { createTrueStreamingTests } from "../streaming/true-streaming-tests";
+import { yieldToEventLoop, generateLargeText } from "../streaming/streaming-test-base";
 
 // Lazy import to avoid Node.js module resolution issues
 let WorkbookWriter: any;
@@ -21,15 +18,15 @@ let unzip: any;
 
 beforeAll(async () => {
   // Dynamic imports for browser environment - use index.browser directly
-  const excelModule = await import("../../index.browser");
+  const excelModule = await import("../../../../index.browser");
   WorkbookWriter = excelModule.WorkbookWriter;
   WorkbookReader = excelModule.WorkbookReader;
 
-  const zipModule = await import("../../modules/archive/streaming-zip");
+  const zipModule = await import("../../../archive/streaming-zip");
   StreamingZip = zipModule.StreamingZip;
   ZipDeflateFile = zipModule.ZipDeflateFile;
 
-  const unzipModule = await import("../../modules/archive");
+  const unzipModule = await import("../../../archive");
   unzip = unzipModule;
 });
 

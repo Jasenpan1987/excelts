@@ -5,17 +5,17 @@
  */
 
 import { describe } from "vitest";
-import { Workbook } from "../../modules/excel/workbook";
+import { Workbook } from "../../../excel/workbook";
 import {
   parseCsvToWorksheet,
   formatWorksheetToCsv,
   createDefaultValueMapper,
   createDefaultWriteMapper
-} from "../../modules/csv/csv.browser";
+} from "../../csv.browser";
 import {
   runCsvWorksheetTests,
   type CsvWorksheetModuleImportsGeneric
-} from "../../modules/csv/__test__/csv-worksheet.shared";
+} from "../csv-worksheet.shared";
 
 // =============================================================================
 // Run Shared Tests

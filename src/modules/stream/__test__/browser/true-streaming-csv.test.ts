@@ -4,8 +4,8 @@
  * Uses Browser-specific APIs to verify TRUE streaming behavior for CSV.
  */
 
-import { createTrueStreamingCsvTests } from "../../modules/stream/__test__/streaming/true-streaming-csv-tests";
-import { CsvParserStream, CsvFormatterStream } from "../../modules/csv/csv.browser";
+import { createTrueStreamingCsvTests } from "../streaming/true-streaming-csv-tests";
+import { CsvParserStream, CsvFormatterStream } from "../../../csv/csv.browser";
 
 // ============================================================================
 // Browser-Specific Test Context

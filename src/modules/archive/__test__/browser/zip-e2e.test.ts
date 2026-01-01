@@ -8,11 +8,8 @@ import {
   extractAll,
   listFiles,
   ZipParser
-} from "../../../modules/archive/index";
-import {
-  runZipE2ETests,
-  type ZipE2EModuleImports
-} from "../../../modules/archive/__test__/zip/zip-e2e.shared";
+} from "../../index";
+import { runZipE2ETests, type ZipE2EModuleImports } from "../zip/zip-e2e.shared";
 
 describe("Archive - ZIP E2E (Browser)", () => {
   const imports: ZipE2EModuleImports = {

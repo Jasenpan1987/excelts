@@ -15,7 +15,7 @@ import {
   hasDeflateRaw,
   Zip,
   ZipDeflate
-} from "../../modules/archive/index";
+} from "../../index";
 
 function hasNativeDeflateRawWebStreams(): boolean {
   if (typeof CompressionStream === "undefined" || typeof DecompressionStream === "undefined") {

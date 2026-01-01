@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { compress, decompress, hasCompressionStream } from "../../modules/archive/compress.browser";
+import { compress, decompress, hasCompressionStream } from "../../compress.browser";
 
 function makeData(size: number): Uint8Array {
   const out = new Uint8Array(size);
