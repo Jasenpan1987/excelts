@@ -7,8 +7,8 @@ import { makeTestDataPath } from "../utils/test-data-path";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 
-const TEST_XLSX_FILE_NAME = testFilePath("workbook.test");
-const TEST_CSV_FILE_NAME = testFilePath("wb.test", ".csv");
+const TEST_XLSX_FILE_NAME = testFilePath("workbook-core.integration.test");
+const TEST_CSV_FILE_NAME = testFilePath("workbook-core.integration", ".csv");
 
 // =============================================================================
 // Tests
