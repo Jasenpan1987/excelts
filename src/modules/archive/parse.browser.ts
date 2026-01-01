@@ -25,26 +25,7 @@ import {
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
 import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
-
-// =============================================================================
-// Browser Support Detection
-// =============================================================================
-
-/**
- * Check if browser supports deflate-raw DecompressionStream
- */
-function hasDeflateRaw(): boolean {
-  try {
-    // Check both typeof and globalThis to handle runtime disabling for tests
-    if (typeof DecompressionStream === "undefined" || !(globalThis as any).DecompressionStream) {
-      return false;
-    }
-    new DecompressionStream("deflate-raw");
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { probeDeflateRawDecompressionStream } from "./compress.base";
 
 // =============================================================================
 // Browser InflateRaw using DecompressionStream
@@ -329,7 +310,7 @@ class FallbackInflateRaw extends Duplex {
 // =============================================================================
 
 function createInflateRaw(): Duplex {
-  if (hasDeflateRaw()) {
+  if (probeDeflateRawDecompressionStream()) {
     return new BrowserInflateRaw();
   } else {
     return new FallbackInflateRaw();
@@ -571,6 +552,3 @@ export class Parse extends Duplex {
 export function createParse(opts?: ParseOptions): Parse {
   return new Parse(opts);
 }
-
-// Export hasDeflateRaw for testing
-export { hasDeflateRaw };

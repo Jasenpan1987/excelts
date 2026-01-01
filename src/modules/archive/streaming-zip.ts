@@ -8,12 +8,9 @@
 
 import { crc32Update, crc32Finalize } from "./crc32";
 import { createDeflateStream } from "./streaming-compress";
-import {
-  buildZipTimestampExtraField,
-  dateToZipDos,
-  type ZipTimestampMode
-} from "./utils/timestamps";
-import { encodeUtf8 } from "./utils/text";
+import type { ZipTimestampMode } from "./utils/timestamps";
+import { DEFAULT_ZIP_LEVEL, DEFAULT_ZIP_TIMESTAMPS } from "./defaults";
+import { buildZipEntryMetadata } from "./zip-entry-metadata";
 import type { ZipEntryInfo as UnzipZipEntryInfo } from "./zip-entry-info";
 import {
   buildCentralDirectoryHeader,
@@ -21,14 +18,7 @@ import {
   buildEndOfCentralDirectory,
   buildLocalFileHeader
 } from "./zip-records";
-import {
-  COMPRESSION_DEFLATE,
-  COMPRESSION_STORE,
-  FLAG_DATA_DESCRIPTOR,
-  FLAG_UTF8,
-  VERSION_MADE_BY,
-  VERSION_NEEDED
-} from "./zip-constants";
+import { VERSION_MADE_BY, VERSION_NEEDED } from "./zip-constants";
 
 /**
  * Internal entry info for central directory
@@ -36,6 +26,7 @@ import {
 interface ZipEntryInfo {
   name: Uint8Array;
   extraField: Uint8Array;
+  flags: number;
   crc: number;
   compressedSize: number;
   uncompressedSize: number;
@@ -79,6 +70,8 @@ export class ZipDeflateFile {
   readonly dosTime: number;
   readonly dosDate: number;
   readonly extraField: Uint8Array;
+  private readonly _flags: number;
+  private readonly _compressionMethod: number;
   private readonly _modTime: Date;
 
   constructor(
@@ -86,16 +79,25 @@ export class ZipDeflateFile {
     options?: { level?: number; modTime?: Date; timestamps?: ZipTimestampMode }
   ) {
     this.name = name;
-    this.level = options?.level ?? 6;
-    this.nameBytes = encodeUtf8(name);
-
-    const timestamps: ZipTimestampMode = options?.timestamps ?? "dos+utc";
     const modTime = options?.modTime ?? new Date();
     this._modTime = modTime;
-    const { dosTime, dosDate } = dateToZipDos(modTime);
-    this.dosTime = dosTime;
-    this.dosDate = dosDate;
-    this.extraField = buildZipTimestampExtraField(modTime, timestamps);
+    this.level = options?.level ?? DEFAULT_ZIP_LEVEL;
+
+    const metadata = buildZipEntryMetadata({
+      name,
+      comment: "",
+      modTime,
+      timestamps: options?.timestamps ?? DEFAULT_ZIP_TIMESTAMPS,
+      useDataDescriptor: true,
+      deflate: this.level > 0
+    });
+
+    this.nameBytes = metadata.nameBytes;
+    this.dosTime = metadata.dosTime;
+    this.dosDate = metadata.dosDate;
+    this.extraField = metadata.extraField;
+    this._flags = metadata.flags;
+    this._compressionMethod = metadata.compressionMethod;
 
     // Create deflate stream for compression
     if (this.level > 0) {
@@ -126,15 +128,12 @@ export class ZipDeflateFile {
   }
 
   private _buildLocalHeader(): Uint8Array {
-    const compressionMethod = this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE;
-    const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
-
     // CRC + sizes are written via data descriptor for true streaming.
     return buildLocalFileHeader({
       fileName: this.nameBytes,
       extraField: this.extraField,
-      flags,
-      compressionMethod,
+      flags: this._flags,
+      compressionMethod: this._compressionMethod,
       dosTime: this.dosTime,
       dosDate: this.dosDate,
       crc32: 0,
@@ -327,10 +326,11 @@ export class ZipDeflateFile {
     this._centralDirEntryInfo = {
       name: this.nameBytes,
       extraField: this.extraField,
+      flags: this._flags,
       crc: crcValue,
       compressedSize: this._compressedSize,
       uncompressedSize: this._uncompressedSize,
-      compressionMethod: this.level > 0 ? COMPRESSION_DEFLATE : COMPRESSION_STORE,
+      compressionMethod: this._compressionMethod,
       dosTime: this.dosTime,
       dosDate: this.dosDate,
       offset: -1
@@ -462,8 +462,6 @@ export class StreamingZip {
 
     const centralDirOffset = this.currentOffset;
     let centralDirSize = 0;
-
-    const flags = FLAG_UTF8 | FLAG_DATA_DESCRIPTOR;
     const empty = new Uint8Array(0);
 
     for (const entry of this.entries) {
@@ -471,7 +469,7 @@ export class StreamingZip {
         fileName: entry.name,
         extraField: entry.extraField,
         comment: empty,
-        flags,
+        flags: entry.flags,
         compressionMethod: entry.compressionMethod,
         dosTime: entry.dosTime,
         dosDate: entry.dosDate,

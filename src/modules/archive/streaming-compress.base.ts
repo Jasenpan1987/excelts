@@ -8,3 +8,9 @@
 export interface StreamCompressOptions {
   level?: number;
 }
+
+export type StreamCallback = (err?: Error | null) => void;
+
+export function asError(err: unknown): Error {
+  return err instanceof Error ? err : new Error(String(err));
+}

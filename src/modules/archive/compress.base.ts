@@ -95,6 +95,7 @@ export function probeDeflateRawDecompressionStream(): boolean {
 }
 
 let _hasDeflateRawCompressionStream: boolean | null = null;
+let _hasDeflateRawDecompressionStream: boolean | null = null;
 
 /**
  * Check if CompressionStream supports the "deflate-raw" format.
@@ -114,6 +115,23 @@ export function hasDeflateRawCompressionStream(): boolean {
   _hasDeflateRawCompressionStream = probeDeflateRawCompressionStream();
 
   return _hasDeflateRawCompressionStream;
+}
+
+/**
+ * Check if DecompressionStream supports the "deflate-raw" format.
+ */
+export function hasDeflateRawDecompressionStream(): boolean {
+  if (typeof DecompressionStream === "undefined") {
+    return false;
+  }
+
+  if (_hasDeflateRawDecompressionStream !== null) {
+    return _hasDeflateRawDecompressionStream;
+  }
+
+  _hasDeflateRawDecompressionStream = probeDeflateRawDecompressionStream();
+
+  return _hasDeflateRawDecompressionStream;
 }
 
 async function streamToUint8Array(

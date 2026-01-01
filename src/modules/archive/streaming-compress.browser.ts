@@ -14,22 +14,21 @@ import {
   probeDeflateRawDecompressionStream
 } from "./compress.base";
 import { concatUint8Arrays } from "./utils/bytes";
+import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
 
 export type { StreamCompressOptions } from "./streaming-compress.base";
-import type { StreamCompressOptions } from "./streaming-compress.base";
-
-type StreamCallback = (err?: Error | null) => void;
-
-function asError(err: unknown): Error {
-  return err instanceof Error ? err : new Error(String(err));
-}
+import {
+  asError,
+  type StreamCallback,
+  type StreamCompressOptions
+} from "./streaming-compress.base";
 
 /**
  * Check if browser supports deflate-raw CompressionStream
  * Does NOT cache - always checks current state (for testability)
  */
 export function hasDeflateRaw(): boolean {
-  return probeDeflateRawCompressionStream();
+  return probeDeflateRawCompressionStream() && probeDeflateRawDecompressionStream();
 }
 
 class WebStreamCodec extends EventEmitter {
@@ -266,7 +265,7 @@ class BufferedCodec extends EventEmitter {
 export function createDeflateStream(
   options: StreamCompressOptions = {}
 ): TrueStreamingDeflate | FallbackDeflate {
-  const level = options.level ?? 6;
+  const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
 
   if (hasDeflateRaw()) {
     return new TrueStreamingDeflate(level);
@@ -338,7 +337,7 @@ class FallbackInflate extends EventEmitter {
  * Create a streaming INFLATE decompressor
  */
 export function createInflateStream(): TrueStreamingInflate | FallbackInflate {
-  if (probeDeflateRawDecompressionStream()) {
+  if (hasDeflateRaw()) {
     return new TrueStreamingInflate();
   } else {
     return new FallbackInflate();

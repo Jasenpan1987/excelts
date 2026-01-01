@@ -8,6 +8,8 @@
 import { promisify } from "util";
 import * as zlib from "zlib";
 
+import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
+
 // Re-export shared types and utilities
 export { type CompressOptions, hasCompressionStream } from "./compress.base";
 
@@ -43,7 +45,7 @@ export async function compress(
   data: Uint8Array,
   options: CompressOptions = {}
 ): Promise<Uint8Array> {
-  const level = options.level ?? 6;
+  const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
   const thresholdBytes = resolveCompressThresholdBytes(options);
 
   // Level 0 means no compression
@@ -69,7 +71,7 @@ export async function compress(
  * @returns Compressed data
  */
 export function compressSync(data: Uint8Array, options: { level?: number } = {}): Uint8Array {
-  const level = options.level ?? 6;
+  const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
 
   if (level === 0) {
     return data;
