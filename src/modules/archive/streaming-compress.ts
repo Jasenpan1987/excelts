@@ -16,7 +16,11 @@ export type {
   StreamCompressOptions,
   StreamingCodec
 } from "./streaming-compress.base";
-import type { DeflateStream, InflateStream, StreamCompressOptions } from "./streaming-compress.base";
+import type {
+  DeflateStream,
+  InflateStream,
+  StreamCompressOptions
+} from "./streaming-compress.base";
 
 /**
  * Wrapper around zlib DeflateRaw that flushes after every write

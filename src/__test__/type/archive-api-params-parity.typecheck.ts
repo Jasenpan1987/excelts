@@ -78,10 +78,16 @@ type _HasDeflateRawParams = Assert<
 >;
 
 type _CreateDeflateStreamReturns = Assert<
-  ReturnsEqual<typeof NodeStreaming.createDeflateStream, typeof BrowserStreaming.createDeflateStream>
+  ReturnsEqual<
+    typeof NodeStreaming.createDeflateStream,
+    typeof BrowserStreaming.createDeflateStream
+  >
 >;
 type _CreateInflateStreamReturns = Assert<
-  ReturnsEqual<typeof NodeStreaming.createInflateStream, typeof BrowserStreaming.createInflateStream>
+  ReturnsEqual<
+    typeof NodeStreaming.createInflateStream,
+    typeof BrowserStreaming.createInflateStream
+  >
 >;
 
 // ============================================================================
