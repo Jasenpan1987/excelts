@@ -18,7 +18,13 @@ import type {
   DuplexStreamOptions,
   PullStreamOptions,
   BufferedStreamOptions,
-  DataChunk
+  DataChunk,
+  IDuplex,
+  IEventEmitter,
+  ITransform,
+  PipelineStreamLike,
+  ReadableLike,
+  WritableLike
 } from "./types";
 
 import { EventEmitter } from "./event-emitter";
@@ -32,7 +38,7 @@ import {
   BufferChunk as StandaloneBufferChunk
 } from "./buffered-stream";
 
-import { concatUint8Arrays, getTextDecoder, textDecoder, uint8ArrayIndexOf } from "./shared";
+import { concatUint8Arrays, getTextDecoder, textDecoder } from "./shared";
 
 // =============================================================================
 // Readable Stream Wrapper
@@ -1539,9 +1545,19 @@ export class Writable<T = Uint8Array> extends EventEmitter {
  * Keeps Web/Node branching at the stream-module boundary.
  */
 export function normalizeWritable<T = Uint8Array>(
-  stream: Writable<T> | WritableStream<T>
-): Writable<T> {
-  return stream instanceof Writable ? stream : new Writable<T>({ stream });
+  stream: WritableLike | WritableStream<T>
+): WritableLike {
+  if (stream instanceof Writable) {
+    return stream;
+  }
+
+  // Web WritableStream
+  if ((stream as any)?.getWriter) {
+    return new Writable<T>({ stream: stream as WritableStream<T> });
+  }
+
+  // Already a Node-like writable (e.g. StreamBuf)
+  return stream as WritableLike;
 }
 
 // =============================================================================
@@ -1834,13 +1850,20 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    * Note: Automatically starts consuming readable if no consumer to allow
    * transform function to execute (Web Streams backpressure compatibility)
    */
-  write(chunk: TInput, callback?: (error?: Error | null) => void): boolean {
+  write(chunk: TInput, callback?: (error?: Error | null) => void): boolean;
+  write(chunk: TInput, encoding?: string, callback?: (error?: Error | null) => void): boolean;
+  write(
+    chunk: TInput,
+    encodingOrCallback?: string | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void
+  ): boolean {
+    const cb = typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
     if (this._destroyed || this._errored) {
       const err = new Error(
         this._errored ? "Cannot write after stream errored" : "Cannot write after stream destroyed"
       );
       queueMicrotask(() => this.emit("error", err));
-      callback?.(err);
+      cb?.(err);
       return false;
     }
 
@@ -1855,11 +1878,11 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     // If end() was called but writable not yet closed, buffer the write
     // This allows writes during data event handlers to be processed
     if (this._endPending) {
-      this._pendingEndWrites.push({ chunk, callback });
+      this._pendingEndWrites.push({ chunk, callback: cb });
       return true;
     }
 
-    return this._writable.write(chunk, callback);
+    return this._writable.write(chunk, cb);
   }
 
   /** @internal - whether we're auto-consuming the readable */
@@ -1894,12 +1917,31 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
    * End the transform stream
    * Delays closing to allow writes during data events to complete
    */
-  end(chunk?: TInput): this {
+  end(callback?: () => void): this;
+  end(chunk: TInput, callback?: () => void): this;
+  end(chunk: TInput, encoding?: string, callback?: () => void): this;
+  end(
+    chunkOrCallback?: TInput | (() => void),
+    encodingOrCallback?: string | (() => void),
+    callback?: () => void
+  ): this {
     if (this._ended) {
       return this;
     }
     this._ended = true;
     this._endPending = true;
+
+    const chunk = typeof chunkOrCallback === "function" ? undefined : chunkOrCallback;
+    const cb: (() => void) | undefined =
+      typeof chunkOrCallback === "function"
+        ? (chunkOrCallback as () => void)
+        : typeof encodingOrCallback === "function"
+          ? (encodingOrCallback as () => void)
+          : callback;
+
+    if (cb) {
+      this.once("finish", cb as any);
+    }
 
     if (chunk !== undefined) {
       this._writable.write(chunk);
@@ -1936,6 +1978,21 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
     // Mark as having consumer to prevent auto-consume conflict
     this._hasDataConsumer = true;
     return this._readable.pipe(destination as any) as W;
+  }
+
+  /**
+   * Unpipe from destination
+   */
+  unpipe(destination?: any): this {
+    this._readable.unpipe(destination as any);
+    return this;
+  }
+
+  /**
+   * Check if paused
+   */
+  isPaused(): boolean {
+    return this._readable.isPaused();
   }
 
   /**
@@ -1980,6 +2037,42 @@ export class Transform<TInput = Uint8Array, TOutput = Uint8Array> extends EventE
 
   get writable(): boolean {
     return this._writable.writable;
+  }
+
+  get readableEnded(): boolean {
+    return this._readable.readableEnded;
+  }
+
+  get writableEnded(): boolean {
+    return this._writable.writableEnded;
+  }
+
+  get writableFinished(): boolean {
+    return this._writable.writableFinished;
+  }
+
+  get readableLength(): number {
+    return this._readable.readableLength;
+  }
+
+  get writableLength(): number {
+    return this._writable.writableLength;
+  }
+
+  get readableHighWaterMark(): number {
+    return this._readable.readableHighWaterMark;
+  }
+
+  get writableHighWaterMark(): number {
+    return this._writable.writableHighWaterMark;
+  }
+
+  get readableObjectMode(): boolean {
+    return (this._readable as any).readableObjectMode ?? this._readable.objectMode;
+  }
+
+  get readableFlowing(): boolean | null {
+    return (this._readable as any).readableFlowing;
   }
 
   get destroyed(): boolean {
@@ -2278,14 +2371,40 @@ export class Duplex<TRead = Uint8Array, TWrite = Uint8Array> extends EventEmitte
   /**
    * Write to writable side
    */
-  write(chunk: TWrite, callback?: (error?: Error | null) => void): boolean {
-    return this._writable.write(chunk, callback);
+  write(chunk: TWrite, callback?: (error?: Error | null) => void): boolean;
+  write(chunk: TWrite, encoding?: string, callback?: (error?: Error | null) => void): boolean;
+  write(
+    chunk: TWrite,
+    encodingOrCallback?: string | ((error?: Error | null) => void),
+    callback?: (error?: Error | null) => void
+  ): boolean {
+    const cb = typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
+    return this._writable.write(chunk, cb);
   }
 
   /**
    * End writable side
    */
-  end(chunk?: TWrite): this {
+  end(callback?: () => void): this;
+  end(chunk: TWrite, callback?: () => void): this;
+  end(chunk: TWrite, encoding?: string, callback?: () => void): this;
+  end(
+    chunkOrCallback?: TWrite | (() => void),
+    encodingOrCallback?: string | (() => void),
+    callback?: () => void
+  ): this {
+    const chunk = typeof chunkOrCallback === "function" ? undefined : chunkOrCallback;
+    const cb: (() => void) | undefined =
+      typeof chunkOrCallback === "function"
+        ? (chunkOrCallback as () => void)
+        : typeof encodingOrCallback === "function"
+          ? (encodingOrCallback as () => void)
+          : callback;
+
+    if (cb) {
+      this.once("finish", cb as any);
+    }
+
     if (chunk !== undefined) {
       this._writable.write(chunk);
     }
@@ -2690,9 +2809,9 @@ export function createWritable<T = Uint8Array>(
  * Create a transform stream from a transform function
  */
 export function createTransform<TInput = Uint8Array, TOutput = Uint8Array>(
-  transformFn: (chunk: TInput) => TOutput | Promise<TOutput>,
+  transformFn: (chunk: TInput, encoding?: string) => TOutput | Promise<TOutput>,
   options?: TransformStreamOptions & {
-    flush?: () => TOutput | void | Promise<TOutput | void>;
+    flush?: () => TOutput | Promise<TOutput> | void;
   }
 ): Transform<TInput, TOutput> {
   return new Transform<TInput, TOutput>({
@@ -2712,9 +2831,7 @@ export function createCollector<T = Uint8Array>(options?: WritableStreamOptions)
 /**
  * Create a passthrough stream
  */
-export function createPassThrough<T = Uint8Array>(
-  options?: TransformStreamOptions
-): PassThrough<T> {
+export function createPassThrough<T = any>(options?: TransformStreamOptions): PassThrough<T> {
   return new PassThrough(options);
 }
 
@@ -2747,8 +2864,68 @@ export interface PipelineOptions {
 // Pipeline
 // =============================================================================
 
-type PipelineStream = Readable<any> | Transform<any, any> | Writable<any>;
-type PipelineCallback = (err: Error | null) => void;
+type PipelineStream = PipelineStreamLike;
+type PipelineCallback = (err?: Error | null) => void;
+
+const isReadableStream = (value: unknown): value is ReadableStream<any> =>
+  !!value && typeof value === "object" && typeof (value as any).getReader === "function";
+
+const isWritableStream = (value: unknown): value is WritableStream<any> =>
+  !!value && typeof value === "object" && typeof (value as any).getWriter === "function";
+
+const isTransformStream = (value: unknown): value is TransformStream<any, any> =>
+  !!value &&
+  typeof value === "object" &&
+  !!(value as any).readable &&
+  !!(value as any).writable &&
+  isReadableStream((value as any).readable) &&
+  isWritableStream((value as any).writable);
+
+const isPipelineOptions = (value: unknown): value is PipelineOptions => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  // IMPORTANT:
+  // Do NOT use `"end" in obj` here because streams have `.end()` and would be
+  // misclassified as options, breaking argument parsing and potentially hanging.
+  if (
+    typeof (value as any).pipe === "function" ||
+    typeof (value as any).write === "function" ||
+    typeof (value as any).end === "function" ||
+    typeof (value as any).getReader === "function" ||
+    typeof (value as any).getWriter === "function"
+  ) {
+    return false;
+  }
+
+  return (
+    Object.prototype.hasOwnProperty.call(value, "signal") ||
+    Object.prototype.hasOwnProperty.call(value, "end")
+  );
+};
+
+const toBrowserPipelineStream = (stream: PipelineStream): any => {
+  if (
+    stream instanceof Readable ||
+    stream instanceof Writable ||
+    stream instanceof Transform ||
+    stream instanceof Duplex
+  ) {
+    return stream;
+  }
+
+  if (isTransformStream(stream)) {
+    return Transform.fromWeb(stream as any);
+  }
+  if (isReadableStream(stream)) {
+    return Readable.fromWeb(stream as any);
+  }
+  if (isWritableStream(stream)) {
+    return Writable.fromWeb(stream as any);
+  }
+
+  return stream;
+};
 
 /**
  * Pipeline streams together with proper error handling and cleanup.
@@ -2768,7 +2945,7 @@ type PipelineCallback = (err: Error | null) => void;
  *   if (err) console.error('Pipeline failed', err);
  * });
  */
-export function pipeline<T>(
+export function pipeline(
   ...args: [...PipelineStream[], PipelineOptions | PipelineCallback] | PipelineStream[]
 ): Promise<void> {
   // Parse arguments
@@ -2782,7 +2959,7 @@ export function pipeline<T>(
     // Callback style: pipeline(s1, s2, s3, callback)
     callback = lastArg as PipelineCallback;
     streams = args.slice(0, -1) as PipelineStream[];
-  } else if (lastArg && typeof lastArg === "object" && !(lastArg instanceof EventEmitter)) {
+  } else if (isPipelineOptions(lastArg)) {
     // Options style: pipeline(s1, s2, s3, { signal })
     options = lastArg as PipelineOptions;
     streams = args.slice(0, -1) as PipelineStream[];
@@ -2798,9 +2975,10 @@ export function pipeline<T>(
       return;
     }
 
-    const source = streams[0] as Readable<T>;
-    const destination = streams[streams.length - 1] as Writable<any>;
-    const transforms = streams.slice(1, -1) as Transform<any, any>[];
+    const normalized = streams.map(toBrowserPipelineStream);
+    const source = normalized[0] as any;
+    const destination = normalized[normalized.length - 1] as any;
+    const transforms = normalized.slice(1, -1) as any[];
 
     let completed = false;
     const allStreams = [source, ...transforms, destination];
@@ -2836,10 +3014,10 @@ export function pipeline<T>(
     }
 
     // Chain the streams
-    let current: Readable<any> = source;
+    let current: any = source;
     for (const transform of transforms) {
       current.pipe(transform);
-      current = transform._readable;
+      current = transform;
     }
 
     // Pipe to destination
@@ -2901,7 +3079,7 @@ export interface FinishedOptions {
  * });
  */
 export function finished(
-  stream: Readable<any> | Writable<any> | Transform<any, any> | Duplex<any, any>,
+  stream: PipelineStream,
   optionsOrCallback?: FinishedOptions | ((err?: Error | null) => void),
   callback?: (err?: Error | null) => void
 ): Promise<void> {
@@ -2916,6 +3094,7 @@ export function finished(
   }
 
   const promise = new Promise<void>((resolve, reject) => {
+    const normalizedStream = toBrowserPipelineStream(stream);
     let resolved = false;
 
     const done = (err?: Error | null): void => {
@@ -2946,31 +3125,27 @@ export function finished(
     const checkWritable = options.writable !== false;
 
     // Already finished?
-    if (stream instanceof Readable || stream instanceof Transform || stream instanceof Duplex) {
-      if (checkReadable && (stream as any).readableEnded) {
-        done();
-        return;
-      }
+    if (checkReadable && (normalizedStream as any).readableEnded) {
+      done();
+      return;
     }
 
-    if (stream instanceof Writable || stream instanceof Transform || stream instanceof Duplex) {
-      if (checkWritable && (stream as any).writableFinished) {
-        done();
-        return;
-      }
+    if (checkWritable && (normalizedStream as any).writableFinished) {
+      done();
+      return;
     }
 
     // Listen for events
     if (checkWritable) {
-      stream.on("finish", () => done());
+      normalizedStream.on("finish", () => done());
     }
 
     if (checkReadable) {
-      stream.on("end", () => done());
+      normalizedStream.on("end", () => done());
     }
 
-    stream.on("error", (err: Error) => done(err));
-    stream.on("close", () => done());
+    normalizedStream.on("error", (err: Error) => done(err));
+    normalizedStream.on("close", () => done());
   });
 
   // If callback provided, use it
@@ -2988,7 +3163,7 @@ export function finished(
 /**
  * Convert a stream to a promise that resolves when finished
  */
-export async function streamToPromise(stream: Readable<any> | Writable<any>): Promise<void> {
+export async function streamToPromise(stream: PipelineStream): Promise<void> {
   return finished(stream);
 }
 
@@ -2996,11 +3171,17 @@ export async function streamToPromise(stream: Readable<any> | Writable<any>): Pr
  * Collect all data from a readable stream into a Uint8Array
  * (Browser equivalent of Node.js streamToBuffer)
  */
-export async function streamToUint8Array(stream: Readable<Uint8Array>): Promise<Uint8Array> {
+export async function streamToUint8Array(
+  stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
+): Promise<Uint8Array> {
+  const iterable: AsyncIterable<Uint8Array> = isReadableStream(stream)
+    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<Uint8Array>)
+    : (stream as unknown as AsyncIterable<Uint8Array>);
+
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
 
-  for await (const chunk of stream) {
+  for await (const chunk of iterable) {
     chunks.push(chunk);
     totalLength += chunk.length;
   }
@@ -3033,18 +3214,24 @@ export const streamToBuffer = streamToUint8Array;
  * Collect all data from a readable stream into a string
  */
 export async function streamToString(
-  stream: Readable<Uint8Array>,
+  stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
   encoding?: string
 ): Promise<string> {
-  const buffer = await streamToUint8Array(stream);
+  const buffer = await streamToUint8Array(stream as any);
   return getTextDecoder(encoding).decode(buffer);
 }
 
 /**
  * Drain a stream (consume all data without processing)
  */
-export async function drainStream(stream: Readable<any>): Promise<void> {
-  for await (const _chunk of stream) {
+export async function drainStream(
+  stream: AsyncIterable<unknown> | ReadableStream<unknown>
+): Promise<void> {
+  const iterable: AsyncIterable<unknown> = isReadableStream(stream)
+    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<unknown>)
+    : (stream as unknown as AsyncIterable<unknown>);
+
+  for await (const _chunk of iterable) {
     // Consume data
   }
 }
@@ -3053,18 +3240,11 @@ export async function drainStream(stream: Readable<any>): Promise<void> {
  * Copy from a readable stream to a writable stream
  */
 export async function copyStream(
-  source: Readable<Uint8Array>,
-  destination: Writable<Uint8Array>
+  source: PipelineStreamLike,
+  destination: PipelineStreamLike
 ): Promise<void> {
-  for await (const chunk of source) {
-    destination.write(chunk);
-  }
-  destination.end();
-  return finished(destination);
+  return pipeline(source as any, destination as any);
 }
-
-// Re-export from shared for API compatibility
-export { uint8ArrayIndexOf };
 
 // =============================================================================
 // Type Guards
@@ -3073,7 +3253,7 @@ export { uint8ArrayIndexOf };
 /**
  * Check if an object is a transform stream
  */
-export function isTransform(obj: unknown): obj is Transform {
+export function isTransform(obj: unknown): obj is ITransform<any, any> {
   if (obj == null) {
     return false;
   }
@@ -3085,7 +3265,8 @@ export function isTransform(obj: unknown): obj is Transform {
     typeof o.read === "function" &&
     typeof o.pipe === "function" &&
     typeof o.write === "function" &&
-    typeof o.end === "function"
+    typeof o.end === "function" &&
+    typeof (o as any)._transform === "function"
   );
 }
 
@@ -3093,7 +3274,7 @@ export function isTransform(obj: unknown): obj is Transform {
  * Check if an object is a duplex stream
  * Note: In Node.js, Transform extends Duplex, so Transform is also a Duplex
  */
-export function isDuplex(obj: unknown): obj is Duplex {
+export function isDuplex(obj: unknown): obj is IDuplex<any, any> {
   if (obj == null) {
     return false;
   }
@@ -3112,7 +3293,7 @@ export function isDuplex(obj: unknown): obj is Duplex {
 /**
  * Check if an object is any kind of stream
  */
-export function isStream(obj: unknown): obj is Readable | Writable {
+export function isStream(obj: unknown): obj is ReadableLike | WritableLike {
   if (obj == null) {
     return false;
   }
@@ -3133,10 +3314,9 @@ export function isStream(obj: unknown): obj is Readable | Writable {
 /**
  * Add abort signal handling to any stream
  */
-export function addAbortSignal<T extends Readable | Writable | Transform | Duplex>(
-  signal: AbortSignal,
-  stream: T
-): T {
+export function addAbortSignal<
+  T extends (ReadableLike | WritableLike) & { destroy(error?: Error): any }
+>(signal: AbortSignal, stream: T): T {
   if (signal.aborted) {
     stream.destroy(new Error("Aborted"));
     return stream;
@@ -3159,24 +3339,23 @@ export function addAbortSignal<T extends Readable | Writable | Transform | Duple
 /**
  * Create a duplex stream from a pair of readable and writable streams
  */
-export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(options?: {
-  readable?: Readable<TRead>;
-  writable?: Writable<TWrite>;
-  allowHalfOpen?: boolean;
-  readableHighWaterMark?: number;
-  writableHighWaterMark?: number;
-  readableObjectMode?: boolean;
-  writableObjectMode?: boolean;
-  objectMode?: boolean;
-  read?: (this: Duplex<TRead, TWrite>, size: number) => void;
-  write?: (
-    this: Duplex<TRead, TWrite>,
-    chunk: TWrite,
-    encoding: string,
-    callback: (error?: Error | null) => void
-  ) => void;
-  final?: (this: Duplex<TRead, TWrite>, callback: (error?: Error | null) => void) => void;
-}): Duplex<TRead, TWrite> {
+export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(
+  options?: DuplexStreamOptions & {
+    readable?: unknown;
+    writable?: unknown;
+    allowHalfOpen?: boolean;
+    objectMode?: boolean;
+    read?: (this: any, size: number) => void;
+    write?: (
+      this: any,
+      chunk: TWrite,
+      encoding: string,
+      callback: (error?: Error | null) => void
+    ) => void;
+    final?: (this: any, callback: (error?: Error | null) => void) => void;
+    destroy?: (this: any, error: Error | null, callback: (error: Error | null) => void) => void;
+  }
+): Duplex<TRead, TWrite> {
   const readableObjectMode = options?.readableObjectMode ?? options?.objectMode;
   const writableObjectMode = options?.writableObjectMode ?? options?.objectMode;
 
@@ -3189,15 +3368,17 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(options?: 
   });
 
   // If custom readable/writable provided, pipe them
-  if (options?.readable) {
-    options.readable.on("data", chunk => duplex.push(chunk));
-    options.readable.on("end", () => duplex.push(null));
-    options.readable.on("error", err => duplex.destroy(err));
+  if ((options as any)?.readable) {
+    const readable: any = (options as any).readable;
+    readable.on?.("data", (chunk: any) => duplex.push(chunk));
+    readable.on?.("end", () => duplex.push(null));
+    readable.on?.("error", (err: any) => duplex.destroy(err));
   }
 
-  if (options?.writable) {
-    duplex.on("data", (chunk: TWrite) => options.writable!.write(chunk as any));
-    duplex.on("finish", () => options.writable!.end());
+  if ((options as any)?.writable) {
+    const writable: any = (options as any).writable;
+    duplex.on("data", (chunk: TWrite) => writable.write?.(chunk as any));
+    duplex.on("finish", () => writable.end?.());
   }
 
   // If custom read/write/final provided, override methods
@@ -3247,6 +3428,21 @@ export function createDuplex<TRead = Uint8Array, TWrite = Uint8Array>(options?: 
         (cb as () => void)();
       });
 
+      return duplex;
+    };
+  }
+
+  if (options?.destroy) {
+    const originalDestroy = duplex.destroy.bind(duplex);
+    duplex.destroy = function (error?: Error): Duplex<TRead, TWrite> {
+      options.destroy!.call(duplex, error ?? null, (err: Error | null) => {
+        if (err) {
+          duplex.emit("error", err);
+          originalDestroy(err as any);
+        } else {
+          originalDestroy(error);
+        }
+      });
       return duplex;
     };
   }
@@ -3305,92 +3501,124 @@ export function createReadableFromPromise<T>(
  * Compose multiple transform streams into one
  * Data flows through each transform in sequence
  */
-export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transform<T, R> {
-  if (transforms.length === 0) {
+export function compose<T = any, R = any>(
+  ...transforms: Array<ITransform<any, any>>
+): Transform<T, R> {
+  const len = transforms.length;
+
+  if (len === 0) {
     return new Transform<T, R>({
       objectMode: true,
       transform: chunk => chunk as unknown as R
     });
   }
 
-  if (transforms.length === 1) {
-    return transforms[0] as Transform<T, R>;
+  const isNativeTransform = (stream: ITransform<any, any>): stream is Transform<any, any> =>
+    stream instanceof Transform;
+
+  if (len === 1 && isNativeTransform(transforms[0]!)) {
+    return transforms[0];
   }
 
   // Chain the transforms: first → second → ... → last
-  const first = transforms[0];
-  const last = transforms[transforms.length - 1];
+  const first = transforms[0] as any;
+  const last = transforms[len - 1] as any;
 
   // Pipe all transforms together
-  for (let i = 0; i < transforms.length - 1; i++) {
+  for (let i = 0; i < len - 1; i++) {
     transforms[i].pipe(transforms[i + 1] as any);
   }
 
-  // Create a wrapper that acts like a Transform
-  // but routes write/end to first, and data/end events from last
-  const composed = new EventEmitter() as Transform<T, R>;
+  class ComposedTransform extends Transform<T, R> {
+    private _dataForwarding: boolean = false;
+    private _endForwarding: boolean = false;
 
-  // Track if data listener is added so we forward from last
-  let dataForwarding = false;
-
-  // Override on() to forward data/end from last transform
-  const originalOn = composed.on.bind(composed);
-  composed.on = ((event: string | symbol, listener: (...args: any[]) => void): Transform<T, R> => {
-    if (event === "data" && !dataForwarding) {
-      dataForwarding = true;
-      last.on("data", (chunk: R) => composed.emit("data", chunk));
+    override on(event: string | symbol, listener: (...args: any[]) => void): this {
+      if (event === "data" && !this._dataForwarding) {
+        this._dataForwarding = true;
+        last.on("data", (chunk: R) => this.emit("data", chunk));
+      }
+      if (event === "end" && !this._endForwarding) {
+        this._endForwarding = true;
+        last.on("end", () => this.emit("end"));
+      }
+      return super.on(event, listener);
     }
-    if (event === "end" && !composed.listenerCount("end")) {
-      last.on("end", () => composed.emit("end"));
+
+    override write(
+      chunk: T,
+      encodingOrCallback?: string | ((error?: Error | null) => void),
+      callback?: (error?: Error | null) => void
+    ): boolean {
+      if (typeof encodingOrCallback === "function") {
+        return first.write(chunk as any, encodingOrCallback);
+      }
+      return first.write(chunk as any, encodingOrCallback, callback);
     }
-    originalOn(event, listener);
-    return composed;
-  }) as any;
 
-  // Route write to first transform
-  composed.write = ((chunk: T, callback?: (error?: Error | null) => void): boolean => {
-    return first.write(chunk as any, callback);
-  }) as any;
-
-  // Route end to first transform
-  composed.end = ((chunk?: T): Transform<T, R> => {
-    if (chunk !== undefined) {
-      first.write(chunk as any);
+    override end(
+      chunkOrCallback?: T | (() => void),
+      encodingOrCallback?: string | (() => void),
+      callback?: () => void
+    ): this {
+      if (typeof chunkOrCallback === "function") {
+        first.end(chunkOrCallback);
+        return this;
+      }
+      if (typeof encodingOrCallback === "function") {
+        first.end(chunkOrCallback as any, encodingOrCallback);
+        return this;
+      }
+      first.end(chunkOrCallback as any, encodingOrCallback as any, callback as any);
+      return this;
     }
-    first.end();
-    return composed;
-  }) as any;
 
-  // Route pipe from last transform
-  composed.pipe = (<W extends Writable<R>>(destination: W): W => {
-    return last.pipe(destination as any) as W;
-  }) as any;
+    override pipe<W extends Writable<R> | Transform<R, any> | Duplex<any, R>>(destination: W): W {
+      return last.pipe(destination as any) as W;
+    }
+
+    override destroy(error?: Error): void {
+      for (const t of transforms) {
+        t.destroy(error);
+      }
+      super.destroy(error);
+    }
+
+    read(size?: number): R | null {
+      return typeof last.read === "function" ? (last.read(size) as R | null) : null;
+    }
+
+    async *[Symbol.asyncIterator](): AsyncIterableIterator<R> {
+      const it = (last as any)?.[Symbol.asyncIterator]?.();
+      if (it) {
+        for await (const chunk of it as AsyncIterable<R>) {
+          yield chunk;
+        }
+        return;
+      }
+      yield* super[Symbol.asyncIterator]();
+    }
+  }
+
+  const composed = new ComposedTransform({
+    objectMode: first?.objectMode ?? true,
+    transform: chunk => chunk as unknown as R
+  });
 
   // Forward errors from any transform
-  for (const transform of transforms) {
-    transform.on("error", (err: Error) => {
+  for (const t of transforms as any[]) {
+    t.on("error", (err: Error) => {
       composed.emit("error", err);
     });
   }
 
-  // Copy necessary properties for duck-typing
-  Object.defineProperty(composed, "objectMode", {
-    get: () => first.objectMode
-  });
-
+  // Reflect underlying readability/writability like the previous duck-typed wrapper
   Object.defineProperty(composed, "readable", {
     get: () => last.readable
   });
-
   Object.defineProperty(composed, "writable", {
     get: () => first.writable
   });
-
-  composed.destroy = (error?: Error): void => {
-    for (const transform of transforms) {
-      transform.destroy(error);
-    }
-  };
 
   return composed;
 }
@@ -3398,9 +3626,7 @@ export function compose<T, R>(...transforms: Array<Transform<any, any>>): Transf
 /**
  * Wait for multiple streams to finish
  */
-export async function finishedAll(
-  streams: ReadonlyArray<Readable<any> | Writable<any> | Transform<any, any> | Duplex<any, any>>
-): Promise<void> {
+export async function finishedAll(streams: ReadonlyArray<PipelineStreamLike>): Promise<void> {
   const len = streams.length;
   if (len === 0) {
     return;
@@ -3441,7 +3667,7 @@ const nullWriteHandler: UnderlyingSink<any> = {
 /**
  * Create a writable stream that discards all data (like /dev/null)
  */
-export function createNullWritable<T = Uint8Array>(options?: WritableStreamOptions): Writable<T> {
+export function createNullWritable<T = any>(options?: WritableStreamOptions): Writable<T> {
   return new Writable<T>({
     ...options,
     stream: new WritableStream<T>(nullWriteHandler)
@@ -3452,7 +3678,7 @@ export function createNullWritable<T = Uint8Array>(options?: WritableStreamOptio
  * Promisified version of once for events
  */
 export function once(
-  emitter: EventEmitter,
+  emitter: IEventEmitter,
   event: string,
   options?: { signal?: AbortSignal }
 ): Promise<any[]> {
@@ -3549,34 +3775,42 @@ export function setDefaultHighWaterMark(objectMode: boolean, value: number): voi
 /**
  * Check if a stream has been destroyed
  */
-export function isDestroyed(stream: Readable<any> | Writable<any> | Duplex<any, any>): boolean {
-  return stream.destroyed;
+export function isDestroyed(stream: { destroyed?: boolean } | null | undefined): boolean {
+  return !!(stream as any)?.destroyed;
 }
 
 /**
  * Check if a readable stream has been disturbed (read from)
  */
-export function isDisturbed(stream: Readable<any> | Duplex<any, any>): boolean {
+export function isDisturbed(stream: unknown): boolean {
   if (stream instanceof Readable) {
     return Readable.isDisturbed(stream);
   }
   if (stream instanceof Duplex) {
     return Readable.isDisturbed((stream as any)._readable);
   }
-  return false;
+
+  const s = stream as any;
+  return (
+    s?.readableDidRead === true ||
+    s?._didRead === true ||
+    s?._ended === true ||
+    s?._destroyed === true
+  );
 }
 
 /**
  * Check if a stream has an error
  */
-export function isErrored(stream: Readable<any> | Writable<any> | Duplex<any, any>): boolean {
-  return (stream as any).errored !== null;
+export function isErrored(stream: { errored?: unknown } | null | undefined): boolean {
+  const err = (stream as any)?.errored;
+  return err !== null && err !== undefined;
 }
 
 /**
  * Check if a stream is readable
  */
-export function isReadable(stream: unknown): stream is Readable<any> {
+export function isReadable(stream: unknown): stream is ReadableLike {
   if (stream == null) {
     return false;
   }
@@ -3593,7 +3827,7 @@ export function isReadable(stream: unknown): stream is Readable<any> {
 /**
  * Check if a stream is writable
  */
-export function isWritable(stream: unknown): stream is Writable<any> {
+export function isWritable(stream: unknown): stream is WritableLike {
   if (stream == null) {
     return false;
   }
@@ -3663,11 +3897,15 @@ export function duplexPair<T = Uint8Array>(
 
 // Helper function to collect stream chunks with total length tracking
 async function collectStreamChunks(
-  stream: Readable<Uint8Array>
+  stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
 ): Promise<{ chunks: Uint8Array[]; totalLength: number }> {
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
-  for await (const chunk of stream) {
+  const iterable: AsyncIterable<Uint8Array> = isReadableStream(stream)
+    ? (Readable.fromWeb(stream as any) as unknown as AsyncIterable<Uint8Array>)
+    : (stream as unknown as AsyncIterable<Uint8Array>);
+
+  for await (const chunk of iterable) {
     chunks.push(chunk);
     totalLength += chunk.length;
   }
@@ -3696,7 +3934,9 @@ export const consumers = {
   /**
    * Consume entire stream as ArrayBuffer
    */
-  async arrayBuffer(stream: Readable<Uint8Array>): Promise<ArrayBuffer> {
+  async arrayBuffer(
+    stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
+  ): Promise<ArrayBuffer> {
     const { chunks, totalLength } = await collectStreamChunks(stream);
     const combined = concatWithLength(chunks, totalLength);
     return combined.buffer.slice(
@@ -3708,7 +3948,10 @@ export const consumers = {
   /**
    * Consume entire stream as Blob
    */
-  async blob(stream: Readable<Uint8Array>, options?: BlobPropertyBag): Promise<Blob> {
+  async blob(
+    stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
+    options?: BlobPropertyBag
+  ): Promise<Blob> {
     const { chunks } = await collectStreamChunks(stream);
     return new Blob(chunks as any, options);
   },
@@ -3716,7 +3959,9 @@ export const consumers = {
   /**
    * Consume entire stream as Buffer (Uint8Array in browser)
    */
-  async buffer(stream: Readable<Uint8Array>): Promise<Uint8Array> {
+  async buffer(
+    stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>
+  ): Promise<Uint8Array> {
     const { chunks, totalLength } = await collectStreamChunks(stream);
     return concatWithLength(chunks, totalLength);
   },
@@ -3724,7 +3969,7 @@ export const consumers = {
   /**
    * Consume entire stream as JSON
    */
-  async json(stream: Readable<Uint8Array>): Promise<any> {
+  async json(stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>): Promise<any> {
     const text = await consumers.text(stream);
     return JSON.parse(text);
   },
@@ -3732,10 +3977,14 @@ export const consumers = {
   /**
    * Consume entire stream as text
    */
-  async text(stream: Readable<Uint8Array>): Promise<string> {
+  async text(
+    stream: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
+    encoding?: string
+  ): Promise<string> {
     const { chunks, totalLength } = await collectStreamChunks(stream);
     const combined = concatWithLength(chunks, totalLength);
-    return textDecoder.decode(combined);
+    const decoder = encoding ? getTextDecoder(encoding) : textDecoder;
+    return decoder.decode(combined);
   }
 };
 
@@ -3743,11 +3992,7 @@ export const consumers = {
 // Promises API (like stream/promises in Node.js)
 // =============================================================================
 
-const pipelinePromise = (...args: PipelineStream[]): Promise<void> => {
-  return pipeline(...args);
-};
-
 export const promises = {
-  pipeline: pipelinePromise,
+  pipeline,
   finished
 };

@@ -82,7 +82,9 @@ export async function bytes(stream: {
 // =============================================================================
 
 export function fromString(str: string): Readable {
-  return createReadableFromArray([_stringToUint8Array(str)], { objectMode: false });
+  return createReadableFromArray([_stringToUint8Array(str)], {
+    objectMode: false
+  });
 }
 
 export function fromJSON(data: unknown): Readable {
@@ -96,7 +98,7 @@ export function fromBytes(data: Uint8Array): Readable {
 export function transform<TIn = Uint8Array, TOut = TIn>(
   fn: (chunk: TIn) => TOut | Promise<TOut>
 ): Transform {
-  return createTransform<TIn, TOut>(fn as any);
+  return createTransform<TIn, TOut>(fn);
 }
 
 export function filter<T>(predicate: (chunk: T) => boolean | Promise<boolean>): Transform {

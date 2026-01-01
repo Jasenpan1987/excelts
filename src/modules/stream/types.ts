@@ -43,6 +43,12 @@ export interface TransformStreamOptions {
  * Options for creating duplex streams
  */
 export interface DuplexStreamOptions {
+  /** Enable object mode for both read and write sides (Node compatibility) */
+  objectMode?: boolean;
+  /** High water mark for both sides (Node compatibility) */
+  highWaterMark?: number;
+  /** Allow half-open (Node compatibility) */
+  allowHalfOpen?: boolean;
   /** High water mark for read side */
   readableHighWaterMark?: number;
   /** High water mark for write side */
@@ -93,46 +99,90 @@ export interface IEventEmitter {
   on(event: string, listener: EventListener): this;
   once(event: string, listener: EventListener): this;
   off(event: string, listener: EventListener): this;
+  removeListener(event: string | symbol, listener: EventListener): this;
   emit(event: string, ...args: any[]): boolean;
   removeAllListeners(event?: string): this;
 }
 
+// =============================================================================
+// Minimal public stream-like shapes (for cross-env function signatures)
+// =============================================================================
+
+/**
+ * Minimal readable-like stream shape used by `pipeline`/`finished` signatures.
+ * Kept intentionally permissive so both Node streams and browser wrappers match.
+ */
+export interface ReadableLike extends IEventEmitter {
+  pipe(destination: any): any;
+  destroy?(error?: Error): void;
+  readableEnded?: boolean;
+}
+
+/**
+ * Minimal writable-like stream shape used by `pipeline`/`finished` signatures.
+ * Kept intentionally permissive so both Node streams and browser wrappers match.
+ */
+export interface WritableLike extends IEventEmitter {
+  write(chunk: any, ...args: any[]): any;
+  end(...args: any[]): any;
+  destroy?(error?: Error): void;
+  writableFinished?: boolean;
+}
+
+/**
+ * Stream-like union accepted by `pipeline`/`finished` across Node and browser.
+ * Includes Web Streams to support browser-native and Node's WHATWG streams.
+ */
+export type PipelineStreamLike =
+  | ReadableLike
+  | WritableLike
+  | (ReadableLike & WritableLike)
+  | ReadableStream<any>
+  | WritableStream<any>
+  | TransformStream<any, any>;
+
 /**
  * Common readable stream interface
  */
-export interface IReadable<T = Uint8Array> extends IEventEmitter {
+export interface IReadable<T = any> extends ReadableLike, AsyncIterable<T> {
   read(size?: number): T | null;
-  destroy(error?: Error): void;
-  pipe<W extends IWritable<T>>(destination: W): W;
-  unpipe<W extends IWritable<T>>(destination?: W): this;
+  destroy(error?: Error): any;
+  pipe(destination: any): any;
+  unpipe(destination?: any): this;
   pause(): this;
   resume(): this;
   isPaused(): boolean;
   readonly readable: boolean;
   readonly readableEnded: boolean;
   readonly readableLength: number;
+  readonly readableHighWaterMark?: number;
+  readonly readableObjectMode?: boolean;
+  readonly readableFlowing?: boolean | null;
+  readonly destroyed?: boolean;
 }
 
 /**
  * Common writable stream interface
  */
-export interface IWritable<T = Uint8Array> extends IEventEmitter {
+export interface IWritable<T = any> extends WritableLike {
   write(chunk: T, callback?: WriteCallback): boolean;
   write(chunk: T, encoding?: string, callback?: WriteCallback): boolean;
   end(callback?: () => void): this;
   end(chunk: T, callback?: () => void): this;
   end(chunk: T, encoding?: string, callback?: () => void): this;
-  destroy(error?: Error): void;
+  destroy(error?: Error): any;
   readonly writable: boolean;
   readonly writableEnded: boolean;
   readonly writableFinished: boolean;
   readonly writableLength: number;
+  readonly writableHighWaterMark?: number;
+  readonly destroyed?: boolean;
 }
 
 /**
  * Common transform stream interface
  */
-export interface ITransform<TInput = Uint8Array, TOutput = Uint8Array>
+export interface ITransform<TInput = any, TOutput = any>
   extends IReadable<TOutput>, IWritable<TInput> {
   _transform(chunk: TInput, encoding: string, callback: TransformCallback<TOutput>): void;
   _flush(callback: FlushCallback<TOutput>): void;
@@ -141,8 +191,7 @@ export interface ITransform<TInput = Uint8Array, TOutput = Uint8Array>
 /**
  * Common duplex stream interface
  */
-export interface IDuplex<TRead = Uint8Array, TWrite = Uint8Array>
-  extends IReadable<TRead>, IWritable<TWrite> {}
+export interface IDuplex<TRead = any, TWrite = any> extends IReadable<TRead>, IWritable<TWrite> {}
 
 // =============================================================================
 // Pull Stream Interface
@@ -220,9 +269,9 @@ export type IPassThrough<T = Uint8Array> = ITransform<T, T>;
 /**
  * Collector interface - collects all chunks
  */
-export interface ICollector<T = Uint8Array> extends IWritable<T> {
+export interface ICollector<T = any> extends IWritable<T> {
   readonly chunks: T[];
-  readonly isFinished: boolean;
+  readonly isFinished?: boolean;
 }
 
 // =============================================================================
