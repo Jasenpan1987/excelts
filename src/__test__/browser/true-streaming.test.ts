@@ -6,11 +6,11 @@
  */
 
 import { describe, beforeAll, expect, it } from "vitest";
-import { createTrueStreamingTests } from "../../modules/__test__/streaming/true-streaming-tests";
+import { createTrueStreamingTests } from "../../modules/stream/__test__/streaming/true-streaming-tests";
 import {
   yieldToEventLoop,
   generateLargeText
-} from "../../modules/__test__/streaming/streaming-test-base";
+} from "../../modules/stream/__test__/streaming/streaming-test-base";
 
 // Lazy import to avoid Node.js module resolution issues
 let WorkbookWriter: any;

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { testUtils } from "./test-utils";
+import { testUtils } from "./shared";
 import { Anchor } from "../anchor";
 
 describe("Anchor", () => {

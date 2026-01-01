@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
-import { testUtils } from "./test-utils";
+import { testUtils } from "./shared";
 import { testFilePath } from "../../__test__/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../enums";

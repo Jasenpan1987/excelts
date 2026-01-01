@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import fs from "fs";
-import { testUtils } from "../../__test__/test-utils";
+import { testUtils } from "../../__test__/shared";
 import { ValueType, Workbook, WorkbookReader, WorkbookWriter } from "../../../../index";
 import { testFilePath } from "../../../__test__/test-file-helper";
 import { makeTestDataPath } from "../../utils/test-data-path";

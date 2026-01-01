@@ -9,7 +9,7 @@ const TEST_XLSX_FILE_NAME = testFilePath("workbook-styles.test");
 import { richTextSample } from "./data/rich-text-sample";
 import richTextSampleA1 from "./data/rich-text-sample-a1.json" with { type: "json" };
 import { PassThrough } from "../../stream";
-import { testUtils } from "./test-utils";
+import { testUtils } from "./shared";
 
 // =============================================================================
 // Tests

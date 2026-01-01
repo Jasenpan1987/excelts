@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "./test-utils";
+import { testUtils } from "./shared";
 import { Workbook } from "../../../index";
 import { Enums } from "../enums";
 

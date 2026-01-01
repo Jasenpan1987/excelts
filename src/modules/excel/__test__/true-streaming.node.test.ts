@@ -6,7 +6,7 @@
 
 import { PassThrough, Readable } from "../../stream";
 import { beforeAll } from "vitest";
-import { createTrueStreamingTests } from "../../__test__/streaming/true-streaming-tests";
+import { createTrueStreamingTests } from "../../stream/__test__/streaming/true-streaming-tests";
 
 // Lazy imports
 let WorkbookWriter: any;

@@ -5,7 +5,7 @@
  */
 
 import { beforeAll } from "vitest";
-import { createTrueStreamingCsvTests } from "../../__test__/streaming/true-streaming-csv-tests";
+import { createTrueStreamingCsvTests } from "../../stream/__test__/streaming/true-streaming-csv-tests";
 
 // Lazy imports
 let CsvParserStream: any;
