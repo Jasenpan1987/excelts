@@ -72,14 +72,6 @@ import { WorksheetReader } from "./stream/worksheet-reader";
 
 export { WorkbookWriter, WorkbookReader, WorksheetWriter, WorksheetReader };
 
-// ExcelJS-compatible namespace for streaming
-export const stream = {
-  xlsx: {
-    WorkbookWriter,
-    WorkbookReader
-  }
-};
-
 // =============================================================================
 // NOTE: Node.js-only features not available in browser:
 // - Reading from file path (use Uint8Array/ArrayBuffer instead)
