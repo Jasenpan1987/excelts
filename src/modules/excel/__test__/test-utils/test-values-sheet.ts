@@ -1,5 +1,5 @@
 import { fix } from "./tools";
-import { ValueType } from "../../modules/excel/enums";
+import { ValueType } from "../../enums";
 import testValuesJson from "./data/sheet-values.json" with { type: "json" };
 import stylesJson from "./data/styles.json" with { type: "json" };
 import propertiesJson from "./data/sheet-properties.json" with { type: "json" };
@@ -13,7 +13,7 @@ const pageSetup = fix(pageSetupJson);
 const headerFooter = fix(headerFooterJson);
 
 export const values = {
-  addSheet(wb, options) {
+  addSheet(wb: any, options: any) {
     // call it sheet1 so this sheet can be used for csv testing
     const ws = wb.addWorksheet("sheet1", {
       properties: properties,
@@ -26,17 +26,17 @@ export const values = {
     ws.getRow(10).outlineLevel = 1;
 
     ws.getCell("A1").value = 7;
-    ws.getCell("B1").value = testValues.str;
-    ws.getCell("C1").value = testValues.date;
-    ws.getCell("D1").value = testValues.formulas[0];
-    ws.getCell("E1").value = testValues.formulas[1];
-    ws.getCell("F1").value = testValues.hyperlink;
-    ws.getCell("G1").value = testValues.str2;
-    ws.getCell("H1").value = testValues.json.raw;
+    ws.getCell("B1").value = (testValues as any).str;
+    ws.getCell("C1").value = (testValues as any).date;
+    ws.getCell("D1").value = (testValues as any).formulas[0];
+    ws.getCell("E1").value = (testValues as any).formulas[1];
+    ws.getCell("F1").value = (testValues as any).hyperlink;
+    ws.getCell("G1").value = (testValues as any).str2;
+    ws.getCell("H1").value = (testValues as any).json.raw;
     ws.getCell("I1").value = true;
     ws.getCell("J1").value = false;
-    ws.getCell("K1").value = testValues.Errors.NotApplicable;
-    ws.getCell("L1").value = testValues.Errors.Value;
+    ws.getCell("K1").value = (testValues as any).Errors.NotApplicable;
+    ws.getCell("L1").value = (testValues as any).Errors.Value;
 
     ws.getRow(1).commit();
 
@@ -49,38 +49,38 @@ export const values = {
     ws.getRow(3).commit();
 
     ws.getCell("A4").value = 1.5;
-    ws.getCell("A4").numFmt = testValues.numFmt1;
-    ws.getCell("A4").border = styles.borders.thin;
+    ws.getCell("A4").numFmt = (testValues as any).numFmt1;
+    ws.getCell("A4").border = (styles as any).borders.thin;
     ws.getCell("C4").value = 1.5;
-    ws.getCell("C4").numFmt = testValues.numFmt2;
-    ws.getCell("C4").border = styles.borders.doubleRed;
+    ws.getCell("C4").numFmt = (testValues as any).numFmt2;
+    ws.getCell("C4").border = (styles as any).borders.doubleRed;
     ws.getCell("E4").value = 1.5;
-    ws.getCell("E4").border = styles.borders.thickRainbow;
+    ws.getCell("E4").border = (styles as any).borders.thickRainbow;
     ws.getRow(4).commit();
 
     // test fonts and formats
-    ws.getCell("A5").value = testValues.str;
-    ws.getCell("A5").font = styles.fonts.arialBlackUI14;
-    ws.getCell("B5").value = testValues.str;
-    ws.getCell("B5").font = styles.fonts.broadwayRedOutline20;
-    ws.getCell("C5").value = testValues.str;
-    ws.getCell("C5").font = styles.fonts.comicSansUdB16;
+    ws.getCell("A5").value = (testValues as any).str;
+    ws.getCell("A5").font = (styles as any).fonts.arialBlackUI14;
+    ws.getCell("B5").value = (testValues as any).str;
+    ws.getCell("B5").font = (styles as any).fonts.broadwayRedOutline20;
+    ws.getCell("C5").value = (testValues as any).str;
+    ws.getCell("C5").font = (styles as any).fonts.comicSansUdB16;
 
     ws.getCell("D5").value = 1.6;
-    ws.getCell("D5").numFmt = testValues.numFmt1;
-    ws.getCell("D5").font = styles.fonts.arialBlackUI14;
+    ws.getCell("D5").numFmt = (testValues as any).numFmt1;
+    ws.getCell("D5").font = (styles as any).fonts.arialBlackUI14;
 
     ws.getCell("E5").value = 1.6;
-    ws.getCell("E5").numFmt = testValues.numFmt2;
-    ws.getCell("E5").font = styles.fonts.broadwayRedOutline20;
+    ws.getCell("E5").numFmt = (testValues as any).numFmt2;
+    ws.getCell("E5").font = (styles as any).fonts.broadwayRedOutline20;
 
-    ws.getCell("F5").value = testValues.date;
-    ws.getCell("F5").numFmt = testValues.numFmtDate;
-    ws.getCell("F5").font = styles.fonts.comicSansUdB16;
+    ws.getCell("F5").value = (testValues as any).date;
+    ws.getCell("F5").numFmt = (testValues as any).numFmtDate;
+    ws.getCell("F5").font = (styles as any).fonts.comicSansUdB16;
     ws.getRow(5).commit();
 
     ws.getRow(6).height = 42;
-    styles.alignments.forEach((alignment, index) => {
+    (styles as any).alignments.forEach((alignment: any, index: number) => {
       const rowNumber = 6;
       const colNumber = index + 1;
       const cell = ws.getCell(rowNumber, colNumber);
@@ -90,7 +90,7 @@ export const values = {
     ws.getRow(6).commit();
 
     if (options.checkBadAlignments) {
-      styles.badAlignments.forEach((alignment, index) => {
+      (styles as any).badAlignments.forEach((alignment: any, index: number) => {
         const rowNumber = 7;
         const colNumber = index + 1;
         const cell = ws.getCell(rowNumber, colNumber);
@@ -103,13 +103,13 @@ export const values = {
     const row8 = ws.getRow(8);
     row8.height = 40;
     row8.getCell(1).value = "Blue White Horizontal Gradient";
-    row8.getCell(1).fill = styles.fills.blueWhiteHGrad;
+    row8.getCell(1).fill = (styles as any).fills.blueWhiteHGrad;
     row8.getCell(2).value = "Red Dark Vertical";
-    row8.getCell(2).fill = styles.fills.redDarkVertical;
+    row8.getCell(2).fill = (styles as any).fills.redDarkVertical;
     row8.getCell(3).value = "Red Green Dark Trellis";
-    row8.getCell(3).fill = styles.fills.redGreenDarkTrellis;
+    row8.getCell(3).fill = (styles as any).fills.redGreenDarkTrellis;
     row8.getCell(4).value = "RGB Path Gradient";
-    row8.getCell(4).fill = styles.fills.rgbPathGrad;
+    row8.getCell(4).fill = (styles as any).fills.rgbPathGrad;
     row8.commit();
 
     // Old Shared Formula
@@ -119,16 +119,16 @@ export const values = {
     ws.getCell("D9").value = { sharedFormula: "B9", result: 4 };
     ws.getCell("E9").value = { sharedFormula: "B9", result: 5 };
 
-    if (ws.fillFormula) {
+    if ((ws as any).fillFormula) {
       // Fill Formula Shared
-      ws.fillFormula("A10:E10", "A9", [1, 2, 3, 4, 5]);
+      (ws as any).fillFormula("A10:E10", "A9", [1, 2, 3, 4, 5]);
 
       // Array Formula
-      ws.fillFormula("A11:E11", "A9", [1, 1, 1, 1, 1], "array");
+      (ws as any).fillFormula("A11:E11", "A9", [1, 1, 1, 1, 1], "array");
     }
   },
 
-  checkSheet(wb, options) {
+  checkSheet(wb: any, options: any) {
     const ws = wb.getWorksheet("sheet1");
     expect(ws).toBeDefined();
 
@@ -147,33 +147,33 @@ export const values = {
 
     expect(ws.getCell("A1").value).toBe(7);
     expect(ws.getCell("A1").type).toBe(ValueType.Number);
-    expect(ws.getCell("B1").value).toBe(testValues.str);
+    expect(ws.getCell("B1").value).toBe((testValues as any).str);
     expect(ws.getCell("B1").type).toBe(ValueType.String);
-    expect(Math.abs(ws.getCell("C1").value.getTime() - testValues.date.getTime())).to.be.below(
-      options.dateAccuracy
-    );
+    expect(
+      Math.abs(ws.getCell("C1").value.getTime() - (testValues as any).date.getTime())
+    ).to.be.below(options.dateAccuracy);
     expect(ws.getCell("C1").type).toBe(ValueType.Date);
 
     if (options.checkFormulas) {
-      expect(ws.getCell("D1").value).toEqual(testValues.formulas[0]);
+      expect(ws.getCell("D1").value).toEqual((testValues as any).formulas[0]);
       expect(ws.getCell("D1").type).toBe(ValueType.Formula);
-      expect(ws.getCell("E1").value.formula).to.equal(testValues.formulas[1].formula);
+      expect(ws.getCell("E1").value.formula).to.equal((testValues as any).formulas[1].formula);
       expect(ws.getCell("E1").value.value).toBeUndefined();
       expect(ws.getCell("E1").type).toBe(ValueType.Formula);
-      expect(ws.getCell("F1").value).toEqual(testValues.hyperlink);
+      expect(ws.getCell("F1").value).toEqual((testValues as any).hyperlink);
       expect(ws.getCell("F1").type).toBe(ValueType.Hyperlink);
-      expect(ws.getCell("G1").value).toBe(testValues.str2);
+      expect(ws.getCell("G1").value).toBe((testValues as any).str2);
     } else {
-      expect(ws.getCell("D1").value).to.equal(testValues.formulas[0].result);
+      expect(ws.getCell("D1").value).to.equal((testValues as any).formulas[0].result);
       expect(ws.getCell("D1").type).toBe(ValueType.Number);
       expect(ws.getCell("E1").value).toBeNull();
       expect(ws.getCell("E1").type).toBe(ValueType.Null);
-      expect(ws.getCell("F1").value).to.deep.equal(testValues.hyperlink.hyperlink);
+      expect(ws.getCell("F1").value).to.deep.equal((testValues as any).hyperlink.hyperlink);
       expect(ws.getCell("F1").type).toBe(ValueType.String);
-      expect(ws.getCell("G1").value).toBe(testValues.str2);
+      expect(ws.getCell("G1").value).toBe((testValues as any).str2);
     }
 
-    expect(ws.getCell("H1").value).toBe(testValues.json.string);
+    expect(ws.getCell("H1").value).toBe((testValues as any).json.string);
     expect(ws.getCell("H1").type).toBe(ValueType.String);
 
     expect(ws.getCell("I1").value).toBe(true);
@@ -181,9 +181,9 @@ export const values = {
     expect(ws.getCell("J1").value).toBe(false);
     expect(ws.getCell("J1").type).toBe(ValueType.Boolean);
 
-    expect(ws.getCell("K1").value).to.deep.equal(testValues.Errors.NotApplicable);
+    expect(ws.getCell("K1").value).to.deep.equal((testValues as any).Errors.NotApplicable);
     expect(ws.getCell("K1").type).toBe(ValueType.Error);
-    expect(ws.getCell("L1").value).toEqual(testValues.Errors.Value);
+    expect(ws.getCell("L1").value).toEqual((testValues as any).Errors.Value);
     expect(ws.getCell("L1").type).toBe(ValueType.Error);
 
     // A2:B3
@@ -223,44 +223,44 @@ export const values = {
     }
 
     if (options.checkStyles) {
-      expect(ws.getCell("A4").numFmt).toBe(testValues.numFmt1);
+      expect(ws.getCell("A4").numFmt).toBe((testValues as any).numFmt1);
       expect(ws.getCell("A4").type).toBe(ValueType.Number);
-      expect(ws.getCell("A4").border).toEqual(styles.borders.thin);
-      expect(ws.getCell("C4").numFmt).toBe(testValues.numFmt2);
+      expect(ws.getCell("A4").border).toEqual((styles as any).borders.thin);
+      expect(ws.getCell("C4").numFmt).toBe((testValues as any).numFmt2);
       expect(ws.getCell("C4").type).toBe(ValueType.Number);
-      expect(ws.getCell("C4").border).to.deep.equal(styles.borders.doubleRed);
-      expect(ws.getCell("E4").border).to.deep.equal(styles.borders.thickRainbow);
+      expect(ws.getCell("C4").border).to.deep.equal((styles as any).borders.doubleRed);
+      expect(ws.getCell("E4").border).to.deep.equal((styles as any).borders.thickRainbow);
 
       // test fonts and formats
-      expect(ws.getCell("A5").value).toBe(testValues.str);
+      expect(ws.getCell("A5").value).toBe((testValues as any).str);
       expect(ws.getCell("A5").type).toBe(ValueType.String);
-      expect(ws.getCell("B5").value).toBe(testValues.str);
+      expect(ws.getCell("B5").value).toBe((testValues as any).str);
       expect(ws.getCell("B5").type).toBe(ValueType.String);
-      expect(ws.getCell("B5").font).to.deep.equal(styles.fonts.broadwayRedOutline20);
-      expect(ws.getCell("C5").value).toBe(testValues.str);
+      expect(ws.getCell("B5").font).to.deep.equal((styles as any).fonts.broadwayRedOutline20);
+      expect(ws.getCell("C5").value).toBe((testValues as any).str);
       expect(ws.getCell("C5").type).toBe(ValueType.String);
-      expect(ws.getCell("C5").font).to.deep.equal(styles.fonts.comicSansUdB16);
+      expect(ws.getCell("C5").font).to.deep.equal((styles as any).fonts.comicSansUdB16);
 
       expect(Math.abs(ws.getCell("D5").value - 1.6)).to.be.below(0.00000001);
       expect(ws.getCell("D5").type).toBe(ValueType.Number);
-      expect(ws.getCell("D5").numFmt).toBe(testValues.numFmt1);
-      expect(ws.getCell("D5").font).to.deep.equal(styles.fonts.arialBlackUI14);
+      expect(ws.getCell("D5").numFmt).toBe((testValues as any).numFmt1);
+      expect(ws.getCell("D5").font).to.deep.equal((styles as any).fonts.arialBlackUI14);
 
       expect(Math.abs(ws.getCell("E5").value - 1.6)).to.be.below(0.00000001);
       expect(ws.getCell("E5").type).toBe(ValueType.Number);
-      expect(ws.getCell("E5").numFmt).toBe(testValues.numFmt2);
-      expect(ws.getCell("E5").font).to.deep.equal(styles.fonts.broadwayRedOutline20);
+      expect(ws.getCell("E5").numFmt).toBe((testValues as any).numFmt2);
+      expect(ws.getCell("E5").font).to.deep.equal((styles as any).fonts.broadwayRedOutline20);
 
-      expect(Math.abs(ws.getCell("F5").value.getTime() - testValues.date.getTime())).to.be.below(
-        options.dateAccuracy
-      );
+      expect(
+        Math.abs(ws.getCell("F5").value.getTime() - (testValues as any).date.getTime())
+      ).to.be.below(options.dateAccuracy);
       expect(ws.getCell("F5").type).toBe(ValueType.Date);
-      expect(ws.getCell("F5").numFmt).toBe(testValues.numFmtDate);
-      expect(ws.getCell("F5").font).to.deep.equal(styles.fonts.comicSansUdB16);
+      expect(ws.getCell("F5").numFmt).toBe((testValues as any).numFmtDate);
+      expect(ws.getCell("F5").font).to.deep.equal((styles as any).fonts.comicSansUdB16);
 
       expect(ws.getRow(5).height).toBeUndefined();
       expect(ws.getRow(6).height).toBe(42);
-      styles.alignments.forEach((alignment, index) => {
+      (styles as any).alignments.forEach((alignment: any, index: number) => {
         const rowNumber = 6;
         const colNumber = index + 1;
         const cell = ws.getCell(rowNumber, colNumber);
@@ -269,7 +269,7 @@ export const values = {
       });
 
       if (options.checkBadAlignments) {
-        styles.badAlignments.forEach((alignment, index) => {
+        (styles as any).badAlignments.forEach((alignment: any, index: number) => {
           const rowNumber = 7;
           const colNumber = index + 1;
           const cell = ws.getCell(rowNumber, colNumber);
@@ -280,10 +280,10 @@ export const values = {
 
       const row8 = ws.getRow(8);
       expect(row8.height).toBe(40);
-      expect(row8.getCell(1).fill).to.deep.equal(styles.fills.blueWhiteHGrad);
-      expect(row8.getCell(2).fill).to.deep.equal(styles.fills.redDarkVertical);
-      expect(row8.getCell(3).fill).to.deep.equal(styles.fills.redGreenDarkTrellis);
-      expect(row8.getCell(4).fill).toEqual(styles.fills.rgbPathGrad);
+      expect(row8.getCell(1).fill).to.deep.equal((styles as any).fills.blueWhiteHGrad);
+      expect(row8.getCell(2).fill).to.deep.equal((styles as any).fills.redDarkVertical);
+      expect(row8.getCell(3).fill).to.deep.equal((styles as any).fills.redGreenDarkTrellis);
+      expect(row8.getCell(4).fill).toEqual((styles as any).fills.rgbPathGrad);
 
       if (options.checkFormulas) {
         // Shared Formula
@@ -323,7 +323,6 @@ export const values = {
           });
 
           // Array Formula
-          // ws.fillFormula('A11:E11', 'A9', [1,1,1,1,1], 'array');
           expect(ws.getCell("A11").value).to.deep.equal({
             shareType: "array",
             ref: "A11:E11",

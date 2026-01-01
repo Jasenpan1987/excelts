@@ -1,19 +1,19 @@
 import { fix } from "./tools";
 import testValuesJson from "./data/sheet-values.json" with { type: "json" };
 const testValues = fix(testValuesJson);
-import { dateToExcel } from "../../modules/excel/utils/utils";
-import { ValueType } from "../../modules/excel/enums";
-import { WorkbookReader } from "../../modules/excel/stream/workbook-reader";
+import { dateToExcel } from "../../utils/utils";
+import { ValueType } from "../../enums";
+import { WorkbookReader } from "../../stream/workbook-reader";
 
-function fillFormula(f) {
+function fillFormula(f: any) {
   return Object.assign({ formula: undefined }, f);
 }
 
 const streamedValues = {
   B1: { sharedString: 0 },
-  C1: dateToExcel(testValues.date),
-  D1: fillFormula(testValues.formulas[0]),
-  E1: fillFormula(testValues.formulas[1]),
+  C1: dateToExcel((testValues as any).date),
+  D1: fillFormula((testValues as any).formulas[0]),
+  E1: fillFormula((testValues as any).formulas[1]),
   F1: { sharedString: 1 },
   G1: { sharedString: 2 }
 };
@@ -52,9 +52,9 @@ const testWorkbookReader = {
                 expect(row.getCell("A").type).to.equal(ValueType.Number);
                 expect(row.getCell("B").value).toEqual(streamedValues.B1);
                 expect(row.getCell("B").type).to.equal(ValueType.String);
-                expect(Math.abs(row.getCell("C").value - streamedValues.C1)).to.be.below(
-                  dateAccuracy
-                );
+                expect(
+                  Math.abs((row.getCell("C").value as number) - streamedValues.C1)
+                ).to.be.below(dateAccuracy);
                 expect(row.getCell("C").type).to.equal(ValueType.Number);
 
                 expect(row.getCell("D").value).toEqual(streamedValues.D1);
@@ -110,15 +110,15 @@ const testWorkbookReader = {
                 expect(row.getCell("C").value).toEqual(streamedValues.B1);
                 expect(row.getCell("C").type).to.equal(ValueType.String);
 
-                expect(Math.abs(row.getCell("D").value - 1.6)).to.be.below(0.00000001);
+                expect(Math.abs((row.getCell("D").value as number) - 1.6)).to.be.below(0.00000001);
                 expect(row.getCell("D").type).to.equal(ValueType.Number);
 
-                expect(Math.abs(row.getCell("E").value - 1.6)).to.be.below(0.00000001);
+                expect(Math.abs((row.getCell("E").value as number) - 1.6)).to.be.below(0.00000001);
                 expect(row.getCell("E").type).to.equal(ValueType.Number);
 
-                expect(Math.abs(row.getCell("F").value - streamedValues.C1)).to.be.below(
-                  dateAccuracy
-                );
+                expect(
+                  Math.abs((row.getCell("F").value as number) - streamedValues.C1)
+                ).to.be.below(dateAccuracy);
                 expect(row.getCell("F").type).to.equal(ValueType.Number);
                 break;
 

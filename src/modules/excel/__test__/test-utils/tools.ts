@@ -1,6 +1,6 @@
 export const dtMatcher = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[.]\d{3}Z$/;
 
-export function fix(o) {
+export function fix(o: any): any {
   // clone the object and replace any date-like strings with new Date()
   let clone;
   if (o instanceof Array) {
@@ -20,16 +20,16 @@ export function fix(o) {
     });
   } else {
     Object.keys(o).forEach(name => {
-      const value = o[name];
+      const value = (o as any)[name];
       if (value !== undefined) {
-        clone[name] = fix(value);
+        (clone as any)[name] = fix(value);
       }
     });
   }
   return clone;
 }
 
-export function concatenateFormula(...args) {
+export function concatenateFormula(...args: string[]) {
   const values = args.map(value => `"${value}"`);
   return {
     formula: `CONCATENATE(${values.join(",")})`

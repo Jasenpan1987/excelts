@@ -3,7 +3,7 @@ import fs from "fs";
 import { promisify } from "util";
 import { Workbook } from "../../../index";
 
-import { testFilePath } from "../../../__test__/hehe/test-file-helper";
+import { testFilePath } from "../../__test__/test-file-helper";
 import { makeTestDataPath } from "../utils/test-data-path";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");

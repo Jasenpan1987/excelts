@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
-import { testUtils } from "../../../__test__/hehe/index";
-import { testFilePath } from "../../../__test__/hehe/test-file-helper";
+import { testUtils } from "./test-utils";
+import { testFilePath } from "../../__test__/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../enums";
 import { makeTestDataPath } from "../utils/test-data-path";

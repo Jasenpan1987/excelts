@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "../../../__test__/hehe/index";
+import { testUtils } from "./test-utils";
 import { Column } from "../column";
 
 describe("Column", () => {

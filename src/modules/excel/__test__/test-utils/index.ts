@@ -1,6 +1,6 @@
 import { fix } from "./tools";
-import { Row } from "../../modules/excel/row";
-import { Column } from "../../modules/excel/column";
+import { Row } from "../../row";
+import { Column } from "../../column";
 import { testWorkbookReader } from "./test-workbook-reader";
 import { dataValidations } from "./test-data-validation-sheet";
 import { conditionalFormatting } from "./test-conditional-formatting-sheet";
@@ -14,7 +14,7 @@ import pageSetup from "./data/page-setup.json" with { type: "json" };
 import conditionalFormattingData from "./data/conditional-formatting.json" with { type: "json" };
 import headerFooter from "./data/header-footer.json" with { type: "json" };
 import { expect } from "vitest";
-import { get } from "../../modules/excel/utils/under-dash";
+import { get } from "../../utils/under-dash";
 
 const testSheets = {
   dataValidations,
@@ -23,8 +23,8 @@ const testSheets = {
   splice
 };
 
-function getOptions(docType, options?) {
-  let result;
+function getOptions(docType: string, options?: any) {
+  let result: any;
   switch (docType) {
     case "xlsx":
       result = {
@@ -66,7 +66,7 @@ const testUtils = {
   headerFooter: fix(headerFooter),
 
   createTestBook(workbook: any, docType?: string, sheets?: string[]) {
-    const options = getOptions(docType);
+    const options = getOptions(docType || "xlsx");
     sheets = sheets || ["values"];
 
     workbook.views = [{ x: 1, y: 2, width: 10000, height: 20000, firstSheet: 0, activeTab: 0 }];
@@ -80,7 +80,7 @@ const testUtils = {
   },
 
   checkTestBook(workbook: any, docType?: string, sheets?: string[], options?: any) {
-    options = getOptions(docType, options);
+    options = getOptions(docType || "xlsx", options);
     sheets = sheets || ["values"];
 
     expect(workbook).toBeDefined();

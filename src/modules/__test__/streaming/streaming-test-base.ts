@@ -112,7 +112,7 @@ export function printAnalysis(
 // ============================================================================
 
 /**
- * Yield to event loop - allows async operations to complete
+ * Yield to event loop - allows async operations to complete.
  * Node.js zlib uses libuv thread pool, so we need multiple yields
  * to ensure pending compression callbacks are processed.
  */
@@ -138,8 +138,8 @@ export function yieldToEventLoop(iterations: number = 1): Promise<void> {
 }
 
 /**
- * Strong yield - uses setTimeout to ensure libuv thread pool has time to complete
- * Node.js zlib operations run in the thread pool, so setImmediate alone may not be enough
+ * Strong yield - uses setTimeout to ensure libuv thread pool has time to complete.
+ * Node.js zlib operations run in the thread pool, so setImmediate alone may not be enough.
  */
 export function strongYield(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 5));

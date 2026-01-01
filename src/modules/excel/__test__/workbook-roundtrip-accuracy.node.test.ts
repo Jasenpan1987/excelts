@@ -4,7 +4,7 @@
 
 import { beforeAll } from "vitest";
 import { PassThrough, Readable } from "../../stream";
-import { createWorkbookRoundtripAccuracyTests } from "../../../__test__/hehe/workbook-roundtrip-accuracy-tests";
+import { createWorkbookRoundtripAccuracyTests } from "../../__test__/streaming/workbook-roundtrip-accuracy-tests";
 
 let WorkbookWriter: any;
 let WorkbookReader: any;

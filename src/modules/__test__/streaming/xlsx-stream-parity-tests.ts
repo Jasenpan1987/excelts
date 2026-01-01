@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { StreamBuf } from "../../modules/excel/utils/stream-buf";
+import { StreamBuf } from "../../excel/utils/stream-buf";
 
 interface WorkbookLike {
   addWorksheet: (name?: string) => any;

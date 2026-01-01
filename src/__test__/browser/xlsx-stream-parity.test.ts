@@ -3,7 +3,7 @@
  */
 
 import { beforeAll } from "vitest";
-import { createXlsxStreamParityTests } from "../hehe/xlsx-stream-parity-tests";
+import { createXlsxStreamParityTests } from "../../modules/__test__/streaming/xlsx-stream-parity-tests";
 
 let Workbook: any;
 let PassThrough: any;

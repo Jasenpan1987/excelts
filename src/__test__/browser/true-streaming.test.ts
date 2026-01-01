@@ -6,8 +6,11 @@
  */
 
 import { describe, beforeAll, expect, it } from "vitest";
-import { createTrueStreamingTests } from "../hehe/true-streaming-tests";
-import { yieldToEventLoop, generateLargeText } from "../hehe/streaming-test-base";
+import { createTrueStreamingTests } from "../../modules/__test__/streaming/true-streaming-tests";
+import {
+  yieldToEventLoop,
+  generateLargeText
+} from "../../modules/__test__/streaming/streaming-test-base";
 
 // Lazy import to avoid Node.js module resolution issues
 let WorkbookWriter: any;

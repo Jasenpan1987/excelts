@@ -258,7 +258,12 @@ export function createTrueStreamingTests(getContext: () => TestContext) {
 
         // Verify we received all rows - check the last row number
         const lastRow = rowsReceived[rowsReceived.length - 1];
+        expect(lastRow).toBeDefined();
         expect(lastRow.rowNumber).toBe(50000);
+        expect(lastRow.sheetName).toBe("TestSheet");
+
+        // Verify we got progressive streaming (not just one big batch)
+        // In true streaming, we should receive many row events
         expect(rowsReceived.length).toBe(50000);
       }, 120000);
     });

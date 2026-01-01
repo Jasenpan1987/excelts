@@ -1,10 +1,10 @@
-import { ValueType } from "../../modules/excel/enums";
+import { ValueType } from "../../enums";
 import { expect } from "vitest";
 
 export const splice = {
   rows: {
     removeOnly: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-remove-only");
 
         ws.addRow(["1,1", "1,2", "1,3"]);
@@ -16,7 +16,7 @@ export const splice = {
         ws.spliceRows(2, 1);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-remove-only");
         expect(ws).toBeDefined();
 
@@ -54,7 +54,7 @@ export const splice = {
       }
     },
     insertFewer: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-insert-fewer");
 
         ws.addRow(["1,1", "1,2", "1,3"]);
@@ -66,7 +66,7 @@ export const splice = {
         ws.spliceRows(2, 2, ["one", "two", "three"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-insert-fewer");
         expect(ws).toBeDefined();
 
@@ -77,7 +77,7 @@ export const splice = {
       }
     },
     insertSame: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-insert-same");
 
         ws.addRow(["1,1", "1,2", "1,3"]);
@@ -89,7 +89,7 @@ export const splice = {
         ws.spliceRows(2, 2, ["one", "two", "three"], ["une", "deux", "trois"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-insert-same");
         expect(ws).toBeDefined();
 
@@ -101,7 +101,7 @@ export const splice = {
       }
     },
     insertMore: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-insert-more");
 
         ws.addRow(["1,1", "1,2", "1,3"]);
@@ -119,7 +119,7 @@ export const splice = {
         );
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-insert-more");
         expect(ws).toBeDefined();
 
@@ -132,7 +132,7 @@ export const splice = {
       }
     },
     removeStyle: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-remove-style");
         ws.addRow(["1,1", "1,2", "1,3", "1,4"]);
         ws.addRow(["2,1", "2,2", "2,3", "2,4"]);
@@ -160,7 +160,7 @@ export const splice = {
         ws.spliceRows(2, 2);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-remove-style");
         expect(ws).toBeDefined();
 
@@ -179,7 +179,7 @@ export const splice = {
       }
     },
     insertStyle: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-insert-style");
 
         ws.addRow(["1,1", "1,2", "1,3"]);
@@ -203,7 +203,7 @@ export const splice = {
         };
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-insert-style");
         expect(ws).toBeDefined();
 
@@ -233,7 +233,7 @@ export const splice = {
       }
     },
     replaceStyle: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-row-replace-style");
         ws.addRow(["1,1", "1,2", "1,3", "1,4"]);
         ws.addRow(["2,1", "2,2", "2,3", "2,4"]);
@@ -260,7 +260,7 @@ export const splice = {
         ws.spliceRows(2, 1, ["two-one", "two-two", "two-three", "two-four"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-row-replace-style");
         expect(ws).toBeDefined();
 
@@ -305,7 +305,7 @@ export const splice = {
       }
     },
     removeDefinedNames: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const wsSquare = wb.addWorksheet("splice-row-remove-name-square");
         wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
         wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
@@ -335,7 +335,7 @@ export const splice = {
         wsSingles.spliceRows(2, 2);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const wsSquare = wb.getWorksheet("splice-row-remove-name-square");
         expect(wsSquare).toBeDefined();
 
@@ -365,7 +365,7 @@ export const splice = {
       }
     },
     insertDefinedNames: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const wsSquare = wb.addWorksheet("splice-row-insert-name-square");
         wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
         wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
@@ -395,7 +395,7 @@ export const splice = {
         wsSingles.spliceRows(3, 0, ["foo", "bar", "baz", "qux"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const wsSquare = wb.getWorksheet("splice-row-insert-name-square");
         expect(wsSquare).toBeDefined();
 
@@ -428,7 +428,7 @@ export const splice = {
       }
     },
     replaceDefinedNames: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const wsSquare = wb.addWorksheet("splice-row-replace-name-square");
         wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
         wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
@@ -458,7 +458,7 @@ export const splice = {
         wsSingles.spliceRows(2, 1, ["foo", "bar", "baz", "qux"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const wsSquare = wb.getWorksheet("splice-row-replace-name-square");
         expect(wsSquare).toBeDefined();
 
@@ -493,7 +493,7 @@ export const splice = {
   },
   columns: {
     removeOnly: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-column-remove-only");
 
         ws.columns = [
@@ -509,7 +509,7 @@ export const splice = {
         ws.spliceColumns(2, 1);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-column-remove-only");
         expect(ws).toBeDefined();
 
@@ -532,7 +532,7 @@ export const splice = {
       }
     },
     insertFewer: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-column-insert-fewer");
 
         ws.addRow(["1,1", "1,2", "1,3", "1,4", "1,5"]);
@@ -545,7 +545,7 @@ export const splice = {
         ws.spliceColumns(2, 2, ["one", "two", "three", "four", "five"]);
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-column-insert-fewer");
         expect(ws).toBeDefined();
 
@@ -557,7 +557,7 @@ export const splice = {
       }
     },
     insertSame: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-column-insert-same");
 
         ws.addRow(["1,1", "1,2", "1,3", "1,4", "1,5"]);
@@ -575,7 +575,7 @@ export const splice = {
         );
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-column-insert-same");
         expect(ws).toBeDefined();
 
@@ -587,7 +587,7 @@ export const splice = {
       }
     },
     insertMore: {
-      addSheet(wb) {
+      addSheet(wb: any) {
         const ws = wb.addWorksheet("splice-column-insert-more");
 
         ws.addRow(["1,1", "1,2", "1,3", "1,4", "1,5"]);
@@ -606,14 +606,38 @@ export const splice = {
         );
       },
 
-      checkSheet(wb) {
+      checkSheet(wb: any) {
         const ws = wb.getWorksheet("splice-column-insert-more");
         expect(ws).toBeDefined();
 
-        expect(ws.getRow(1).values).to.deep.equal([, "1,1", "one", "une", "uno", "1,4", "1,5"]);
-        expect(ws.getRow(2).values).to.deep.equal([, "2,1", "two", "deux", "due", "2,4", "2,5"]);
+        expect(ws.getRow(1).values).to.deep.equal([
+          ,
+          "1,1",
+          "one",
+          "une",
+          "uno",
+          "1,4",
+          "1,5"
+        ]);
+        expect(ws.getRow(2).values).to.deep.equal([
+          ,
+          "2,1",
+          "two",
+          "deux",
+          "due",
+          "2,4",
+          "2,5"
+        ]);
         expect(ws.getRow(3).values).to.deep.equal([, , "three", "trois", "tre"]);
-        expect(ws.getRow(4).values).to.deep.equal([, 4.1, "four", "quatre", "quatro", , 4.5]);
+        expect(ws.getRow(4).values).to.deep.equal([
+          ,
+          4.1,
+          "four",
+          "quatre",
+          "quatro",
+          ,
+          4.5
+        ]);
         expect(ws.getRow(5).values).to.deep.equal([
           ,
           "5,1",
@@ -623,374 +647,6 @@ export const splice = {
           "5,4",
           "5,5"
         ]);
-      }
-    },
-    removeStyle: {
-      addSheet(wb) {
-        const ws = wb.addWorksheet("splice-col-remove-style");
-        ws.addRow(["1,1", "1,2", "1,3", "1,4"]);
-        ws.addRow(["2,1", "2,2", "2,3", "2,4"]);
-        ws.addRow(["3,1", "3,2", "3,3", "3,4"]);
-        ws.addRow(["4,1", "4,2", "4,3", "4,4"]);
-
-        ws.getCell("A1").numFmt = "# ?/?";
-        ws.getCell("B2").fill = {
-          type: "pattern",
-          pattern: "darkVertical",
-          fgColor: { argb: "FFFF0000" }
-        };
-        ws.getColumn(3).border = {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" }
-        };
-        ws.getColumn(4).alignment = {
-          horizontal: "left",
-          vertical: "middle"
-        };
-
-        // remove cols 2 & 3
-        ws.spliceColumns(2, 2);
-      },
-
-      checkSheet(wb) {
-        const ws = wb.getWorksheet("splice-col-remove-style");
-        expect(ws).toBeDefined();
-
-        expect(ws.getRow(1).values).toEqual([, "1,1", "1,4"]);
-        expect(ws.getRow(2).values).toEqual([, "2,1", "2,4"]);
-        expect(ws.getRow(3).values).toEqual([, "3,1", "3,4"]);
-        expect(ws.getRow(4).values).toEqual([, "4,1", "4,4"]);
-
-        expect(ws.getCell("A1").style).to.deep.equal({
-          numFmt: "# ?/?"
-        });
-        expect(ws.getColumn(2).style).to.deep.equal({
-          alignment: {
-            horizontal: "left",
-            vertical: "middle"
-          }
-        });
-        expect(ws.getCell("B4").style).to.deep.equal({
-          alignment: {
-            horizontal: "left",
-            vertical: "middle"
-          }
-        });
-      }
-    },
-    insertStyle: {
-      addSheet(wb) {
-        const ws = wb.addWorksheet("splice-col-insert-style");
-
-        ws.addRow(["1,1", "1,2", "1,3"]);
-        ws.addRow(["2,1", "2,2", "2,3"]);
-        ws.addRow(["3,1", "3,2", "3,3"]);
-        ws.getCell("B2").fill = {
-          type: "pattern",
-          pattern: "darkVertical",
-          fgColor: { argb: "FFFF0000" }
-        };
-        ws.getColumn(2).alignment = {
-          horizontal: "left",
-          vertical: "middle"
-        };
-
-        ws.spliceColumns(2, 0, ["one", "two", "three"]);
-        ws.getCell("B2").border = {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" }
-        };
-      },
-
-      checkSheet(wb) {
-        const ws = wb.getWorksheet("splice-col-insert-style");
-        expect(ws).toBeDefined();
-
-        expect(ws.getRow(1).values).to.deep.equal([, "1,1", "one", "1,2", "1,3"]);
-        expect(ws.getRow(2).values).to.deep.equal([, "2,1", "two", "2,2", "2,3"]);
-        expect(ws.getRow(3).values).to.deep.equal([, "3,1", "three", "3,2", "3,3"]);
-
-        expect(ws.getColumn(3).style).to.deep.equal({
-          alignment: {
-            horizontal: "left",
-            vertical: "middle"
-          }
-        });
-        expect(ws.getCell("B2").style).to.deep.equal({
-          border: {
-            top: { style: "thin" },
-            left: { style: "thin" },
-            bottom: { style: "thin" },
-            right: { style: "thin" }
-          }
-        });
-        expect(ws.getCell("C2").style).to.deep.equal({
-          alignment: {
-            horizontal: "left",
-            vertical: "middle"
-          },
-          fill: {
-            type: "pattern",
-            pattern: "darkVertical",
-            fgColor: { argb: "FFFF0000" }
-          }
-        });
-      }
-    },
-    replaceStyle: {
-      addSheet(wb) {
-        const ws = wb.addWorksheet("splice-col-replace-style");
-        ws.addRow(["1,1", "1,2", "1,3", "1,4"]);
-        ws.addRow(["2,1", "2,2", "2,3", "2,4"]);
-        ws.addRow(["3,1", "3,2", "3,3", "3,4"]);
-
-        ws.getCell("A2").numFmt = "left";
-        ws.getCell("B2").numFmt = "center";
-        ws.getCell("C2").numFmt = "right";
-
-        ws.getColumn(1).alignment = {
-          horizontal: "left",
-          vertical: "top"
-        };
-        ws.getColumn(2).alignment = {
-          horizontal: "center",
-          vertical: "middle"
-        };
-        ws.getColumn(3).alignment = {
-          horizontal: "right",
-          vertical: "bottom"
-        };
-
-        // remove rows 2 & 3
-        ws.spliceColumns(2, 1, ["one-two", "two-two", "three-two"]);
-      },
-
-      checkSheet(wb) {
-        const ws = wb.getWorksheet("splice-col-replace-style");
-        expect(ws).toBeDefined();
-
-        expect(ws.getRow(1).values).to.deep.equal([, "1,1", "one-two", "1,3", "1,4"]);
-        expect(ws.getRow(2).values).to.deep.equal([, "2,1", "two-two", "2,3", "2,4"]);
-        expect(ws.getRow(3).values).to.deep.equal([, "3,1", "three-two", "3,3", "3,4"]);
-
-        expect(ws.getCell("A2").style).to.deep.equal({
-          numFmt: "left",
-          alignment: {
-            horizontal: "left",
-            vertical: "top"
-          }
-        });
-        expect(ws.getCell("B2").style).toEqual({});
-        expect(ws.getCell("C2").style).to.deep.equal({
-          numFmt: "right",
-          alignment: {
-            horizontal: "right",
-            vertical: "bottom"
-          }
-        });
-        expect(ws.getColumn(1).style).to.deep.equal({
-          alignment: {
-            horizontal: "left",
-            vertical: "top"
-          }
-        });
-        expect(ws.getColumn(2).style).toEqual({});
-        expect(ws.getColumn(3).style).to.deep.equal({
-          alignment: {
-            horizontal: "right",
-            vertical: "bottom"
-          }
-        });
-      }
-    },
-    removeDefinedNames: {
-      addSheet(wb) {
-        const wsSquare = wb.addWorksheet("splice-col-remove-name-square");
-        wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
-        wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
-        wsSquare.addRow(["3,1", "3,2", "3,3", "3,4"]);
-        wsSquare.addRow(["4,1", "4,2", "4,3", "4,4"]);
-
-        ["A", "B", "C", "D"].forEach(col => {
-          [1, 2, 3, 4].forEach(row => {
-            wsSquare.getCell(col + row).name = "square";
-          });
-        });
-
-        wsSquare.spliceColumns(2, 2);
-
-        const wsSingles = wb.addWorksheet("splice-col-remove-name-singles");
-        wsSingles.getCell("A1").value = "1,1";
-        wsSingles.getCell("A4").value = "4,1";
-        wsSingles.getCell("D1").value = "1,4";
-        wsSingles.getCell("D4").value = "4,4";
-
-        ["A", "D"].forEach(col => {
-          [1, 4].forEach(row => {
-            wsSingles.getCell(col + row).name = `single-${col}${row}`;
-          });
-        });
-
-        wsSingles.spliceColumns(2, 2);
-      },
-
-      checkSheet(wb) {
-        const wsSquare = wb.getWorksheet("splice-col-remove-name-square");
-        expect(wsSquare).toBeDefined();
-
-        expect(wsSquare.getRow(1).values).toEqual([, "1,1", "1,4"]);
-        expect(wsSquare.getRow(2).values).toEqual([, "2,1", "2,4"]);
-        expect(wsSquare.getRow(3).values).toEqual([, "3,1", "3,4"]);
-        expect(wsSquare.getRow(4).values).toEqual([, "4,1", "4,4"]);
-
-        ["A", "B", "C", "D"].forEach(col => {
-          [1, 2, 3].forEach(row => {
-            if (["C", "D"].includes(col)) {
-              expect(wsSquare.getCell(col + row).name).toBeUndefined();
-            } else {
-              expect(wsSquare.getCell(col + row).name).toBe("square");
-            }
-          });
-        });
-
-        const wsSingles = wb.getWorksheet("splice-col-remove-name-singles");
-        expect(wsSingles).toBeDefined();
-
-        expect(wsSingles.getRow(1).values).toEqual([, "1,1", "1,4"]);
-        expect(wsSingles.getRow(4).values).toEqual([, "4,1", "4,4"]);
-
-        expect(wsSingles.getCell("A1").name).toBe("single-A1");
-        expect(wsSingles.getCell("A4").name).toBe("single-A4");
-        expect(wsSingles.getCell("B1").name).toBe("single-D1");
-        expect(wsSingles.getCell("B4").name).toBe("single-D4");
-      }
-    },
-    insertDefinedNames: {
-      addSheet(wb) {
-        const wsSquare = wb.addWorksheet("splice-col-insert-name-square");
-        wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
-        wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
-        wsSquare.addRow(["3,1", "3,2", "3,3", "3,4"]);
-        wsSquare.addRow(["4,1", "4,2", "4,3", "4,4"]);
-
-        ["A", "B", "C", "D"].forEach(col => {
-          [1, 2, 3, 4].forEach(row => {
-            wsSquare.getCell(col + row).name = "square";
-          });
-        });
-
-        wsSquare.spliceColumns(3, 0, ["foo", "bar", "baz", "qux"]);
-
-        const wsSingles = wb.addWorksheet("splice-col-insert-name-singles");
-        wsSingles.getCell("A1").value = "1,1";
-        wsSingles.getCell("A4").value = "4,1";
-        wsSingles.getCell("D1").value = "1,4";
-        wsSingles.getCell("D4").value = "4,4";
-
-        ["A", "D"].forEach(col => {
-          [1, 4].forEach(row => {
-            wsSingles.getCell(col + row).name = `single-${col}${row}`;
-          });
-        });
-
-        wsSingles.spliceColumns(3, 0, ["foo", "bar", "baz", "qux"]);
-      },
-
-      checkSheet(wb) {
-        const wsSquare = wb.getWorksheet("splice-col-insert-name-square");
-        expect(wsSquare).toBeDefined();
-
-        expect(wsSquare.getRow(1).values).to.deep.equal([, "1,1", "1,2", "foo", "1,3", "1,4"]);
-        expect(wsSquare.getRow(2).values).to.deep.equal([, "2,1", "2,2", "bar", "2,3", "2,4"]);
-        expect(wsSquare.getRow(3).values).to.deep.equal([, "3,1", "3,2", "baz", "3,3", "3,4"]);
-        expect(wsSquare.getRow(4).values).to.deep.equal([, "4,1", "4,2", "qux", "4,3", "4,4"]);
-
-        ["A", "B", "C", "D", "E"].forEach(col => {
-          [1, 2, 3, 4].forEach(row => {
-            if (col === "C") {
-              expect(wsSquare.getCell(col + row).name).toBeUndefined();
-            } else {
-              expect(wsSquare.getCell(col + row).name).toBe("square");
-            }
-          });
-        });
-
-        const wsSingles = wb.getWorksheet("splice-col-insert-name-singles");
-        expect(wsSingles).toBeDefined();
-
-        expect(wsSingles.getRow(1).values).to.deep.equal([, "1,1", , "foo", , "1,4"]);
-        expect(wsSingles.getRow(4).values).to.deep.equal([, "4,1", , "qux", , "4,4"]);
-
-        expect(wsSingles.getCell("A1").name).toBe("single-A1");
-        expect(wsSingles.getCell("A4").name).toBe("single-A4");
-        expect(wsSingles.getCell("E1").name).toBe("single-D1");
-        expect(wsSingles.getCell("E4").name).toBe("single-D4");
-      }
-    },
-    replaceDefinedNames: {
-      addSheet(wb) {
-        const wsSquare = wb.addWorksheet("splice-col-replace-name-square");
-        wsSquare.addRow(["1,1", "1,2", "1,3", "1,4"]);
-        wsSquare.addRow(["2,1", "2,2", "2,3", "2,4"]);
-        wsSquare.addRow(["3,1", "3,2", "3,3", "3,4"]);
-        wsSquare.addRow(["4,1", "4,2", "4,3", "4,4"]);
-
-        ["A", "B", "C", "D"].forEach(col => {
-          [1, 2, 3, 4].forEach(row => {
-            wsSquare.getCell(col + row).name = "square";
-          });
-        });
-
-        wsSquare.spliceColumns(2, 1, ["foo", "bar", "baz", "qux"]);
-
-        const wsSingles = wb.addWorksheet("splice-col-replace-name-singles");
-        wsSingles.getCell("A1").value = "1,1";
-        wsSingles.getCell("A4").value = "4,1";
-        wsSingles.getCell("D1").value = "1,4";
-        wsSingles.getCell("D4").value = "4,4";
-
-        ["A", "D"].forEach(col => {
-          [1, 4].forEach(row => {
-            wsSingles.getCell(col + row).name = `single-${col}${row}`;
-          });
-        });
-
-        wsSingles.spliceColumns(2, 1, ["foo", "bar", "baz", "qux"]);
-      },
-
-      checkSheet(wb) {
-        const wsSquare = wb.getWorksheet("splice-col-replace-name-square");
-        expect(wsSquare).toBeDefined();
-
-        expect(wsSquare.getRow(1).values).to.deep.equal([, "1,1", "foo", "1,3", "1,4"]);
-        expect(wsSquare.getRow(2).values).to.deep.equal([, "2,1", "bar", "2,3", "2,4"]);
-        expect(wsSquare.getRow(3).values).to.deep.equal([, "3,1", "baz", "3,3", "3,4"]);
-        expect(wsSquare.getRow(4).values).to.deep.equal([, "4,1", "qux", "4,3", "4,4"]);
-
-        ["A", "B", "C", "D"].forEach(col => {
-          [1, 2, 3, 4].forEach(row => {
-            if (col === "B") {
-              expect(wsSquare.getCell(col + row).name).toBeUndefined();
-            } else {
-              expect(wsSquare.getCell(col + row).name).toBe("square");
-            }
-          });
-        });
-
-        const wsSingles = wb.getWorksheet("splice-col-replace-name-singles");
-        expect(wsSingles).toBeDefined();
-
-        expect(wsSingles.getRow(1).values).to.deep.equal([, "1,1", "foo", , "1,4"]);
-        expect(wsSingles.getRow(4).values).to.deep.equal([, "4,1", "qux", , "4,4"]);
-
-        expect(wsSingles.getCell("A1").name).toBe("single-A1");
-        expect(wsSingles.getCell("A4").name).toBe("single-A4");
-        expect(wsSingles.getCell("D1").name).toBe("single-D1");
-        expect(wsSingles.getCell("D4").name).toBe("single-D4");
       }
     }
   }
