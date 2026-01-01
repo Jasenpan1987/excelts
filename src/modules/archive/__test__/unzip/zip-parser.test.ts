@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ZipParser, parseZipEntries, extractEntryData } from "../../zip-parser";
+import { ZipParser } from "../../zip-parser";
 import { createZip, type ZipEntry } from "../../zip-builder";
 
 // Helper to convert object to ZipEntry array
@@ -8,7 +8,7 @@ function toEntries(files: Record<string, Uint8Array>): ZipEntry[] {
 }
 
 describe("ZipParser", () => {
-  describe("parseZipEntries", () => {
+  describe("getEntries", () => {
     it("should parse entries from a valid ZIP file", async () => {
       // Create a test ZIP file
       const testFiles: Record<string, Uint8Array> = {
@@ -18,7 +18,8 @@ describe("ZipParser", () => {
       };
 
       const zipData = await createZip(toEntries(testFiles));
-      const entries = parseZipEntries(zipData);
+      const parser = new ZipParser(zipData);
+      const entries = parser.getEntries();
 
       expect(entries.length).toBe(3);
 
@@ -30,12 +31,13 @@ describe("ZipParser", () => {
 
     it("should handle empty ZIP files", async () => {
       const zipData = await createZip([]);
-      const entries = parseZipEntries(zipData);
+      const parser = new ZipParser(zipData);
+      const entries = parser.getEntries();
       expect(entries.length).toBe(0);
     });
   });
 
-  describe("extractEntryData", () => {
+  describe("extract", () => {
     it("should extract file content correctly", async () => {
       const originalContent = "Hello, World!";
       const testFiles: Record<string, Uint8Array> = {
@@ -43,10 +45,9 @@ describe("ZipParser", () => {
       };
 
       const zipData = await createZip(toEntries(testFiles));
-      const entries = parseZipEntries(zipData);
-      const entry = entries.find(e => e.path === "test.txt")!;
-
-      const extractedData = await extractEntryData(zipData, entry);
+      const parser = new ZipParser(zipData);
+      const extractedData = await parser.extract("test.txt");
+      expect(extractedData).not.toBeNull();
       const extractedContent = new TextDecoder().decode(extractedData);
 
       expect(extractedContent).toBe(originalContent);
@@ -59,10 +60,9 @@ describe("ZipParser", () => {
       };
 
       const zipData = await createZip(toEntries(testFiles));
-      const entries = parseZipEntries(zipData);
-      const entry = entries.find(e => e.path === "binary.bin")!;
-
-      const extractedData = await extractEntryData(zipData, entry);
+      const parser = new ZipParser(zipData);
+      const extractedData = await parser.extract("binary.bin");
+      expect(extractedData).not.toBeNull();
       expect(extractedData).toEqual(binaryData);
     });
   });

@@ -53,6 +53,3 @@ export {
 } from "./extract";
 
 export type { ZipEntryInfo } from "./zip-entry-info";
-
-// Lower-level helpers (kept public for power users)
-export { parseZipEntries, extractEntryData, extractEntryDataSync } from "./zip-parser";

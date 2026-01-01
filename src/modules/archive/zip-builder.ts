@@ -219,12 +219,9 @@ export async function createZip(
 }
 
 /**
- * Create a ZIP file from entries (sync, Node.js only)
+ * Create a ZIP file from entries (sync)
  *
- * @param entries - Files to include in ZIP
- * @param options - ZIP options
- * @returns ZIP file as Uint8Array
- * @throws Error if not in Node.js environment
+ * This is supported in both Node.js and browser builds.
  */
 export function createZipSync(entries: ZipEntry[], options: ZipOptions = {}): Uint8Array {
   const level = options.level ?? 6;
@@ -363,7 +360,7 @@ export class ZipBuilder {
   }
 
   /**
-   * Add a file to the ZIP (sync, Node.js only)
+   * Add a file to the ZIP (sync)
    * @param entry - File entry
    * @returns Local file header and compressed data chunks
    */

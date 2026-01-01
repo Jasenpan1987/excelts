@@ -71,7 +71,7 @@ function findZip64EOCDLocator(data: Uint8Array, eocdOffset: number): number {
 /**
  * Parse ZIP file entries from Central Directory
  */
-export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {}): ZipEntryInfo[] {
+function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {}): ZipEntryInfo[] {
   const { decodeStrings = true } = options;
   const entries: ZipEntryInfo[] = [];
 
@@ -231,7 +231,7 @@ export function parseZipEntries(data: Uint8Array, options: ZipParseOptions = {})
 /**
  * Extract file data for a specific entry
  */
-export async function extractEntryData(data: Uint8Array, entry: ZipEntryInfo): Promise<Uint8Array> {
+async function extractEntryData(data: Uint8Array, entry: ZipEntryInfo): Promise<Uint8Array> {
   if (entry.isDirectory) {
     return new Uint8Array(0);
   }
@@ -276,9 +276,9 @@ export async function extractEntryData(data: Uint8Array, entry: ZipEntryInfo): P
 }
 
 /**
- * Extract file data synchronously (Node.js only)
+ * Extract file data synchronously
  */
-export function extractEntryDataSync(data: Uint8Array, entry: ZipEntryInfo): Uint8Array {
+function extractEntryDataSync(data: Uint8Array, entry: ZipEntryInfo): Uint8Array {
   if (entry.isDirectory) {
     return new Uint8Array(0);
   }
@@ -399,7 +399,7 @@ export class ZipParser {
   }
 
   /**
-   * Extract all files (sync, Node.js only)
+   * Extract all files (sync)
    * Returns object with file paths as keys and Uint8Array content as values
    */
   extractAllSync(): Record<string, Uint8Array> {

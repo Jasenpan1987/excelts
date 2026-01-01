@@ -34,15 +34,6 @@ export interface CompressOptions {
    * - Browser: inputs <= threshold use the pure-JS fallback (avoid stream scheduling overhead)
    */
   thresholdBytes?: number;
-
-  /**
-   * Node.js only: if the input is smaller than or equal to this threshold,
-   * the async API may be slower due to threadpool scheduling overhead.
-   *
-   * When set, Node's async {@link compress} / {@link decompress} will use the
-   * sync fast-path for inputs up to this size.
-   */
-  asyncThresholdBytes?: number;
 }
 
 /**
@@ -54,11 +45,9 @@ export const DEFAULT_COMPRESS_THRESHOLD_BYTES = 8 * 1024 * 1024;
 
 /**
  * Resolve the effective threshold bytes.
- *
- * Note: `asyncThresholdBytes` is kept for backward compatibility.
  */
 export function resolveCompressThresholdBytes(options: CompressOptions): number {
-  const value = options.thresholdBytes ?? options.asyncThresholdBytes;
+  const value = options.thresholdBytes;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return DEFAULT_COMPRESS_THRESHOLD_BYTES;
   }

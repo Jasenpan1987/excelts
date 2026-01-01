@@ -9,10 +9,7 @@ import { promisify } from "util";
 import * as zlib from "zlib";
 
 // Re-export shared types and utilities
-export {
-  type CompressOptions,
-  hasCompressionStream
-} from "./compress.base";
+export { type CompressOptions, hasCompressionStream } from "./compress.base";
 
 import type { CompressOptions } from "./compress.base";
 
@@ -102,16 +99,6 @@ export async function decompress(
 
   const result = await inflateRawAsync(uint8ArrayToBufferView(data));
   return new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
-}
-
-/**
- * @deprecated Use {@link decompress} with `thresholdBytes` / `asyncThresholdBytes`.
- */
-export async function decompressWithOptions(
-  data: Uint8Array,
-  options: Pick<CompressOptions, "thresholdBytes" | "asyncThresholdBytes"> = {}
-): Promise<Uint8Array> {
-  return decompress(data, options);
 }
 
 /**
