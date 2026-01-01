@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { extractAll, extractFile, listFiles, forEachEntry } from "../../extract";
 import { readFileSync } from "fs";
-import { join } from "path";
+import { fileURLToPath } from "url";
 
 // Path to test xlsx file (xlsx files are zip archives)
-const testFilePath = join(__dirname, "./data/formulas.xlsx");
+const testFilePath = fileURLToPath(new URL("./data/formulas.xlsx", import.meta.url));
 
 describe("extract", () => {
   describe("extractAll", () => {
