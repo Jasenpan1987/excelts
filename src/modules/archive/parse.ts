@@ -1,5 +1,5 @@
 import zlib from "zlib";
-import type { PassThrough, Transform } from "../stream";
+import type { Duplex, PassThrough, Transform } from "../stream";
 import { writeUint32LE } from "./utils/binary";
 import {
   PullStream,
@@ -29,7 +29,7 @@ export type { EntryProps, EntryVars, ParseOptions, ZipEntry };
 
 const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
-export type ParseStream = PullStream & {
+export type ParseStream = Duplex & {
   promise(): Promise<void>;
 };
 
@@ -127,6 +127,6 @@ const BaseParse = createParseClass(createInflateRaw);
 
 export class Parse extends BaseParse {}
 
-export function createParse(opts?: ParseOptions): Parse {
+export function createParse(opts?: ParseOptions): ParseStream {
   return new Parse(opts);
 }

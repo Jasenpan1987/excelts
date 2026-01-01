@@ -25,7 +25,7 @@ import {
 import { inflateRaw as fallbackInflateRaw } from "./deflate-fallback";
 import { ByteQueue } from "./byte-queue";
 import { DATA_DESCRIPTOR_SIG } from "./zip-constants";
-import { probeDeflateRawDecompressionStream } from "./compress.base";
+import { hasDeflateRawDecompressionStream } from "./compress.base";
 
 // =============================================================================
 // Browser InflateRaw using DecompressionStream
@@ -310,7 +310,7 @@ class FallbackInflateRaw extends Duplex {
 // =============================================================================
 
 function createInflateRaw(): Duplex {
-  if (probeDeflateRawDecompressionStream()) {
+  if (hasDeflateRawDecompressionStream()) {
     return new BrowserInflateRaw();
   } else {
     return new FallbackInflateRaw();
@@ -561,6 +561,6 @@ const BaseParse = createParseClass(createInflateRaw);
 
 export class Parse extends BaseParse {}
 
-export function createParse(opts?: ParseOptions): Parse {
+export function createParse(opts?: ParseOptions): ParseStream {
   return new Parse(opts);
 }

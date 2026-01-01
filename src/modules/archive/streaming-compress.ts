@@ -10,8 +10,13 @@ import { Transform, type TransformCallback } from "../stream";
 
 import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
 
-export type { StreamCompressOptions } from "./streaming-compress.base";
-import type { StreamCompressOptions } from "./streaming-compress.base";
+export type {
+  DeflateStream,
+  InflateStream,
+  StreamCompressOptions,
+  StreamingCodec
+} from "./streaming-compress.base";
+import type { DeflateStream, InflateStream, StreamCompressOptions } from "./streaming-compress.base";
 
 /**
  * Wrapper around zlib DeflateRaw that flushes after every write
@@ -64,15 +69,15 @@ class TrueStreamingDeflate extends Transform {
  * Create a true streaming DEFLATE compressor
  * Returns a Transform stream that emits compressed data immediately after each write
  */
-export function createDeflateStream(options: StreamCompressOptions = {}) {
+export function createDeflateStream(options: StreamCompressOptions = {}): DeflateStream {
   return new TrueStreamingDeflate(options.level ?? DEFAULT_COMPRESS_LEVEL);
 }
 
 /**
  * Create a true streaming INFLATE decompressor
  */
-export function createInflateStream() {
-  return createInflateRaw();
+export function createInflateStream(): InflateStream {
+  return createInflateRaw() as unknown as InflateStream;
 }
 
 /**

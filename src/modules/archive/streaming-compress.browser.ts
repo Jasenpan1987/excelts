@@ -9,13 +9,15 @@
 
 import { EventEmitter } from "../stream";
 import { deflateRawCompressed, inflateRaw } from "./deflate-fallback";
-import { probeDeflateRawWebStreams } from "./compress.base";
+import { hasDeflateRawWebStreams } from "./compress.base";
 import { concatUint8Arrays } from "./utils/bytes";
 import { DEFAULT_COMPRESS_LEVEL } from "./defaults";
 
 export type { StreamCompressOptions } from "./streaming-compress.base";
 import {
   asError,
+  type DeflateStream,
+  type InflateStream,
   type StreamCallback,
   type StreamCompressOptions
 } from "./streaming-compress.base";
@@ -32,7 +34,7 @@ export function hasDeflateRaw(): boolean {
 }
 
 function hasNativeDeflateRawWebStreams(): boolean {
-  return probeDeflateRawWebStreams();
+  return hasDeflateRawWebStreams();
 }
 
 class WebStreamCodec extends EventEmitter {
@@ -266,9 +268,7 @@ class BufferedCodec extends EventEmitter {
 /**
  * Create a streaming DEFLATE compressor
  */
-export function createDeflateStream(
-  options: StreamCompressOptions = {}
-): TrueStreamingDeflate | FallbackDeflate {
+export function createDeflateStream(options: StreamCompressOptions = {}): DeflateStream {
   const level = options.level ?? DEFAULT_COMPRESS_LEVEL;
 
   if (hasNativeDeflateRawWebStreams()) {
@@ -340,7 +340,7 @@ class FallbackInflate extends EventEmitter {
 /**
  * Create a streaming INFLATE decompressor
  */
-export function createInflateStream(): TrueStreamingInflate | FallbackInflate {
+export function createInflateStream(): InflateStream {
   if (hasNativeDeflateRawWebStreams()) {
     return new TrueStreamingInflate();
   } else {
