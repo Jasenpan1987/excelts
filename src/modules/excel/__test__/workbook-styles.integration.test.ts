@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Workbook } from "../../../index";
-import { testFilePath } from "../../__test__/test-file-helper";
+import { testFilePath } from "../utils/test";
 
 const TEST_XLSX_FILE_NAME = testFilePath("workbook-styles.test");
 

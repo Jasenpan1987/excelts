@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { Workbook } from "../../../index";
-import { makeTestDataPath } from "../utils/test-data-path";
+import { makeTestDataPath } from "../utils/test";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 

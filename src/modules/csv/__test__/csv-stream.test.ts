@@ -11,9 +11,10 @@ import path from "path";
 import { Readable, Writable, pipeline } from "../../stream";
 import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
 import { Workbook } from "../../excel/workbook";
+import { testOutDir } from "../../excel/utils/test";
 
 // Test output directory - uses the standard test output folder
-const testDir = path.resolve(__dirname, "../../../__test__/out");
+const testDir = testOutDir();
 
 // Ensure test directory exists
 beforeEach(() => {
