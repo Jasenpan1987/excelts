@@ -18,57 +18,57 @@ interface ExampleTest {
 
 const examples: ExampleTest[] = [
   {
-    file: "test-a1.ts",
+    file: "src/modules/excel/examples/test-a1.ts",
     description: "Test A1-style cell references",
     outputFiles: []
   },
   {
-    file: "test-colour-cell.ts",
+    file: "src/modules/excel/examples/test-colour-cell.ts",
     description: "Test cell colors and fills",
-    outputFiles: ["src/examples/data/test-colour-cell.xlsx"],
-    args: ["src/examples/data/test-colour-cell.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-colour-cell.xlsx"],
+    args: ["src/modules/excel/examples/data/test-colour-cell.xlsx"]
   },
   {
-    file: "test-formula.ts",
+    file: "src/modules/excel/examples/test-formula.ts",
     description: "Test formula functionality",
-    outputFiles: ["src/examples/data/test-formula.xlsx"],
-    args: ["src/examples/data/test-formula.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-formula.xlsx"],
+    args: ["src/modules/excel/examples/data/test-formula.xlsx"]
   },
   {
-    file: "test-hyperlink.ts",
+    file: "src/modules/excel/examples/test-hyperlink.ts",
     description: "Test hyperlink functionality",
-    outputFiles: ["src/examples/data/test-hyperlink.xlsx"],
-    args: ["src/examples/data/test-hyperlink.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-hyperlink.xlsx"],
+    args: ["src/modules/excel/examples/data/test-hyperlink.xlsx"]
   },
   {
-    file: "test-merge-align.ts",
+    file: "src/modules/excel/examples/test-merge-align.ts",
     description: "Test cell merging and alignment",
-    outputFiles: ["src/examples/data/test-merge-align.xlsx"],
-    args: ["src/examples/data/test-merge-align.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-merge-align.xlsx"],
+    args: ["src/modules/excel/examples/data/test-merge-align.xlsx"]
   },
   {
-    file: "testBookOut.ts",
+    file: "src/modules/excel/examples/testBookOut.ts",
     description: "Test full workbook output (fonts, borders, fills, etc.)",
-    outputFiles: ["src/examples/data/test.xlsx"],
-    args: ["src/examples/data/test.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test.xlsx"],
+    args: ["src/modules/excel/examples/data/test.xlsx"]
   },
   {
-    file: "test-table.ts",
+    file: "src/modules/excel/examples/test-table.ts",
     description: "Test Excel table functionality",
-    outputFiles: ["src/examples/data/test-table.xlsx"],
-    args: ["src/examples/data/test-table.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-table.xlsx"],
+    args: ["src/modules/excel/examples/data/test-table.xlsx"]
   },
   {
-    file: "test-newline.ts",
+    file: "src/modules/excel/examples/test-newline.ts",
     description: "Test newlines in cells",
-    outputFiles: ["src/examples/data/test-newline.xlsx"],
-    args: ["src/examples/data/test-newline.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-newline.xlsx"],
+    args: ["src/modules/excel/examples/data/test-newline.xlsx"]
   },
   {
-    file: "testTinyBookOut.ts",
+    file: "src/modules/excel/examples/testTinyBookOut.ts",
     description: "Test minimal workbook output",
-    outputFiles: ["src/examples/data/test-tiny.xlsx"],
-    args: ["src/examples/data/test-tiny.xlsx"]
+    outputFiles: ["src/modules/excel/examples/data/test-tiny.xlsx"],
+    args: ["src/modules/excel/examples/data/test-tiny.xlsx"]
   }
 ];
 
@@ -83,7 +83,7 @@ interface TestResult {
 
 async function runExample(example: ExampleTest): Promise<TestResult> {
   const startTime = Date.now();
-  const examplePath = path.join(__dirname, "../src/examples", example.file);
+  const examplePath = path.join(__dirname, "..", example.file);
 
   // Prepare command arguments
   const args = ["tsx", examplePath];

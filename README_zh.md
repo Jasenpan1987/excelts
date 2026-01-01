@@ -242,6 +242,21 @@ const url = URL.createObjectURL(blob);
 </script>
 ```
 
+### 手动浏览器示例（本地）
+
+如果你想在真实浏览器里做快速手动冒烟测试（创建/下载/读取 XLSX、工作表保护等），可以用这个页面：
+
+- [src/modules/excel/examples/test-browser.html](src/modules/excel/examples/test-browser.html)
+
+使用方式：
+
+```bash
+npm run build:browser
+npx serve .
+```
+
+然后打开 `http://localhost:3000/src/modules/excel/examples/test-browser.html`。
+
 ### 浏览器版本注意事项
 
 - **支持 CSV 操作**（使用原生 RFC 4180 标准实现）

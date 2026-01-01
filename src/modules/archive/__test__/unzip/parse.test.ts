@@ -5,7 +5,7 @@ import { PassThrough } from "../../../stream";
 import { Parse, createParse, type ZipEntry } from "../../parse";
 
 // Path to test xlsx file (xlsx files are zip archives)
-const testFilePath = join(__dirname, "../../../../__test__/integration/data/formulas.xlsx");
+const testFilePath = join(__dirname, "./data/formulas.xlsx");
 
 describe("parse", () => {
   describe("Parse class", () => {

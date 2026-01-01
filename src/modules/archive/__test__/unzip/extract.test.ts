@@ -4,7 +4,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 // Path to test xlsx file (xlsx files are zip archives)
-const testFilePath = join(__dirname, "../../../../__test__/integration/data/formulas.xlsx");
+const testFilePath = join(__dirname, "./data/formulas.xlsx");
 
 describe("extract", () => {
   describe("extractAll", () => {

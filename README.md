@@ -243,6 +243,21 @@ const url = URL.createObjectURL(blob);
 </script>
 ```
 
+### Manual Browser Example (Local)
+
+For a quick manual smoke test in a real browser (create/download/read XLSX, worksheet protection, etc.), use:
+
+- [src/modules/excel/examples/test-browser.html](src/modules/excel/examples/test-browser.html)
+
+Steps:
+
+```bash
+npm run build:browser
+npx serve .
+```
+
+Then open `http://localhost:3000/src/modules/excel/examples/test-browser.html`.
+
 ### Browser-Specific Notes
 
 - **CSV operations are supported** using native RFC 4180 implementation
