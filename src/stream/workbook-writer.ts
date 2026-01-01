@@ -56,15 +56,9 @@ class WorkbookWriter extends WorkbookWriterBase<WorksheetWriter> {
           const filename = mediaPath(medium.name);
           // Node.js: support loading from file
           if (medium.filename) {
-            const data = await new Promise<Uint8Array>((resolve, reject) => {
-              fs.readFile(medium.filename!, (err, data) => {
-                if (err) {
-                  reject(err);
-                } else {
-                  resolve(new Uint8Array(data));
-                }
-              });
-            });
+            // `fs.readFile` returns a `Buffer` (which is already a `Uint8Array`).
+            // Avoid copying into a new `Uint8Array` for performance.
+            const data = await fs.promises.readFile(medium.filename);
             this._addFile(data, filename);
             return;
           }
