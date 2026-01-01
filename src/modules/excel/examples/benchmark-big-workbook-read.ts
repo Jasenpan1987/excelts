@@ -1,7 +1,7 @@
 import { Workbook, WorkbookReader } from "../../../index";
 import { HrStopwatch } from "./utils/hr-stopwatch";
 import { ColumnSum } from "./utils/column-sum";
-import { fmtNumber } from "./utils/utils";
+import { formatNumber } from "./utils/utils";
 
 if (process.argv[2] === "help") {
   console.log("Usage:");
@@ -48,8 +48,8 @@ stopwatch.start();
 
 function logProgress(count) {
   const memory = process.memoryUsage();
-  const txtCount = fmtNumber(count);
-  const txtHeap = fmtNumber(memory.heapTotal);
+  const txtCount = formatNumber(count);
+  const txtHeap = formatNumber(memory.heapTotal);
   process.stdout.write(`Count: ${txtCount}, Heap Size: ${txtHeap}\u001b[0G`);
 }
 
