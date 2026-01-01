@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  getSupportedFormats,
-  DateParser,
-  DateFormatter
-} from "../../../modules/excel/utils/datetime";
+import { getSupportedFormats, DateParser, DateFormatter } from "../datetime";
 
 describe("datetime", () => {
   describe("DateParser", () => {

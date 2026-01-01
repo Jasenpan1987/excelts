@@ -5,7 +5,7 @@
  */
 
 import { beforeAll } from "vitest";
-import { createTrueStreamingCsvTests } from "../../modules/excel/utils/__test__/true-streaming-csv-tests";
+import { createTrueStreamingCsvTests } from "../hehe/true-streaming-csv-tests";
 
 // Lazy imports
 let CsvParserStream: any;

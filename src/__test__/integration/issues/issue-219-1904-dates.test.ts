@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testDataPath, testFilePath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testDataPath, testFilePath } from "../../hehe/test-file-helper";
 import { Workbook } from "../../../index";
 
 // this file to contain integration tests created from github issues

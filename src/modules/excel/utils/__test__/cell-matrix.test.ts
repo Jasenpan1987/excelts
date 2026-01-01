@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CellMatrix } from "../../../modules/excel/utils/cell-matrix";
+import { CellMatrix } from "../cell-matrix";
 
 describe("CellMatrix", () => {
   it("getCell always returns a cell", () => {

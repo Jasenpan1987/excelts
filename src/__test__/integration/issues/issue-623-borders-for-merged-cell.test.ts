@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testDataPath, testFilePath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testDataPath, testFilePath } from "../../hehe/test-file-helper";
 import { Workbook } from "../../../index";
 
 const TEST_XLSX_FILE_NAME = testFilePath("test-issue-623");

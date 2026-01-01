@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { colCache } from "../../../modules/excel/utils/col-cache";
+import { colCache } from "../col-cache";
 
 describe("colCache", () => {
   it("caches values", () => {

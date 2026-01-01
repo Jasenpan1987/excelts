@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Workbook, WorkbookWriter } from "../../../index";
 // this file to contain integration tests created from github issues
-import { testFilePath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testFilePath } from "../../hehe/test-file-helper";
 
 const TEST_XLSX_FILE_NAME = testFilePath("issue-275.test");
 

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { Workbook } from "../../../../index";
-import { fix } from "../../../../modules/excel/utils/__test__/tools";
-import { testFilePath } from "../../../../modules/excel/utils/__test__/test-file-helper";
-import sheetProperties from "../../../../modules/excel/utils/__test__/data/sheet-properties.json" with { type: "json" };
-import pageSetup from "../../../../modules/excel/utils/__test__/data/page-setup.json" with { type: "json" };
+import { fix } from "../../../hehe/tools";
+import { testFilePath } from "../../../hehe/test-file-helper";
+import sheetProperties from "../../../hehe/data/sheet-properties.json" with { type: "json" };
+import pageSetup from "../../../hehe/data/page-setup.json" with { type: "json" };
 
 process.env.EXCEL_NATIVE = "yes";
 

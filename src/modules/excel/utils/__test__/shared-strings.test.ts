@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SharedStrings } from "../../../modules/excel/utils/shared-strings";
+import { SharedStrings } from "../shared-strings";
 
 describe("SharedStrings", () => {
   it("Stores and shares string values", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { xmlEncode, isDateFmt, dateToExcel, excelToDate } from "../../../modules/excel/utils/utils";
+import { xmlEncode, isDateFmt, dateToExcel, excelToDate } from "../utils";
 
 describe("utils", () => {
   describe("xmlEncode", () => {

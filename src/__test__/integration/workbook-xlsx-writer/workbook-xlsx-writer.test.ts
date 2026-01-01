@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import { promisify } from "util";
-import { testUtils } from "../../../modules/excel/utils/__test__/index";
+import { testUtils } from "../../hehe/index";
 import { Workbook, WorkbookWriter } from "../../../index";
-import { testFilePath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testFilePath } from "../../hehe/test-file-helper";
 
 const TEST_XLSX_FILE_NAME = testFilePath("wb-xlsx-writer.test");
 const IMAGE_FILENAME = `${__dirname}/../data/image.png`;

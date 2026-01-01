@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testDataPath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testDataPath } from "../../hehe/test-file-helper";
 import { ValueType } from "../../../modules/excel/enums";
 import { Workbook } from "../../../index";
 

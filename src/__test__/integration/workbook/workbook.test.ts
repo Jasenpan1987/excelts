@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "../../../modules/excel/utils/__test__/index";
-import { testFilePath, testDataPath } from "../../../modules/excel/utils/__test__/test-file-helper";
+import { testUtils } from "../../hehe/index";
+import { testFilePath, testDataPath } from "../../hehe/test-file-helper";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../../../modules/excel/enums";
 

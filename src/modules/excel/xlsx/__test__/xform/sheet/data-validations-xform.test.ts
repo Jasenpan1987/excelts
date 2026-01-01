@@ -143,8 +143,8 @@ const expectations = [
       B1: { type: "whole", operator: "between", formulae: [5, 10] },
       B2: { type: "whole", operator: "between", formulae: [5, 10] }
     },
-    get parsedModel() {
-      return this.preparedModel;
+    parsedModel: {
+      "range:A1:B2": { type: "whole", operator: "between", formulae: [5, 10] }
     },
     xml: `
       <dataValidations count="1">

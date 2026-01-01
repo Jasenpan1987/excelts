@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { StringBuf } from "../../../modules/excel/utils/string-buf";
+import { StringBuf } from "../string-buf";
 
 const decoder = new TextDecoder();
 
