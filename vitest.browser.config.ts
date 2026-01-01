@@ -21,65 +21,27 @@ function browserRedirect(): Plugin {
       "./stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
       "./stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
 
+      "./utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
+      "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
+
       // excel internals that still import shared modules relatively
       "../../archive/parse": `${archiveDir}/parse.browser.ts`,
-      "../../../archive/parse": `${archiveDir}/parse.browser.ts`,
       "../utils/utils": `${utilsDir}/utils.browser.ts`,
       "./utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../stream/streams": `${streamDir}/streams.browser.ts`,
-      "../../../stream/streams": `${streamDir}/streams.browser.ts`
-    },
-
-    // excel subfolders (explicit patterns so moves under /modules/excel/* don't depend on legacy /xlsx/ /stream/ /utils/ patterns)
-    "/modules/excel/xlsx/": {
-      "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
-      "../../archive/parse": `${archiveDir}/parse.browser.ts`,
-      "../../../archive/parse": `${archiveDir}/parse.browser.ts`
-    },
-    "/modules/excel/stream/": {
-      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "../../stream/streams": `${streamDir}/streams.browser.ts`,
-      "../../../stream/streams": `${streamDir}/streams.browser.ts`,
-      "../modules/archive/parse": `${archiveDir}/parse.browser.ts`,
-      "../../archive/parse": `${archiveDir}/parse.browser.ts`,
-      "./workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
-      "./workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../utils/utils": `${utilsDir}/utils.browser.ts`
+      "../../../utils/utils": `${utilsDir}/utils.browser.ts`
     },
     "/modules/excel/utils/": {
-      "../modules/stream/streams": `${streamDir}/streams.browser.ts`,
-      "../../stream/streams": `${streamDir}/streams.browser.ts`,
-      "./utils": `${utilsDir}/utils.browser.ts`,
-      "./utils/utils": `${utilsDir}/utils.browser.ts`
+      "./utils": `${utilsDir}/utils.browser.ts`
     },
 
     "/modules/archive/": {
       "./compress": `${archiveDir}/compress.browser.ts`,
       "./crc32": `${archiveDir}/crc32.browser.ts`,
       "./streaming-compress": `${archiveDir}/streaming-compress.browser.ts`,
-      "./streaming-zip": `${archiveDir}/streaming-zip.ts`,
-      "./parse": `${archiveDir}/parse.browser.ts`,
-      "../stream/streams": `${streamDir}/streams.browser.ts`
+      "./parse": `${archiveDir}/parse.browser.ts`
     },
     "/modules/stream/": {
-      "./streams": `${streamDir}/streams.browser.ts`,
-      "./streams.browser": `${streamDir}/streams.browser.ts`
-    },
-    "/modules/csv/": {
-      "../stream/streams": `${streamDir}/streams.browser.ts`,
-      "./streams": `${streamDir}/streams.browser.ts`,
-      "./streams.browser": `${streamDir}/streams.browser.ts`
-    },
-    // browser test imports (from src/__test__/browser/)
-    "/__test__/browser/": {
-      "../../stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
-      "../../stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`
+      "./streams": `${streamDir}/streams.browser.ts`
     }
   };
 
@@ -90,12 +52,8 @@ function browserRedirect(): Plugin {
       if (!importer) return null;
       for (const [pattern, map] of Object.entries(redirects)) {
         if (importer.includes(pattern) && map[source]) {
-          console.log(`[redirect] ${source} from ${importer} -> ${map[source]}`);
           return map[source];
         }
-      }
-      if (source.includes("streams")) {
-        console.log(`[no-match] ${source} from ${importer}`);
       }
       return null;
     }
