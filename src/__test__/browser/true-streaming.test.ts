@@ -19,8 +19,8 @@ let unzip: any;
 beforeAll(async () => {
   // Dynamic imports for browser environment - use index.browser directly
   const excelModule = await import("../../index.browser");
-  WorkbookWriter = excelModule.stream.xlsx.WorkbookWriter;
-  WorkbookReader = excelModule.stream.xlsx.WorkbookReader;
+  WorkbookWriter = excelModule.WorkbookWriter;
+  WorkbookReader = excelModule.WorkbookReader;
 
   const zipModule = await import("../../modules/archive/streaming-zip");
   StreamingZip = zipModule.StreamingZip;
