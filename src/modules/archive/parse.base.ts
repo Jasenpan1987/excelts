@@ -410,7 +410,25 @@ export class PullStream extends Duplex {
       this.removeListener("error", pullStreamRejectHandler);
     });
   }
+
+  pullUntil(pattern: Uint8Array, includeEof?: boolean): Promise<Uint8Array> {
+    return this.pull(pattern, includeEof);
+  }
 }
+
+// Structural public API for PullStream-like consumers.
+//
+// NOTE: Do not use the PullStream class type directly for cross-environment typing,
+// because it contains protected members (nominal typing).
+export type PullStreamPublicApi = {
+  buffer: Uint8Array;
+  cb?: () => void;
+  finished: boolean;
+  match?: number;
+  stream(eof: number | Uint8Array, includeEof?: boolean): PassThrough;
+  pull(eof: number | Uint8Array, includeEof?: boolean): Promise<Uint8Array>;
+  pullUntil(pattern: Uint8Array, includeEof?: boolean): Promise<Uint8Array>;
+};
 
 export async function readCrxHeader(pull: PullFn): Promise<CrxHeader> {
   const data = await pull(12);

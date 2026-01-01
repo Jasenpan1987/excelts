@@ -3,8 +3,10 @@ import type { Duplex, PassThrough, Transform } from "../stream";
 import { writeUint32LE } from "./utils/binary";
 import {
   PullStream,
+  type PullStreamPublicApi,
   runParseLoop,
   streamUntilValidatedDataDescriptor,
+  type CrxHeader,
   type EntryProps,
   type EntryVars,
   type InflateFactory,
@@ -31,7 +33,9 @@ const dataDescriptorSignature = writeUint32LE(DATA_DESCRIPTOR_SIG);
 
 export type ParseStream = Duplex & {
   promise(): Promise<void>;
-};
+} & PullStreamPublicApi & {
+    crxHeader?: CrxHeader;
+  };
 
 export function createParseClass(createInflateRawFn: InflateFactory): {
   new (opts?: ParseOptions): ParseStream;
@@ -39,6 +43,8 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
   return class Parse extends PullStream {
     private _opts: ParseOptions;
     private _driverState: ParseDriverState = {};
+
+    crxHeader?: CrxHeader;
 
     constructor(opts: ParseOptions = {}) {
       super();

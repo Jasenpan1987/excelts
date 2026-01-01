@@ -12,6 +12,7 @@ import { indexOfUint8ArrayPattern } from "./utils/bytes";
 import {
   runParseLoop,
   type CrxHeader,
+  type PullStreamPublicApi,
   type EntryProps,
   type EntryVars,
   type InflateFactory,
@@ -331,7 +332,9 @@ export type { CrxHeader, EntryProps, EntryVars, ParseOptions, ZipEntry };
 
 export type ParseStream = Duplex & {
   promise(): Promise<void>;
-};
+} & PullStreamPublicApi & {
+    crxHeader?: CrxHeader;
+  };
 
 export function createParseClass(createInflateRawFn: InflateFactory): {
   new (opts?: ParseOptions): ParseStream;
@@ -346,7 +349,9 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
   return class Parse extends Duplex {
     private _opts: ParseOptions;
     private readonly _buffer = new ByteQueue();
-    private _finished = false;
+    cb?: () => void;
+    finished = false;
+    match?: number;
     private _pendingResolve?: () => void;
     private _driverState: ParseDriverState = {};
     private _parsingDone: Promise<void> = Promise.resolve();
@@ -362,9 +367,10 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
           callback();
         },
         final: (callback: (err?: Error | null) => void) => {
-          this._finished = true;
+          this.finished = true;
           this._wakeUp();
           this.emit("data-available");
+          this.emit("chunk", false);
           this._parsingDone.then(() => callback()).catch(callback);
         }
       });
@@ -372,10 +378,10 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       this._opts = opts;
 
       const io: ParseIO = {
-        pull: (length: number) => this._pull(length),
+        pull: (length: number) => this.pull(length),
         pullUntil: (pattern: Uint8Array, includeEof?: boolean) =>
-          this._pullUntil(pattern, includeEof),
-        stream: (length: number) => this._stream(length),
+          this.pullUntil(pattern, includeEof),
+        stream: (length: number) => this.stream(length),
         streamUntilDataDescriptor: () => this._streamUntilDataDescriptor(),
         setDone: () => {
           this.push(null);
@@ -429,6 +435,23 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       this._buffer.append(chunk);
       this._wakeUp();
       this.emit("data-available");
+      this.emit("chunk");
+    }
+
+    get buffer(): Uint8Array {
+      return this._buffer.view();
+    }
+
+    set buffer(value: Uint8Array) {
+      this._buffer.reset(value);
+    }
+
+    private _maybeReleaseWriteCallback(): void {
+      if (typeof this.cb === "function") {
+        const callback = this.cb;
+        this.cb = undefined;
+        callback();
+      }
     }
 
     private _wakeUp(): void {
@@ -445,13 +468,13 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       });
     }
 
-    private async _pull(length: number): Promise<Uint8Array> {
+    private async _pullInternal(length: number): Promise<Uint8Array> {
       if (length === 0) {
         return new Uint8Array(0);
       }
 
       while (this._buffer.length < length) {
-        if (this._finished) {
+        if (this.finished) {
           if (this._buffer.length > 0) {
             const data = this._buffer.read(this._buffer.length);
             return data;
@@ -464,7 +487,7 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       return this._buffer.read(length);
     }
 
-    private async _pullUntil(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
+    private async _pullUntilInternal(pattern: Uint8Array, includeEof = false): Promise<Uint8Array> {
       const chunks: Uint8Array[] = [];
       let searchFrom = 0;
       const overlap = Math.max(0, pattern.length - 1);
@@ -474,6 +497,7 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
         const match = indexOfUint8ArrayPattern(view, pattern, searchFrom);
 
         if (match !== -1) {
+          this.match = match;
           const toRead = match + (includeEof ? pattern.length : 0);
           if (toRead > 0) {
             chunks.push(this._buffer.read(toRead));
@@ -484,7 +508,7 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
         // No match yet. Avoid rescanning bytes that can't start a match.
         searchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
 
-        if (this._finished) {
+        if (this.finished) {
           throw new Error("FILE_ENDED");
         }
 
@@ -498,7 +522,7 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       }
     }
 
-    private _stream(length: number): PassThrough {
+    private _streamFixedLength(length: number): PassThrough {
       const output = new PassThrough();
       let remaining = length;
       let done = false;
@@ -518,8 +542,9 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
         if (remaining === 0) {
           done = true;
           this.removeListener("data-available", pull);
+          this._maybeReleaseWriteCallback();
           output.end();
-        } else if (this._finished) {
+        } else if (this.finished) {
           done = true;
           this.removeListener("data-available", pull);
           output.destroy(new Error("FILE_ENDED"));
@@ -531,13 +556,102 @@ export function createParseClass(createInflateRawFn: InflateFactory): {
       return output;
     }
 
+    private _streamUntilPattern(pattern: Uint8Array, includeEof = false): PassThrough {
+      const output = new PassThrough();
+      let done = false;
+      let searchFrom = 0;
+      const overlap = Math.max(0, pattern.length - 1);
+
+      const pull = (): void => {
+        if (done) {
+          return;
+        }
+
+        const view = this._buffer.view();
+        const match = indexOfUint8ArrayPattern(view, pattern, searchFrom);
+
+        if (match !== -1) {
+          this.match = match;
+          const endIndex = includeEof ? match + pattern.length : match;
+          if (endIndex > 0) {
+            output.write(this._buffer.read(endIndex));
+          }
+          done = true;
+          this.removeListener("data-available", pull);
+          this._maybeReleaseWriteCallback();
+          output.end();
+          return;
+        }
+
+        // No match yet. Avoid rescanning bytes that can't start a match.
+        searchFrom = Math.max(searchFrom, Math.max(0, view.length - overlap));
+
+        if (this.finished) {
+          done = true;
+          this.removeListener("data-available", pull);
+          this._maybeReleaseWriteCallback();
+          output.destroy(new Error("FILE_ENDED"));
+          return;
+        }
+
+        const safeLen = Math.max(0, this._buffer.length - pattern.length);
+        if (safeLen > 0) {
+          output.write(this._buffer.read(safeLen));
+          searchFrom = Math.max(0, searchFrom - safeLen);
+          this._maybeReleaseWriteCallback();
+        }
+      };
+
+      this.on("data-available", pull);
+      queueMicrotask(() => pull());
+      return output;
+    }
+
+    stream(eof: number | Uint8Array, includeEof?: boolean): PassThrough {
+      if (typeof eof === "number") {
+        return this._streamFixedLength(eof);
+      }
+      return this._streamUntilPattern(eof, includeEof ?? false);
+    }
+
+    pull(eof: number | Uint8Array, includeEof?: boolean): Promise<Uint8Array> {
+      if (eof === 0) {
+        return Promise.resolve(new Uint8Array(0));
+      }
+
+      if (typeof eof === "number") {
+        // Node-compatible behavior: if finished and not enough bytes, reject.
+        if (this.finished && this._buffer.length < eof) {
+          return Promise.reject(new Error("FILE_ENDED"));
+        }
+        if (this._buffer.length >= eof) {
+          const data = this._buffer.read(eof);
+          if (this._buffer.length === 0) {
+            this._maybeReleaseWriteCallback();
+          }
+          return Promise.resolve(data);
+        }
+        return this._pullInternal(eof);
+      }
+
+      // Pattern mode
+      if (this.finished) {
+        return Promise.reject(new Error("FILE_ENDED"));
+      }
+      return this._pullUntilInternal(eof, includeEof ?? false);
+    }
+
+    pullUntil(pattern: Uint8Array, includeEof?: boolean): Promise<Uint8Array> {
+      return this.pull(pattern, includeEof);
+    }
+
     private _streamUntilDataDescriptor(): PassThrough {
       return streamUntilValidatedDataDescriptor({
         source: {
           getView: () => this._buffer.view(),
           getLength: () => this._buffer.length,
           read: (length: number) => this._buffer.read(length),
-          isFinished: () => this._finished,
+          isFinished: () => this.finished,
           onDataAvailable: (cb: () => void) => {
             this.on("data-available", cb);
             return () => this.removeListener("data-available", cb);
