@@ -59,10 +59,7 @@ import {
   createWritable,
   createPassThrough
 } from "../../index";
-import {
-  runStreamTests,
-  type StreamModuleImports
-} from "../stream.shared";
+import { runStreamTests, type StreamModuleImports } from "../stream.shared";
 
 // =============================================================================
 // Run Shared Tests (Identical behavior for Node.js and Browser)
