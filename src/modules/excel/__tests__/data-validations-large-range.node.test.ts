@@ -1,15 +1,21 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Workbook } from "../../../index";
 import type { DataValidationWithFormulae } from "../types";
 import fs from "fs";
 import path from "path";
-import os from "os";
+import { testOutDir } from "../../../test/utils";
 
 describe("DataValidation Large Range Performance", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "excelts-test-"));
+    tempDir = fs.mkdtempSync(path.join(testOutDir(), "excelts-test-"));
+  });
+
+  afterEach(() => {
+    if (tempDir) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   describe("parsing large range validations", () => {
