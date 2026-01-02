@@ -1,40 +1,6 @@
 import { defineConfig } from "rolldown";
 import fs from "node:fs";
-import path from "node:path";
-
-function preferBrowserFiles() {
-  return {
-    name: "excelts-prefer-browser-files",
-    enforce: "pre",
-    async resolveId(source, importer, options) {
-      if (source.startsWith("\0") || source.startsWith("virtual:") || source.startsWith("node:")) {
-        return null;
-      }
-
-      const resolved = await this.resolve(source, importer, {
-        ...options,
-        skipSelf: true
-      });
-
-      if (!resolved) return null;
-      if (typeof resolved === "object" && resolved.external) return resolved;
-
-      const resolvedId = typeof resolved === "string" ? resolved : resolved.id;
-      const cleanId = resolvedId.split("?")[0].split("#")[0];
-
-      if (!path.isAbsolute(cleanId)) return resolved;
-      if (cleanId.includes(".browser.")) return resolved;
-
-      const ext = path.extname(cleanId);
-      if (!ext || cleanId.endsWith(".d.ts")) return resolved;
-
-      const candidate = cleanId.slice(0, -ext.length) + ".browser" + ext;
-      if (fs.existsSync(candidate)) return candidate;
-
-      return resolved;
-    }
-  };
-}
+import { preferBrowserFilesPlugin } from "./src/utils/browser";
 
 const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
 const banner = `/*!
@@ -46,11 +12,12 @@ const banner = `/*!
 
 // Common config shared by both builds
 // Browser version now has NO Node.js polyfills - pure browser code
+
 const commonConfig = {
   input: "./src/index.browser.ts",
-  platform: "browser",
+  platform: "browser" as const,
   tsconfig: "./tsconfig.json",
-  plugins: [preferBrowserFiles()]
+  plugins: [preferBrowserFilesPlugin()]
 };
 
 const copyLicensePlugin = {
@@ -85,7 +52,7 @@ export default defineConfig([
       minify: true,
       entryFileNames: "excelts.esm.min.js"
     },
-    plugins: commonConfig.plugins
+    plugins: [...commonConfig.plugins]
   },
   {
     ...commonConfig,
@@ -98,7 +65,7 @@ export default defineConfig([
       exports: "named",
       entryFileNames: "excelts.iife.js"
     },
-    plugins: commonConfig.plugins
+    plugins: [...commonConfig.plugins]
   },
   {
     ...commonConfig,
@@ -112,6 +79,6 @@ export default defineConfig([
       minify: true,
       entryFileNames: "excelts.iife.min.js"
     },
-    plugins: commonConfig.plugins
+    plugins: [...commonConfig.plugins]
   }
 ]);
