@@ -1042,7 +1042,7 @@ describe("Workbook", () => {
           metric: "sum"
         });
 
-        const pivotFilePath = testFilePath("workbook-pivot-issue5.test");
+        const pivotFilePath = testFilePath("workbook-pivot-rowitems-and-recordcount.test");
         await workbook.xlsx.writeFile(pivotFilePath);
 
         // Read and parse the XML to verify correct structure
@@ -1237,7 +1237,7 @@ describe("Workbook", () => {
           metric: "sum"
         });
 
-        const pivotFilePath = testFilePath("workbook-pivot-issue15.test");
+        const pivotFilePath = testFilePath("workbook-pivot-shared-field-row-and-value.test");
         await workbook.xlsx.writeFile(pivotFilePath);
 
         const buffer = await fsReadFileAsync(pivotFilePath);
@@ -1304,7 +1304,7 @@ describe("Workbook", () => {
           metric: "sum"
         });
 
-        const pivotFilePath = testFilePath("workbook-pivot-issue15-numeric-rows.test");
+        const pivotFilePath = testFilePath("workbook-pivot-numeric-rows.test");
         await workbook.xlsx.writeFile(pivotFilePath);
 
         const buffer = await fsReadFileAsync(pivotFilePath);

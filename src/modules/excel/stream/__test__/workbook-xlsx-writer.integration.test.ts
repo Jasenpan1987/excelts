@@ -41,7 +41,7 @@ describe("WorkbookWriter", () => {
     });
 
     it("hyperlink with query arguments corrupts workbook", async () => {
-      const filename = testFilePath("issue-275.workbook-writer");
+      const filename = testFilePath("hyperlink-query-args.workbook-writer");
       const wb = new WorkbookWriter({
         filename,
         useStyles: true
@@ -65,7 +65,7 @@ describe("WorkbookWriter", () => {
     });
 
     it("special cell values produce a valid file", async () => {
-      const filename = testFilePath("issue-1339.workbook-writer");
+      const filename = testFilePath("special-object-keys.workbook-writer");
       const wb = new WorkbookWriter({
         filename,
         useStyles: true,

@@ -461,7 +461,7 @@ describe("Worksheet", () => {
 
         it("spliceRows remove last row", () => {
           const wb = new Workbook();
-          const ws = wb.addWorksheet("issue-2125");
+          const ws = wb.addWorksheet("splice-rows-remove-last");
           ws.addRows([["1st"], ["2nd"], ["3rd"]]);
 
           ws.spliceRows(ws.rowCount, 1);

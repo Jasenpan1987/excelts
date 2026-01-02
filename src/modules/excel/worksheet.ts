@@ -444,7 +444,7 @@ class Worksheet {
    *
    * If column properties have been defined, they will be cut or moved accordingly
    *
-   * Known Issue: If a splice causes any merged cells to move, the results may be unpredictable
+   * Known limitation: If a splice causes any merged cells to move, the results may be unpredictable
    *
    * Also: If the worksheet has more rows than values in the column inserts,
    * the rows will still be shifted as if the values existed
@@ -697,7 +697,7 @@ class Worksheet {
    * Cut one or more rows (rows below are shifted up)
    * and optionally insert more
    *
-   * Known Issue: If a splice causes any merged cells to move, the results may be unpredictable
+   * Known limitation: If a splice causes any merged cells to move, the results may be unpredictable
    */
   spliceRows(start: number, count: number, ...inserts: RowValues[]): void {
     // same problem as row.splice, except worse.

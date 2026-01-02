@@ -133,7 +133,7 @@ describe("Workbook", () => {
     });
 
     it('removes "vertical tab" and other invalid control characters', async () => {
-      const filename = testFilePath("issue-234.workbook");
+      const filename = testFilePath("invalid-control-chars.workbook");
       const wb = new Workbook();
       const ws = wb.addWorksheet("Sheet1");
 
@@ -150,7 +150,7 @@ describe("Workbook", () => {
     });
 
     it("special cell values produce a valid file", async () => {
-      const filename = testFilePath("issue-703.workbook");
+      const filename = testFilePath("special-object-keys.workbook");
       const wb = new Workbook();
       const ws = wb.addWorksheet("Sheet1");
       const specialValues = [
@@ -187,8 +187,8 @@ describe("Workbook", () => {
     });
 
     it("hyperlink without text does not crash on write", async () => {
-      const sourceFile = excelTestDataPath("test-issue-877.xlsx");
-      const outFile = testFilePath("issue-877.workbook");
+      const sourceFile = excelTestDataPath("hyperlink-without-text.xlsx");
+      const outFile = testFilePath("hyperlink-without-text.workbook");
 
       const wb = new Workbook();
       await wb.xlsx.readFile(sourceFile);
@@ -205,13 +205,13 @@ describe("Workbook", () => {
 
     it("readFile should not throw", async () => {
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-163.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("readfile-no-throw.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
     it("unexpected xml node should not break parsing", async () => {
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-176.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("unexpected-xml-node.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
@@ -226,7 +226,7 @@ describe("Workbook", () => {
       });
 
       it("writes and reads 1904-based workbook", async () => {
-        const filename = testFilePath("issue-219.workbook");
+        const filename = testFilePath("date1904-roundtrip.workbook");
         const wb = new Workbook();
         wb.properties.date1904 = true;
         const ws = wb.addWorksheet("Sheet1");
@@ -244,14 +244,14 @@ describe("Workbook", () => {
 
     it("sheet order is preserved", async () => {
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-257.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("sheet-order.xlsx"));
       expect(wb.worksheets.map(ws => ws.name)).toEqual(["First", "Second"]);
     });
 
     describe("missing r attribute in row/cell elements", () => {
       it("reads xlsx missing r attributes", async () => {
         const wb = new Workbook();
-        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+        await wb.xlsx.readFile(excelTestDataPath("missing-cell-address.xlsx"));
 
         const ws = wb.worksheets[0];
         expect(ws).toBeDefined();
@@ -270,7 +270,7 @@ describe("Workbook", () => {
 
       it("infers cell addresses when r is missing", async () => {
         const wb = new Workbook();
-        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+        await wb.xlsx.readFile(excelTestDataPath("missing-cell-address.xlsx"));
         const ws = wb.worksheets[0];
 
         expect(ws.getCell("A1").value).toBeDefined();
@@ -283,7 +283,7 @@ describe("Workbook", () => {
 
       it("can write back after reading", async () => {
         const wb = new Workbook();
-        await wb.xlsx.readFile(excelTestDataPath("issue-2961-missing-r-attribute.xlsx"));
+        await wb.xlsx.readFile(excelTestDataPath("missing-cell-address.xlsx"));
 
         const buffer = await wb.xlsx.writeBuffer();
         expect(buffer).toBeDefined();
@@ -293,7 +293,7 @@ describe("Workbook", () => {
 
     it("optional autofilter and custom autofilter on tables", async () => {
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-1669.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("table-autofilter-optional.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     });
 
@@ -304,9 +304,9 @@ describe("Workbook", () => {
     });
 
     it("borders for merged cells survive rewrite", async () => {
-      const outFile = testFilePath("issue-623.workbook");
+      const outFile = testFilePath("merged-cell-borders.workbook");
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-623.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("merged-cell-borders.xlsx"));
 
       const assertBorder = (cell: any, borders: Array<"left" | "right" | "top" | "bottom">) => {
         expect(cell.style?.border).toBeTruthy();
@@ -333,8 +333,8 @@ describe("Workbook", () => {
     });
 
     it("malformed comment does not crash on write", async () => {
-      const sourceFile = excelTestDataPath("test-issue-880.xlsx");
-      const outFile = testFilePath("issue-880.workbook");
+      const sourceFile = excelTestDataPath("malformed-comment.xlsx");
+      const outFile = testFilePath("malformed-comment.workbook");
 
       const wb = new Workbook();
       await wb.xlsx.readFile(sourceFile);
@@ -350,7 +350,7 @@ describe("Workbook", () => {
 
     it("table without autofilter model", async () => {
       const wb = new Workbook();
-      await wb.xlsx.readFile(excelTestDataPath("test-issue-988.xlsx"));
+      await wb.xlsx.readFile(excelTestDataPath("table-without-autofilter.xlsx"));
       expect(wb.worksheets.length).toBeGreaterThan(0);
     }, 6000);
 
@@ -402,8 +402,8 @@ describe("Workbook", () => {
     });
 
     describe("many definedNames should not cause OOM", () => {
-      it("loads file with many definedNames without memory issues", async () => {
-        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+      it("loads file with many definedNames without excessive memory use", async () => {
+        const sourceFile = excelTestDataPath("many-defined-names.xlsx");
 
         const wb = new Workbook();
         await wb.xlsx.readFile(sourceFile);
@@ -414,8 +414,8 @@ describe("Workbook", () => {
         expect(definedNamesModel.length).toBeLessThan(1000);
       }, 60000);
 
-      it("loads file from buffer without memory issues", async () => {
-        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+      it("loads file from buffer without excessive memory use", async () => {
+        const sourceFile = excelTestDataPath("many-defined-names.xlsx");
         const buffer = await fs.promises.readFile(sourceFile);
 
         const wb = new Workbook();
@@ -424,7 +424,7 @@ describe("Workbook", () => {
       }, 60000);
 
       it("filters out array constants from definedNames", async () => {
-        const sourceFile = excelTestDataPath("test-issue-2925.xlsx");
+        const sourceFile = excelTestDataPath("many-defined-names.xlsx");
 
         const wb = new Workbook();
         await wb.xlsx.readFile(sourceFile);
@@ -483,7 +483,7 @@ describe("Workbook", () => {
 
       it("inlineStr cell type support", async () => {
         const wb = new Workbook();
-        await wb.xlsx.readFile(excelTestDataPath("test-issue-1575.xlsx"));
+        await wb.xlsx.readFile(excelTestDataPath("inline-string-cells.xlsx"));
 
         const ws = wb.getWorksheet("Sheet1");
         expect(ws.getCell("A1").value).toBe("A");

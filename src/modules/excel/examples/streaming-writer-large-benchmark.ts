@@ -1,7 +1,7 @@
 /**
  * Using WorkbookWriter (streaming) for large data
  *
- * WorkbookWriter writes data to disk incrementally, avoiding memory issues
+ * WorkbookWriter writes data to disk incrementally, reducing peak memory use
  */
 import { WorkbookWriter } from "../../../index";
 

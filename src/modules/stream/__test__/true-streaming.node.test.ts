@@ -4,9 +4,9 @@
  * Uses Node.js-specific APIs to verify TRUE streaming behavior.
  */
 
-import { PassThrough, Readable } from "../../stream";
+import { PassThrough, Readable } from "../index";
 import { beforeAll } from "vitest";
-import { createTrueStreamingTests } from "../../stream/__test__/streaming/true-streaming-tests";
+import { createTrueStreamingTests } from "./streaming/true-streaming-tests";
 
 // Lazy imports
 let WorkbookWriter: any;

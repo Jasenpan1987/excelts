@@ -240,7 +240,7 @@ describe("WorkbookReader", () => {
       const worksheets: any[] = [];
 
       const workbookReader = new WorkbookReader(
-        fs.createReadStream(streamTestDataPath("test-issue-877.xlsx")),
+        fs.createReadStream(streamTestDataPath("hyperlinks-cache.xlsx")),
         {
           worksheets: "emit",
           sharedStrings: "cache",
@@ -288,7 +288,7 @@ describe("WorkbookReader", () => {
       const rows: any[] = [];
 
       const workbookReader = new WorkbookReader(
-        fs.createReadStream(streamTestDataPath("dateIssue.xlsx")),
+        fs.createReadStream(streamTestDataPath("date-styles.xlsx")),
         {
           worksheets: "emit",
           styles: "cache",
@@ -314,7 +314,10 @@ describe("WorkbookReader", () => {
   describe("worksheet names", () => {
     it("should preserve worksheet name on streaming XLSX reader", async () => {
       const names: string[] = [];
-      const workbookReader = new WorkbookReader(streamTestDataPath("test-issue-1364.xlsx"), {});
+      const workbookReader = new WorkbookReader(
+        streamTestDataPath("worksheet-name-preserved.xlsx"),
+        {}
+      );
 
       await new Promise<void>((resolve, reject) => {
         workbookReader.on("worksheet", worksheet => {
