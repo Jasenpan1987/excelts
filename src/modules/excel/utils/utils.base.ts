@@ -4,6 +4,8 @@
  * (Node.js 16+ supports atob/btoa/TextEncoder/TextDecoder globally)
  */
 
+import { isNode } from "./env";
+
 // =============================================================================
 // Base64 utilities (with native Buffer optimization for Node.js)
 // =============================================================================
@@ -14,7 +16,7 @@
  */
 export function base64ToUint8Array(base64: string): Uint8Array {
   // Node.js: use native Buffer (fast, C++ implementation)
-  if (typeof Buffer !== "undefined") {
+  if (isNode()) {
     return Buffer.from(base64, "base64");
   }
   // Browser: use atob
@@ -122,10 +124,16 @@ const xmlDecodingMap: Record<string, string> = {
 };
 
 export function xmlDecode(text: string): string {
+  if (text.indexOf("&") === -1) {
+    return text;
+  }
   return text.replace(/&(#\d+|#x[0-9A-Fa-f]+|\w+);/g, (match: string, entity: string) => {
     if (entity[0] === "#") {
       // Numeric character reference
       const code = entity[1] === "x" ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1));
+      if (Number.isNaN(code)) {
+        return match;
+      }
       return String.fromCodePoint(code);
     }
     return xmlDecodingMap[entity] || match;
@@ -144,12 +152,11 @@ export function xmlEncode(text: string): string {
     return text;
   }
 
-  let result = "";
-  let escape = "";
+  const parts: string[] = [];
   let lastIndex = 0;
-  let i = regexResult.index;
-  for (; i < text.length; i++) {
+  for (let i = regexResult.index; i < text.length; i++) {
     const charCode = text.charCodeAt(i);
+    let escape: string | null = null;
     switch (charCode) {
       case 34: // "
         escape = "&quot;";
@@ -171,24 +178,28 @@ export function xmlEncode(text: string): string {
         break;
       default: {
         if (charCode <= 31 && (charCode <= 8 || (charCode >= 11 && charCode !== 13))) {
+          // Remove invalid control characters
           escape = "";
           break;
         }
         continue;
       }
     }
+
     if (lastIndex !== i) {
-      result += text.substring(lastIndex, i);
+      parts.push(text.substring(lastIndex, i));
     }
     lastIndex = i + 1;
     if (escape) {
-      result += escape;
+      parts.push(escape);
     }
   }
-  if (lastIndex !== i) {
-    return result + text.substring(lastIndex, i);
+
+  if (lastIndex < text.length) {
+    parts.push(text.substring(lastIndex));
   }
-  return result;
+
+  return parts.join("");
 }
 // =============================================================================
 // Parsing utilities
@@ -254,6 +265,15 @@ export function objectFromProps<T = any>(
 
 const textDecoder = new TextDecoder("utf-8");
 
+let latin1Decoder: TextDecoder | undefined;
+try {
+  // Faster base64 encoding path in browsers: decode bytes into a binary string once.
+  // Some environments may not support this encoding.
+  latin1Decoder = new TextDecoder("latin1");
+} catch {
+  latin1Decoder = undefined;
+}
+
 /**
  * Convert a Buffer, ArrayBuffer, or Uint8Array to a UTF-8 string
  * Works in both Node.js and browser environments
@@ -270,10 +290,21 @@ export function bufferToString(chunk: ArrayBuffer | Uint8Array | string): string
  * Uses native Buffer in Node.js, optimized chunked conversion in browser
  */
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
-  // Node.js: use native Buffer (fast, C++ implementation)
-  if (typeof Buffer !== "undefined") {
+  if (isNode()) {
     return Buffer.from(bytes).toString("base64");
   }
+
+  // Browser: fastest path when latin1 TextDecoder exists.
+  // Some environments can still throw on `btoa(...)` (e.g. if decoding yields non-Latin1 chars),
+  // so fall back to a guaranteed-binary string conversion.
+  if (latin1Decoder) {
+    try {
+      return btoa(latin1Decoder.decode(bytes));
+    } catch {
+      // fall through
+    }
+  }
+
   // Browser: chunked String.fromCharCode.apply to avoid stack overflow and reduce string concatenation
   const CHUNK_SIZE = 0x8000; // 32KB chunks
   const chunks: string[] = [];
