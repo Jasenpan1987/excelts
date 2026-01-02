@@ -1,8 +1,5 @@
 /**
  * Unit tests for the SAX XML parser (parse-sax.ts)
- *
- * Based on saxes test suite (https://github.com/lddubeau/saxes)
- * Covers parsing features used by this project.
  */
 
 import { describe } from "vitest";
