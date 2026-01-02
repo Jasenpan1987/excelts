@@ -283,6 +283,8 @@ npx serve .
 
 对于不支持原生 `CompressionStream` API 的旧浏览器（Firefox < 113, Safari < 16.4），ExcelTS 会自动使用内置的纯 JavaScript DEFLATE 实现 - 无需任何配置或 polyfills。
 
+浏览器端不要求必须支持 `crypto.randomUUID()`：ExcelTS 内置了 UUID v4 生成器，并会优先使用 `crypto.getRandomValues()` 作为 fallback。
+
 ## 维护者
 
 本项目由 [CJ (@cjnoname)](https://github.com/cjnoname) 积极维护。

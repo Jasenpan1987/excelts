@@ -283,6 +283,8 @@ Then open `http://localhost:3000/src/modules/excel/examples/browser-smoke.html`.
 
 For older browsers without native `CompressionStream` API (Firefox < 113, Safari < 16.4), ExcelTS automatically uses a built-in pure JavaScript DEFLATE implementation - no configuration or polyfills needed.
 
+ExcelTS does **not** require `crypto.randomUUID()` in browsers; it uses an internal UUID v4 generator with a `crypto.getRandomValues()` fallback.
+
 ## Maintainer
 
 This project is actively maintained by [CJ (@cjnoname)](https://github.com/cjnoname).
