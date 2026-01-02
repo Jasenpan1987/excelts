@@ -1,6 +1,6 @@
 import { BaseXform } from "../base-xform";
 import { CellXform } from "./cell-xform";
-import { parseBoolean } from "../../../utils/utils";
+import { parseBoolean } from "../../../../../utils/utils";
 import { colCache } from "../../../utils/col-cache";
 
 interface RowXformOptions {

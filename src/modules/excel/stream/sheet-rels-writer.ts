@@ -1,4 +1,4 @@
-import { xmlEncode } from "../utils/utils";
+import { xmlEncode } from "../../../utils/utils";
 import { RelType } from "../xlsx/rel-type";
 import { worksheetRelsPath } from "../utils/ooxml-paths";
 

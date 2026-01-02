@@ -15,7 +15,7 @@
  */
 
 import fs from "fs";
-import { fileExists } from "../utils/utils";
+import { fileExists } from "../../../utils/utils";
 import { XLSX as XLSXBase } from "./xlsx.browser";
 import { Parse, type StreamZipEntry as ZipEntry } from "../../archive";
 import { Writable, pipeline } from "../../stream";

@@ -219,7 +219,7 @@ export function isDateFmt(fmt: string | null | undefined): boolean {
     return false;
   }
   // must remove all chars inside quotes and []
-  let cleanFmt = fmt.replace(/\[[^\]]*]/g, "");
+  let cleanFmt = fmt.replace(/\[[^\]]*\]/g, "");
   cleanFmt = cleanFmt.replace(/"[^"]*"/g, "");
   // then check for date formatting chars
   return cleanFmt.match(/[ymdhMsb]+/) !== null;

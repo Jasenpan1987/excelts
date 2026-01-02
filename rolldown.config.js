@@ -40,10 +40,7 @@ const browserAlias = {
 
   // Utility modules - browser versions use Web APIs instead of Node.js APIs
   // Note: stream-buf.ts is now cross-platform (uses EventEmitter from modules/stream)
-  [path.join(srcPath, "modules/excel/utils/utils")]: path.join(
-    srcPath,
-    "modules/excel/utils/utils.browser.ts"
-  ),
+  [path.join(srcPath, "utils/utils")]: path.join(srcPath, "utils/utils.browser.ts"),
   [path.join(srcPath, "modules/excel/utils/encryptor")]: path.join(
     srcPath,
     "modules/excel/utils/encryptor.browser.ts"

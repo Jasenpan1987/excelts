@@ -3,7 +3,7 @@
  */
 
 import crypto from "crypto";
-import { base64ToUint8Array, uint8ArrayToBase64, stringToUtf16Le } from "./utils.base";
+import { base64ToUint8Array, uint8ArrayToBase64, stringToUtf16Le } from "../../../utils/utils.base";
 import { concatUint8Arrays } from "../../stream";
 
 function uint32ToLe(num: number): Uint8Array {

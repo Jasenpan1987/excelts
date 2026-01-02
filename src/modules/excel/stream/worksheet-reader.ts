@@ -6,7 +6,7 @@
 
 import { EventEmitter } from "../../stream";
 import { parseSax } from "../utils/parse-sax";
-import { xmlDecode, isDateFmt, excelToDate } from "../utils/utils";
+import { xmlDecode, isDateFmt, excelToDate } from "../../../utils/utils";
 import { colCache } from "../utils/col-cache";
 import { Dimensions } from "../range";
 import { Row } from "../row";

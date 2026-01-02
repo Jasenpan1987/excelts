@@ -8,7 +8,7 @@ import { Image, type ImageModel } from "./image";
 import { Table, type TableModel } from "./table";
 import { DataValidations } from "./data-validations";
 import { Encryptor } from "./utils/encryptor";
-import { uint8ArrayToBase64 } from "./utils/utils";
+import { uint8ArrayToBase64 } from "../../utils/utils";
 import { makePivotTable, type PivotTable, type PivotTableModel } from "./pivot-table";
 import { copyStyle } from "./utils/copy-style";
 import type { Workbook } from "./workbook";

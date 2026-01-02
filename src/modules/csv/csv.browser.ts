@@ -5,7 +5,7 @@
  * Node.js version (csv.ts) extends this with file system support.
  */
 
-import { DateParser, DateFormatter, type DateFormat } from "../excel/utils/datetime";
+import { DateParser, DateFormatter, type DateFormat } from "../../utils/datetime";
 import { parseCsv, formatCsv, type CsvParseOptions, type CsvFormatOptions } from "./csv-core";
 import { CsvParserStream, CsvFormatterStream, type CsvFormatterStreamOptions } from "./csv-stream";
 import { parseNumberFromCsv, type DecimalSeparator } from "./csv-number";

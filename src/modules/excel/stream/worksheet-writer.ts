@@ -1,7 +1,7 @@
 import { RelType } from "../xlsx/rel-type";
 import { colCache } from "../utils/col-cache";
 import { Encryptor } from "../utils/encryptor";
-import { uint8ArrayToBase64 } from "../utils/utils";
+import { uint8ArrayToBase64 } from "../../../utils/utils";
 import { Dimensions } from "../range";
 import { StringBuf } from "../utils/string-buf";
 import { Row } from "../row";

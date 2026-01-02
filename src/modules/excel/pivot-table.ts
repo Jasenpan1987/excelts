@@ -1,4 +1,4 @@
-import { range, toSortedArray } from "./utils/utils";
+import { range, toSortedArray } from "../../utils/utils";
 import { colCache } from "./utils/col-cache";
 import type { Table } from "./table";
 

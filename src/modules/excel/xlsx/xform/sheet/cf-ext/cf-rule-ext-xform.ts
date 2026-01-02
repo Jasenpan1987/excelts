@@ -2,7 +2,7 @@ import { BaseXform } from "../../base-xform";
 import { CompositeXform } from "../../composite-xform";
 import { DatabarExtXform } from "./databar-ext-xform";
 import { IconSetExtXform } from "./icon-set-ext-xform";
-import { uuidV4 } from "../../../../utils/uuid";
+import { uuidV4 } from "../../../../../../utils/uuid";
 
 const extIcons = {
   "3Triangles": true,

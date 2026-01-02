@@ -10,7 +10,7 @@
  */
 
 import type * as zlibType from "zlib";
-import { isNode } from "../excel/utils/env";
+import { isNode } from "../../utils/env";
 import { crc32JS, crc32UpdateJS, crc32Finalize } from "./crc32.base";
 
 // Lazy-loaded zlib module for Node.js

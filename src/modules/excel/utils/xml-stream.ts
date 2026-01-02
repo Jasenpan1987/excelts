@@ -1,4 +1,4 @@
-import { xmlEncode } from "./utils";
+import { xmlEncode } from "../../../utils/utils";
 
 // constants
 const OPEN_ANGLE = "<";

@@ -31,7 +31,7 @@ import { VmlNotesXform } from "./xform/comment/vml-notes-xform";
 import { theme1Xml } from "./xml/theme1";
 import { RelType } from "./rel-type";
 import { StreamBuf } from "../utils/stream-buf";
-import { bufferToString, base64ToUint8Array } from "../utils/utils";
+import { bufferToString, base64ToUint8Array } from "../../../utils/utils";
 import { StreamingZip, ZipDeflateFile } from "../../archive/streaming-zip";
 import { ZipParser } from "../../archive";
 import { PassThrough, concatUint8Arrays, type IEventEmitter } from "../../stream";

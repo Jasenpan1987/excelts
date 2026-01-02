@@ -9,7 +9,7 @@ import type { Cell } from "../cell";
 import { colCache } from "./col-cache";
 import type { CellValue } from "../types";
 import { format as cellFormat } from "./cell-format";
-import { dateToExcel } from "./utils.base";
+import { dateToExcel } from "../../../utils/utils.base";
 
 /**
  * Check if format is a pure time format (no date components like y, m for month, d)

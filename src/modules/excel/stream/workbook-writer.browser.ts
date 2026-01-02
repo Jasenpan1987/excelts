@@ -10,7 +10,7 @@
 
 import { Zip, ZipDeflate } from "../../archive/streaming-zip";
 import { StreamBuf } from "../utils/stream-buf";
-import { base64ToUint8Array } from "../utils/utils";
+import { base64ToUint8Array } from "../../../utils/utils";
 import { RelType } from "../xlsx/rel-type";
 import { StylesXform } from "../xlsx/xform/style/styles-xform";
 import { SharedStrings } from "../utils/shared-strings";

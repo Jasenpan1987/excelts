@@ -5,7 +5,8 @@ import { playwright } from "@vitest/browser-playwright";
 const archiveDir = path.resolve("./src/modules/archive");
 const streamDir = path.resolve("./src/modules/stream");
 const csvDir = path.resolve("./src/modules/csv");
-const utilsDir = path.resolve("./src/modules/excel/utils");
+const excelUtilsDir = path.resolve("./src/modules/excel/utils");
+const sharedUtilsDir = path.resolve("./src/utils");
 const xlsxDir = path.resolve("./src/modules/excel/xlsx");
 const streamWriterDir = path.resolve("./src/modules/excel/stream");
 
@@ -21,17 +22,21 @@ function browserRedirect(): Plugin {
       "./stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
       "./stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
 
-      "./utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
-      "../utils/encryptor": `${utilsDir}/encryptor.browser.ts`,
+      "./utils/encryptor": `${excelUtilsDir}/encryptor.browser.ts`,
+      "../utils/encryptor": `${excelUtilsDir}/encryptor.browser.ts`,
 
       // excel internals that still import shared modules relatively
       "../../archive/parse": `${archiveDir}/parse.browser.ts`,
-      "../utils/utils": `${utilsDir}/utils.browser.ts`,
-      "./utils/utils": `${utilsDir}/utils.browser.ts`,
-      "../../../utils/utils": `${utilsDir}/utils.browser.ts`
+
+      // Shared utils (node implementation) redirected to browser implementation
+      "../../utils/utils": `${sharedUtilsDir}/utils.browser.ts`,
+      "../../../utils/utils": `${sharedUtilsDir}/utils.browser.ts`,
+      "../../../../utils/utils": `${sharedUtilsDir}/utils.browser.ts`,
+      "../../../../../utils/utils": `${sharedUtilsDir}/utils.browser.ts`
     },
-    "/modules/excel/utils/": {
-      "./utils": `${utilsDir}/utils.browser.ts`
+
+    "/utils/": {
+      "./utils": `${sharedUtilsDir}/utils.browser.ts`
     },
 
     "/modules/archive/": {
@@ -79,6 +84,9 @@ export default defineConfig({
         }
       ]
     },
-    include: ["src/modules/**/__tests__/browser/**/*.test.ts"]
+    include: [
+      "src/modules/**/__tests__/browser/**/*.test.ts",
+      "src/utils/__tests__/browser/**/*.test.ts"
+    ]
   }
 });
