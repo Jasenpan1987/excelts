@@ -103,7 +103,7 @@ export interface WaitingWorksheetEntry {
   entry: any;
 }
 
-export type CommonInput = Uint8Array | ArrayBuffer | Readable;
+export type CommonInput = Uint8Array | ArrayBuffer | Readable | ReadableStream<Uint8Array>;
 
 export interface WorkbookReaderOptions {
   worksheets?: "emit" | "ignore";
@@ -202,15 +202,38 @@ export abstract class WorkbookReaderBase<
     if (input instanceof Readable) {
       return input;
     }
+
+    // Accept Web ReadableStream (browser fetch() body, Node 18+ fetch(), etc.)
+    if (
+      input &&
+      typeof input === "object" &&
+      typeof (input as unknown as ReadableStream<Uint8Array>).getReader === "function"
+    ) {
+      const fromWeb = (Readable as any).fromWeb as
+        | undefined
+        | ((stream: ReadableStream<Uint8Array>) => Readable);
+      if (typeof fromWeb === "function") {
+        return fromWeb(input as unknown as ReadableStream<Uint8Array>);
+      }
+
+      // Browser wrapper supports `{ stream }` constructor option.
+      // Node's Readable does not, so this is best-effort.
+      try {
+        return new (Readable as any)({
+          stream: input as unknown as ReadableStream<Uint8Array>
+        });
+      } catch {
+        throw new Error("Could not recognise input: ReadableStream");
+      }
+    }
+
     let data: unknown = input;
     if (data instanceof ArrayBuffer) {
       data = new Uint8Array(data);
     }
     if (data instanceof Uint8Array) {
-      const readable = new Readable();
-      readable.push(data);
-      readable.push(null);
-      return readable;
+      // Cross-platform: both Node's Readable and our browser Readable implement `.from()`.
+      return (Readable as any).from([data]) as Readable;
     }
     throw new Error(`Could not recognise input: ${input}`);
   }

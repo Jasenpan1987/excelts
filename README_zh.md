@@ -15,7 +15,7 @@ ExcelTS 是现代化的 TypeScript Excel 工作簿管理器，具有以下特性
 - ✅ **ESM 优先** - 原生 ES Module 支持，兼容 CommonJS
 - ✅ **Node 20+** - 针对现代 Node.js 版本优化
 - ✅ **命名导出** - 所有导出都是命名导出，更好的 tree-shaking
-- ✅ **广泛浏览器支持** - 支持 Chrome 85+、Firefox 79+、Safari 14+，内置兼容方案
+- ✅ **广泛浏览器支持** - 支持 Chrome 89+、Firefox 102+、Safari 14.1+（对缺失 `CompressionStream` 有内置 fallback）
 
 ## 翻译
 
@@ -43,7 +43,10 @@ sheet.addRow(["张三", 30, "zhang@example.com"]);
 sheet.addRow(["李四", 25, "li@example.com"]);
 
 // 保存文件
+// 仅 Node.js：写入到文件路径
 await workbook.xlsx.writeFile("output.xlsx");
+
+// 浏览器：使用 `writeBuffer()` 并保存为 Blob（见「浏览器支持」章节）
 ```
 
 ### 读取工作簿
@@ -52,7 +55,10 @@ await workbook.xlsx.writeFile("output.xlsx");
 import { Workbook } from "@cj-tech-master/excelts";
 
 const workbook = new Workbook();
+// 仅 Node.js：从文件路径读取
 await workbook.xlsx.readFile("input.xlsx");
+
+// 浏览器：使用 `xlsx.load(arrayBuffer)`（见「浏览器支持」章节）
 
 const worksheet = workbook.getWorksheet(1);
 worksheet.eachRow((row, rowNumber) => {
@@ -106,9 +112,13 @@ cell.fill = {
   - 数据保护
   - 注释和批注
 
-## 流式 API（Node.js）
+## 流式 API
 
 处理大型 Excel 文件时无需将整个文件加载到内存中，ExcelTS 提供了流式读写 API。
+
+- **Node.js**：`WorkbookReader` 支持从文件路径读取；`WorkbookWriter` 支持写入到 `filename`。
+- **浏览器**：读取使用 `Uint8Array` / `ArrayBuffer` / Web `ReadableStream<Uint8Array>`；写入使用 Web `WritableStream<Uint8Array>`。
+- 说明：ExcelTS 不再从主入口 re-export 内部那套 stream 工具类（如 `Readable`、`Writable`）。建议直接使用标准 Web Streams（浏览器/Node 20+）或 Node.js 原生 streams。
 
 ### 流式读取器
 
@@ -117,7 +127,7 @@ cell.fill = {
 ```javascript
 import { WorkbookReader } from "@cj-tech-master/excelts";
 
-// 从文件路径读取
+// Node.js：从文件路径读取
 const reader = new WorkbookReader("large-file.xlsx", {
   worksheets: "emit", // 触发工作表事件
   sharedStrings: "cache", // 缓存共享字符串以获取单元格值
@@ -133,6 +143,63 @@ for await (const worksheet of reader) {
 }
 ```
 
+### Web Streams（Node.js 20+ 与浏览器）
+
+`WorkbookWriter` 支持写入 Web `WritableStream<Uint8Array>`，`WorkbookReader` 支持从 Web `ReadableStream<Uint8Array>` 读取。
+
+这里直接使用标准 Web Streams API，**不需要**从 ExcelTS 额外导入一堆 stream 工具类。
+
+- 可运行完整示例: [src/modules/excel/examples/web-streams-reader-writer.ts](src/modules/excel/examples/web-streams-reader-writer.ts)
+
+本地运行（Node.js 20+）:
+
+```bash
+npx tsx src/modules/excel/examples/web-streams-reader-writer.ts
+```
+
+最小端到端示例:
+
+```javascript
+import { WorkbookWriter, WorkbookReader } from "@cj-tech-master/excelts";
+
+// 1) 写入工作簿 -> Web WritableStream
+const chunks = [];
+const writable = new WritableStream({
+  write(chunk) {
+    chunks.push(chunk);
+  }
+});
+
+const writer = new WorkbookWriter({ stream: writable });
+const sheet = writer.addWorksheet("Sheet1");
+sheet.addRow(["Name", "Score"]).commit();
+sheet.addRow(["Alice", 98]).commit();
+await sheet.commit();
+await writer.commit();
+
+// 2) 读取工作簿 <- Web ReadableStream
+const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+let offset = 0;
+for (const c of chunks) {
+  bytes.set(c, offset);
+  offset += c.length;
+}
+
+const readable = new ReadableStream({
+  start(controller) {
+    controller.enqueue(bytes);
+    controller.close();
+  }
+});
+
+const reader = new WorkbookReader(readable, { worksheets: "emit" });
+for await (const ws of reader) {
+  for await (const row of ws) {
+    console.log(row.values);
+  }
+}
+```
+
 ### 流式写入器
 
 逐行写入大型 XLSX 文件：
@@ -140,6 +207,7 @@ for await (const worksheet of reader) {
 ```javascript
 import { WorkbookWriter } from "@cj-tech-master/excelts";
 
+// Node.js：写入到 filename
 const workbook = new WorkbookWriter({
   filename: "output.xlsx",
   useSharedStrings: true,

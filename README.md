@@ -15,7 +15,7 @@ ExcelTS is a modern TypeScript Excel workbook manager with:
 - ✅ **ESM First** - Native ES Module support with CommonJS compatibility
 - ✅ **Node 20+** - Optimized for modern Node.js versions
 - ✅ **Named Exports** - All exports are named for better tree-shaking
-- ✅ **Broad Browser Support** - Works in Chrome 85+, Firefox 79+, Safari 14+ with built-in polyfills
+- ✅ **Broad Browser Support** - Works in Chrome 89+, Firefox 102+, Safari 14.1+ (with built-in fallbacks for missing `CompressionStream`)
 
 ## Translations
 
@@ -43,7 +43,10 @@ sheet.addRow(["John Doe", 30, "john@example.com"]);
 sheet.addRow(["Jane Smith", 25, "jane@example.com"]);
 
 // Save to file
+// Node.js only: write to a file path
 await workbook.xlsx.writeFile("output.xlsx");
+
+// Browser: use `writeBuffer()` and save as a Blob (see the Browser Support section)
 ```
 
 ### Reading a Workbook
@@ -52,7 +55,10 @@ await workbook.xlsx.writeFile("output.xlsx");
 import { Workbook } from "@cj-tech-master/excelts";
 
 const workbook = new Workbook();
+// Node.js only: read from a file path
 await workbook.xlsx.readFile("input.xlsx");
+
+// Browser: use `xlsx.load(arrayBuffer)` (see the Browser Support section)
 
 const worksheet = workbook.getWorksheet(1);
 worksheet.eachRow((row, rowNumber) => {
@@ -106,9 +112,13 @@ cell.fill = {
   - Data protection
   - Comments and notes
 
-## Streaming API (Node.js)
+## Streaming API
 
 For processing large Excel files without loading them entirely into memory, ExcelTS provides streaming reader and writer APIs.
+
+- **Node.js**: `WorkbookReader` supports reading from a file path, and `WorkbookWriter` supports writing to a filename.
+- **Browsers**: use `Uint8Array` / `ArrayBuffer` / Web `ReadableStream<Uint8Array>` for reading, and Web `WritableStream<Uint8Array>` for writing.
+- Note: ExcelTS does not re-export the internal stream utility surface (e.g. `Readable`, `Writable`). Prefer standard Web Streams (browser/Node 20+) or Node.js streams.
 
 ### Streaming Reader
 
@@ -117,7 +127,7 @@ Read large XLSX files with minimal memory usage:
 ```javascript
 import { WorkbookReader } from "@cj-tech-master/excelts";
 
-// Read from file path
+// Node.js: read from file path
 const reader = new WorkbookReader("large-file.xlsx", {
   worksheets: "emit", // emit worksheet events
   sharedStrings: "cache", // cache shared strings for cell values
@@ -140,6 +150,7 @@ Write large XLSX files row by row:
 ```javascript
 import { WorkbookWriter } from "@cj-tech-master/excelts";
 
+// Node.js: write to filename
 const workbook = new WorkbookWriter({
   filename: "output.xlsx",
   useSharedStrings: true,
@@ -156,6 +167,63 @@ for (let i = 0; i < 1000000; i++) {
 // Commit worksheet and finalize
 sheet.commit();
 await workbook.commit();
+```
+
+### Web Streams (Node.js 20+ and Browsers)
+
+`WorkbookWriter` can write to a Web `WritableStream<Uint8Array>`, and `WorkbookReader` can read from a Web `ReadableStream<Uint8Array>`.
+
+This does **not** require importing any extra stream utility surface from ExcelTS; it uses the standard Web Streams API.
+
+- Full runnable example: [src/modules/excel/examples/web-streams-reader-writer.ts](src/modules/excel/examples/web-streams-reader-writer.ts)
+
+Run locally (Node.js 20+):
+
+```bash
+npx tsx src/modules/excel/examples/web-streams-reader-writer.ts
+```
+
+Minimal end-to-end snippet:
+
+```javascript
+import { WorkbookWriter, WorkbookReader } from "@cj-tech-master/excelts";
+
+// 1) Write workbook -> Web WritableStream
+const chunks = [];
+const writable = new WritableStream({
+  write(chunk) {
+    chunks.push(chunk);
+  }
+});
+
+const writer = new WorkbookWriter({ stream: writable });
+const sheet = writer.addWorksheet("Sheet1");
+sheet.addRow(["Name", "Score"]).commit();
+sheet.addRow(["Alice", 98]).commit();
+await sheet.commit();
+await writer.commit();
+
+// 2) Read workbook <- Web ReadableStream
+const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+let offset = 0;
+for (const c of chunks) {
+  bytes.set(c, offset);
+  offset += c.length;
+}
+
+const readable = new ReadableStream({
+  start(controller) {
+    controller.enqueue(bytes);
+    controller.close();
+  }
+});
+
+const reader = new WorkbookReader(readable, { worksheets: "emit" });
+for await (const ws of reader) {
+  for await (const row of ws) {
+    console.log(row.values);
+  }
+}
 ```
 
 ## CSV Support

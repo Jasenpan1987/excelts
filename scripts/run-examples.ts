@@ -63,6 +63,11 @@ const examples: ExampleTest[] = [
     description: "Test minimal workbook output",
     outputFiles: ["src/modules/excel/examples/data/tiny-workbook.xlsx"],
     args: ["src/modules/excel/examples/data/tiny-workbook.xlsx"]
+  },
+  {
+    file: "src/modules/excel/examples/web-streams-reader-writer.ts",
+    description: "Web Streams: writer -> reader roundtrip",
+    outputFiles: []
   }
 ];
 
