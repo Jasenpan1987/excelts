@@ -74,7 +74,7 @@ const browserAlias = {
 // Browser version now has NO Node.js polyfills - pure browser code
 const commonConfig = {
   input: "./src/index.browser.ts",
-  external: ["@aws-sdk/client-s3"],
+  external: [],
   platform: "browser",
   tsconfig: "./tsconfig.json",
   resolve: {

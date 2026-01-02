@@ -775,7 +775,7 @@ describe("Workbook", () => {
       const ws = wb.addWorksheet("Hello");
       ws.getCell("A1").value = "World!";
       wb.company = "Cyber Sapiens, Ltd";
-      wb.manager = "Guyon Roche";
+      wb.manager = "Test Manager";
       return wb.xlsx
         .writeFile(TEST_XLSX_FILE_NAME)
         .then(() => {

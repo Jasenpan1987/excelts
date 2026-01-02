@@ -6,7 +6,7 @@
 
 ## 关于本项目
 
-ExcelTS 是 [ExcelJS](https://github.com/exceljs/exceljs) 的现代化版本，具有以下特性:
+ExcelTS 是现代化的 TypeScript Excel 工作簿管理器，具有以下特性:
 
 - 🚀 **零运行时依赖** - 纯 TypeScript 实现，无任何外部包依赖
 - ✅ **完整的 TypeScript 支持** - 完整的类型定义和现代 TypeScript 模式
@@ -23,8 +23,9 @@ ExcelTS 是 [ExcelJS](https://github.com/exceljs/exceljs) 的现代化版本，�
 
 ## 安装
 
-````bash
+```bash
 npm install @cj-tech-master/excelts
+```
 
 ## 快速开始
 
@@ -43,7 +44,7 @@ sheet.addRow(["李四", 25, "li@example.com"]);
 
 // 保存文件
 await workbook.xlsx.writeFile("output.xlsx");
-````
+```
 
 ### 读取工作簿
 
@@ -317,8 +318,6 @@ npx serve .
 - 条件格式
 - 文件输入输出
 
-API 与原始 ExcelJS 保持高度兼容。
-
 ## 贡献指南
 
 欢迎贡献！请随时提交 Pull Request。
@@ -349,19 +348,13 @@ API 与原始 ExcelJS 保持高度兼容。
 
 MIT License
 
-基于 [ExcelJS](https://github.com/exceljs/exceljs) 由 [Guyon Roche](https://github.com/guyonroche) 创建
+详见 LICENSE。
 
-## 致谢
-
-本项目是 ExcelJS 的现代化分支。原始实现的所有功劳归于：
-
-- **Guyon Roche** - ExcelJS 原作者
-- 所有 [ExcelJS 贡献者](https://github.com/exceljs/exceljs/graphs/contributors)
+第三方软件的声明与归属信息请见 THIRD_PARTY_NOTICES.md。
 
 ## 链接
 
 - [GitHub 仓库](https://github.com/cjnoname/excelts)
-- [原始 ExcelJS](https://github.com/exceljs/exceljs)
 - [问题跟踪](https://github.com/cjnoname/excelts/issues)
 
 ## 更新日志

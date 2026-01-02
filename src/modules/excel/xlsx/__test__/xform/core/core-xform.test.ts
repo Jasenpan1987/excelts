@@ -13,8 +13,8 @@ const expectations: any[] = [
     title: "core.xml",
     create: () => new CoreXform(),
     preparedModel: {
-      creator: "Guyon Roche",
-      lastModifiedBy: "Guyon Roche",
+      creator: "Test Creator",
+      lastModifiedBy: "Test Creator",
       created: new Date("2016-04-20T16:26:46Z"),
       modified: new Date("2016-05-12T06:52:49Z")
     },
@@ -28,13 +28,13 @@ const expectations: any[] = [
     title: "core.xml",
     create: () => new CoreXform(),
     preparedModel: {
-      creator: "Guyon Roche",
+      creator: "Test Creator",
       title: "My Little Xlsx",
       subject: "An Xlsx about Xlsxs",
       description: "A lot of stuff",
       keywords: "xlsx,test",
       category: "unit test material",
-      lastModifiedBy: "Guyon Roche",
+      lastModifiedBy: "Test Creator",
       revision: 1,
       created: new Date("2016-04-20T16:26:46Z"),
       modified: new Date("2016-05-12T06:52:49Z")
@@ -49,8 +49,8 @@ const expectations: any[] = [
     title: "core.xml - with cp:lastPrinted",
     create: () => new CoreXform(),
     preparedModel: {
-      creator: "Guyon Roche",
-      lastModifiedBy: "Guyon Roche",
+      creator: "Test Creator",
+      lastModifiedBy: "Test Creator",
       lastPrinted: new Date("2016-08-16T19:56:07Z"),
       created: new Date("2016-04-20T16:26:46Z"),
       modified: new Date("2016-05-12T06:52:49Z")
@@ -65,8 +65,8 @@ const expectations: any[] = [
     title: "core.xml - with cp:contentStatus",
     create: () => new CoreXform(),
     preparedModel: {
-      creator: "Guyon Roche",
-      lastModifiedBy: "Guyon Roche",
+      creator: "Test Creator",
+      lastModifiedBy: "Test Creator",
       contentStatus: "Final",
       created: new Date("2016-04-20T16:26:46Z"),
       modified: new Date("2016-05-12T06:52:49Z")

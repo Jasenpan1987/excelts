@@ -6,7 +6,7 @@ Modern TypeScript Excel Workbook Manager - Read, manipulate and write spreadshee
 
 ## About This Project
 
-ExcelTS is a modernized fork of [ExcelJS](https://github.com/exceljs/exceljs) with:
+ExcelTS is a modern TypeScript Excel workbook manager with:
 
 - 🚀 **Zero Runtime Dependencies** - Pure TypeScript implementation with no external packages
 - ✅ **Full TypeScript Support** - Complete type definitions and modern TypeScript patterns
@@ -318,8 +318,6 @@ For detailed API documentation, please refer to the comprehensive documentation 
 - Conditional Formatting
 - File I/O
 
-The API remains largely compatible with the original ExcelJS.
-
 ## Contributing Guidelines
 
 Contributions are welcome! Please feel free to submit a Pull Request.
@@ -350,19 +348,13 @@ If you need help or have questions:
 
 MIT License
 
-Based on [ExcelJS](https://github.com/exceljs/exceljs) by [Guyon Roche](https://github.com/guyonroche)
+See LICENSE.
 
-## Credits
-
-This project is a fork of ExcelJS with modernization improvements. All credit for the original implementation goes to:
-
-- **Guyon Roche** - Original author of ExcelJS
-- All [ExcelJS contributors](https://github.com/exceljs/exceljs/graphs/contributors)
+Third-party software notices and attributions are provided in THIRD_PARTY_NOTICES.md.
 
 ## Links
 
 - [GitHub Repository](https://github.com/cjnoname/excelts)
-- [Original ExcelJS](https://github.com/exceljs/exceljs)
 - [Issue Tracker](https://github.com/cjnoname/excelts/issues)
 
 ## Changelog

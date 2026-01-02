@@ -11,13 +11,6 @@
     "name": "cjnoname",
     "email": "powerfulj87@gmail.com"
   },
-  "contributors": [
-    {
-      "name": "Guyon Roche",
-      "email": "guyon@live.com",
-      "url": "https://github.com/guyonroche"
-    }
-  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/cjnoname/excelts.git"
@@ -56,6 +49,7 @@
   "files": [
     "dist",
     "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
     "README.md",
     "README_zh.md"
   ],
@@ -89,7 +83,6 @@
     "csv",
     "spreadsheet",
     "workbook",
-    "exceljs",
     "font",
     "border",
     "fill",

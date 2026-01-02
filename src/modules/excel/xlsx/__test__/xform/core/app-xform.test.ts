@@ -26,7 +26,7 @@ const expectations = [
     preparedModel: {
       worksheets: [{ name: "Sheet1" }, { name: "Sheet2" }],
       company: "Cyber Sapiens, Ltd.",
-      manager: "Guyon Roche"
+      manager: "Test Manager"
     },
     xml: readFileSync(join(__dirname, "./data/app.02.xml")).toString().replace(/\r\n/g, "\n"),
     tests: ["render", "renderIn"]
