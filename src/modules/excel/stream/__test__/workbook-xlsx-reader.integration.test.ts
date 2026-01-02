@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import { testUtils } from "../../__test__/shared";
 import { ValueType, Workbook, WorkbookReader, WorkbookWriter } from "../../../../index";
-import { makeTestDataPath, testFilePath } from "../../utils/test";
+import { makeTestDataPath, testFilePath } from "../../../../test/utils";
 
 const streamTestDataPath = makeTestDataPath(import.meta.url, "./data");
 

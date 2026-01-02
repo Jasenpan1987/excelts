@@ -14,7 +14,7 @@ const PIVOT_TABLE_FILEPATHS = [
   "xl/pivotTables/_rels/pivotTable1.xml.rels"
 ];
 
-import { testFilePath } from "../utils/test";
+import { testFilePath } from "../../../test/utils";
 
 const TEST_XLSX_FILEPATH = testFilePath("workbook-pivot.test");
 const TEST_XLSX_TABLE_FILEPATH = testFilePath("workbook-pivot-table.test");

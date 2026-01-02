@@ -13,7 +13,7 @@
     "node_modules",
     "**/*.d.ts",
     "**/*.test.ts",
-    "src/__test__",
+    "src/test",
     "src/examples",
     "vitest.config.ts",
     "vitest.browser.config.ts",

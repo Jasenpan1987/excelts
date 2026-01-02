@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { testUtils } from "../../__test__/shared";
-import { testFilePath } from "../../utils/test";
+import { testFilePath } from "../../../../test/utils";
 import { Workbook, WorkbookWriter, ValueType } from "../../../../index";
 
 const CONCATENATE_HELLO_WORLD = 'CONCATENATE("Hello", ", ", "World!")';

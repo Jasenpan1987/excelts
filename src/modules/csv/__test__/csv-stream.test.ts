@@ -11,7 +11,7 @@ import path from "path";
 import { Readable, Writable, pipeline } from "../../stream";
 import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
 import { Workbook } from "../../excel/workbook";
-import { testOutDir } from "../../excel/utils/test";
+import { testOutDir } from "../../../test/utils";
 
 // Test output directory - uses the standard test output folder
 const testDir = testOutDir();

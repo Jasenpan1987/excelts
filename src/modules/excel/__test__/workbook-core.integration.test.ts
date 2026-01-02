@@ -3,7 +3,7 @@ import fs from "fs";
 import { testUtils } from "./shared";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
 import { ValueType } from "../enums";
-import { makeTestDataPath, testFilePath } from "../utils/test";
+import { makeTestDataPath, testFilePath } from "../../../test/utils";
 import { extractAll } from "../../archive/extract";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");

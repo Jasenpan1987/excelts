@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Workbook, ValueType } from "../../../index";
-import { testFilePath } from "../../excel/utils/test";
+import { testFilePath } from "../../../test/utils";
 
 describe("Workbook", () => {
   describe("CSV", () => {
