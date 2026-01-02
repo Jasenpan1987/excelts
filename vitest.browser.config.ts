@@ -79,6 +79,6 @@ export default defineConfig({
         }
       ]
     },
-    include: ["src/modules/**/__test__/browser/**/*.test.ts"]
+    include: ["src/modules/**/__tests__/browser/**/*.test.ts"]
   }
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { copyStyle } from "../copy-style";
-import { styles } from "../../__test__/shared/styles";
+import { styles } from "../../__tests__/shared/styles";
 
 const style1 = {
   numFmt: styles.numFmts.numFmt1,

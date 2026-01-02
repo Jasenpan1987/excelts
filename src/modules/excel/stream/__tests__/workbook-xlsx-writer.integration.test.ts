@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import { promisify } from "util";
-import { testUtils } from "../../__test__/shared";
+import { testUtils } from "../../__tests__/shared";
 import { Workbook, WorkbookWriter } from "../../../../index";
 import { makeTestDataPath, testFilePath } from "../../../../test/utils";
 

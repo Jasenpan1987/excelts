@@ -324,7 +324,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ### Before Submitting a PR
 
-1. **Bug Fixes**: Add a unit-test or integration-test (in the `src/__test__` folder) that reproduces the issue
+1. **Bug Fixes**: Add a unit-test or integration-test (in `src/**/__tests__`) that reproduces the issue
 2. **New Features**: Open an issue first to discuss the feature and implementation approach
 3. **Documentation**: Update relevant documentation and type definitions
 4. **Code Style**: Follow the existing code style and pass all linters (`npm run lint`)

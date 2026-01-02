@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "../../__test__/shared";
+import { testUtils } from "../../__tests__/shared";
 import { testFilePath } from "../../../../test/utils";
 import { Workbook, WorkbookWriter, ValueType } from "../../../../index";
 
