@@ -13,7 +13,7 @@ import {
   createTransform,
   stringToUint8Array,
   uint8ArrayToString
-} from "../index";
+} from "@stream";
 
 /**
  * Example 1: Using createTransform for custom transformation

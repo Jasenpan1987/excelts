@@ -1,10 +1,10 @@
-import { PassThrough } from "../../../../stream";
+import { PassThrough } from "@stream";
 import { expect } from "vitest";
-import { CompyXform } from "./compy-xform";
-import { parseSax } from "../../../utils/parse-sax";
-import { XmlStream } from "../../../utils/xml-stream";
-import { BooleanXform } from "../../xform/simple/boolean-xform";
-import { cloneDeep } from "../../../utils/under-dash";
+import { CompyXform } from "@excel/xlsx/__tests__/xform/compy-xform";
+import { parseSax } from "@excel/utils/parse-sax";
+import { XmlStream } from "@excel/utils/xml-stream";
+import { BooleanXform } from "@excel/xlsx/xform/simple/boolean-xform";
+import { cloneDeep } from "@excel/utils/under-dash";
 
 /**
  * Decode XML entities

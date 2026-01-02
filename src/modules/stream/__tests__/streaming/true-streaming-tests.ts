@@ -24,7 +24,7 @@ import {
   generateLargeText,
   assertTrueStreaming,
   type PhaseLog
-} from "./streaming-test-base";
+} from "@stream/__tests__/streaming/streaming-test-base";
 
 // ============================================================================
 // Test Configuration

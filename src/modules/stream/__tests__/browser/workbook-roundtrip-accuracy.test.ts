@@ -3,7 +3,7 @@
  */
 
 import { beforeAll } from "vitest";
-import { createWorkbookRoundtripAccuracyTests } from "../streaming/workbook-roundtrip-accuracy-tests";
+import { createWorkbookRoundtripAccuracyTests } from "@stream/__tests__/streaming/workbook-roundtrip-accuracy-tests";
 
 let WorkbookWriter: any;
 let WorkbookReader: any;

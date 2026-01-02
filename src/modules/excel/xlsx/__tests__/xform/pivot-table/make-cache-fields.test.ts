@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Workbook } from "../../../../workbook";
+import { Workbook } from "@excel/workbook";
 
 describe("makeCacheFields", () => {
   describe("field categorization", () => {

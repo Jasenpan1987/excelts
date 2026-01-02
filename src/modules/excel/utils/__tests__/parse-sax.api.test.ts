@@ -3,8 +3,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import type { SaxesTagPlain } from "../parse-sax";
-import { SaxesParser } from "../parse-sax";
+import type { SaxesTagPlain } from "@excel/utils/parse-sax";
+import { SaxesParser } from "@excel/utils/parse-sax";
 
 describe("SaxesParser", () => {
   describe("API", () => {

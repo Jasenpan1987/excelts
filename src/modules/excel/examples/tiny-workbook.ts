@@ -1,4 +1,4 @@
-import { HrStopwatch } from "./utils/hr-stopwatch";
+import { HrStopwatch } from "@excel/examples/utils/hr-stopwatch";
 import { Workbook } from "../../../index";
 
 const filename = process.argv[2];

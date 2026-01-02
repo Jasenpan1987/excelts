@@ -4,7 +4,7 @@
  * (Node.js 16+ supports atob/btoa/TextEncoder/TextDecoder globally)
  */
 
-import { isNode } from "./env";
+import { isNode } from "@utils/env";
 
 // =============================================================================
 // Base64 utilities (with native Buffer optimization for Node.js)

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { parseSax } from "../parse-sax";
+import { parseSax } from "@excel/utils/parse-sax";
 
 describe("parseSax", () => {
   // Helper to convert array to async iterable

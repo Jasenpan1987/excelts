@@ -1,6 +1,6 @@
-import conditionalFormattingJson from "./data/conditional-formatting.json" with { type: "json" };
+import conditionalFormattingJson from "@excel/__tests__/shared/data/conditional-formatting.json" with { type: "json" };
 import { expect } from "vitest";
-import { fix } from "./tools";
+import { fix } from "@excel/__tests__/shared/tools";
 
 const self = {
   conditionalFormattings: fix(conditionalFormattingJson),

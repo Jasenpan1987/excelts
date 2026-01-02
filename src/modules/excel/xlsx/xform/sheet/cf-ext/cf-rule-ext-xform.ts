@@ -1,8 +1,8 @@
-import { BaseXform } from "../../base-xform";
-import { CompositeXform } from "../../composite-xform";
-import { DatabarExtXform } from "./databar-ext-xform";
-import { IconSetExtXform } from "./icon-set-ext-xform";
-import { uuidV4 } from "../../../../../../utils/uuid";
+import { BaseXform } from "@excel/xlsx/xform/base-xform";
+import { CompositeXform } from "@excel/xlsx/xform/composite-xform";
+import { DatabarExtXform } from "@excel/xlsx/xform/sheet/cf-ext/databar-ext-xform";
+import { IconSetExtXform } from "@excel/xlsx/xform/sheet/cf-ext/icon-set-ext-xform";
+import { uuidV4 } from "@utils/uuid";
 
 const extIcons = {
   "3Triangles": true,

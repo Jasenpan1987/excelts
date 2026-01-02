@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { xmlEncode } from "../utils";
+import { xmlEncode } from "@utils/utils";
 
 describe("xmlEncode", () => {
   it("encodes xml text", () => {

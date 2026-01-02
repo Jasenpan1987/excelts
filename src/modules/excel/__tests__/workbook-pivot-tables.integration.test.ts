@@ -3,7 +3,7 @@ import fs from "fs";
 import { promisify } from "util";
 
 const fsReadFileAsync = promisify(fs.readFile);
-import { ZipParser } from "../../archive/zip-parser";
+import { ZipParser } from "@archive/zip-parser";
 import { Workbook } from "../../../index";
 
 const PIVOT_TABLE_FILEPATHS = [
@@ -14,7 +14,7 @@ const PIVOT_TABLE_FILEPATHS = [
   "xl/pivotTables/_rels/pivotTable1.xml.rels"
 ];
 
-import { testFilePath } from "../../../test/utils";
+import { testFilePath } from "@test/utils";
 
 const TEST_XLSX_FILEPATH = testFilePath("workbook-pivot.test");
 const TEST_XLSX_TABLE_FILEPATH = testFilePath("workbook-pivot-table.test");

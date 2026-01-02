@@ -1,6 +1,6 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { PhoneticTextXform } from "../../../xform/strings/phonetic-text-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { PhoneticTextXform } from "@excel/xlsx/xform/strings/phonetic-text-xform";
 
 const expectations = [
   {

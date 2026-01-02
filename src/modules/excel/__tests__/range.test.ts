@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Range } from "../range";
+import { Range } from "@excel/range";
 
 describe("Range", () => {
   function check(

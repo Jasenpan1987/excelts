@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createWritable, createPassThrough, stringToUint8Array } from "../index";
+import { createWritable, createPassThrough, stringToUint8Array } from "@stream";
 
 describe("stream factories (Node)", () => {
   it("createWritable should receive written chunks", async () => {

@@ -1,8 +1,8 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { CellXform } from "../../../xform/sheet/cell-xform";
-import { SharedStringsXform } from "../../../xform/strings/shared-strings-xform";
-import { Enums } from "../../../../enums";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { CellXform } from "@excel/xlsx/xform/sheet/cell-xform";
+import { SharedStringsXform } from "@excel/xlsx/xform/strings/shared-strings-xform";
+import { Enums } from "@excel/enums";
 
 const fakeStyles = {
   addStyleModel(style: any, effectiveType: any) {

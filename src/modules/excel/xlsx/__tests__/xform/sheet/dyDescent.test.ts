@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { SheetFormatPropertiesXform } from "../../../xform/sheet/sheet-format-properties-xform";
-import { XmlStream } from "../../../../utils/xml-stream";
+import { SheetFormatPropertiesXform } from "@excel/xlsx/xform/sheet/sheet-format-properties-xform";
+import { XmlStream } from "@excel/utils/xml-stream";
 
 describe("dyDescent behavior", () => {
   describe("1. New worksheet creation - should NOT have dyDescent unless explicitly provided", () => {

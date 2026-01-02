@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isEqual } from "../under-dash";
+import { isEqual } from "@excel/utils/under-dash";
 import util from "util";
 
 describe("under-dash", () => {

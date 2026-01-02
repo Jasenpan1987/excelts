@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Workbook } from "../../../index";
-import type { DataValidationWithFormulae } from "../types";
+import type { DataValidationWithFormulae } from "@excel/types";
 import fs from "fs";
 import path from "path";
-import { testOutDir } from "../../../test/utils";
+import { testOutDir } from "@test/utils";
 
 describe("DataValidation Large Range Performance", () => {
   let tempDir: string;

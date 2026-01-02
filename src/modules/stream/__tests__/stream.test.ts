@@ -13,7 +13,7 @@ import {
   createNullWritable,
   createTransform,
   createReadableFromArray
-} from "../index";
+} from "@stream";
 
 // =============================================================================
 // Node.js-Specific Tests (Not applicable to browser)

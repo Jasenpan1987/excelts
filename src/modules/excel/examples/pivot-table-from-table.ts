@@ -10,7 +10,7 @@
 // --------------------------------------------------
 
 import { Workbook } from "../../../index";
-import { HrStopwatch } from "./utils/hr-stopwatch";
+import { HrStopwatch } from "@excel/examples/utils/hr-stopwatch";
 
 function main(filepath: string) {
   const workbook = new Workbook();

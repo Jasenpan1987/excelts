@@ -1,6 +1,6 @@
 import { Workbook } from "../../../index";
 import type { Fill } from "../../../index";
-import { HrStopwatch } from "./utils/hr-stopwatch";
+import { HrStopwatch } from "@excel/examples/utils/hr-stopwatch";
 
 const [, , filename] = process.argv;
 

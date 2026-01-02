@@ -1,72 +1,44 @@
-import path from "path";
 import { defineConfig, type Plugin } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
+import tsconfigPaths from "vite-tsconfig-paths";
+import fs from "node:fs";
+import path from "node:path";
 
-const archiveDir = path.resolve("./src/modules/archive");
-const streamDir = path.resolve("./src/modules/stream");
-const csvDir = path.resolve("./src/modules/csv");
-const sharedUtilsDir = path.resolve("./src/utils");
-const xlsxDir = path.resolve("./src/modules/excel/xlsx");
-const streamWriterDir = path.resolve("./src/modules/excel/stream");
-
-/**
- * Vite plugin to redirect module imports to browser-specific versions.
- */
-function browserRedirect(): Plugin {
-  const sharedUtilsNodeEntry = path.join(sharedUtilsDir, "utils");
-  const sharedUtilsNodeEntryTs = path.join(sharedUtilsDir, "utils.ts");
-  const sharedUtilsBrowserEntryTs = path.join(sharedUtilsDir, "utils.browser.ts");
-
-  const redirects: Record<string, Record<string, string>> = {
-    // excel entrypoints (Workbook module)
-    "/modules/excel/": {
-      "./xlsx/xlsx": `${xlsxDir}/xlsx.browser.ts`,
-      "../csv/csv": `${csvDir}/csv.browser.ts`,
-      "./stream/workbook-writer": `${streamWriterDir}/workbook-writer.browser.ts`,
-      "./stream/workbook-reader": `${streamWriterDir}/workbook-reader.browser.ts`,
-
-      // excel internals that still import shared modules relatively
-      "../../archive/parse": `${archiveDir}/parse.browser.ts`
-    },
-
-    "/modules/archive/": {
-      "./compress": `${archiveDir}/compress.browser.ts`,
-      "./crc32": `${archiveDir}/crc32.browser.ts`,
-      "./streaming-compress": `${archiveDir}/streaming-compress.browser.ts`,
-      "./parse": `${archiveDir}/parse.browser.ts`
-    },
-    "/modules/stream/": {
-      "./streams": `${streamDir}/streams.browser.ts`
-    }
-  };
-
+function preferBrowserFiles(): Plugin {
   return {
-    name: "browser-redirect",
+    name: "excelts-prefer-browser-files",
     enforce: "pre",
-    resolveId(source, importer) {
-      if (!importer) return null;
-
-      // Avoid hardcoding ../../.. depth for shared utils. Instead, resolve the
-      // import and redirect only when it would load the Node-only entry.
-      if (source.startsWith(".") || source.startsWith("/")) {
-        const resolved = path.normalize(path.resolve(path.dirname(importer), source));
-        if (resolved === sharedUtilsNodeEntry || resolved === sharedUtilsNodeEntryTs) {
-          return sharedUtilsBrowserEntryTs;
-        }
+    async resolveId(source, importer, options) {
+      if (source.startsWith("\0") || source.startsWith("virtual:") || source.startsWith("node:")) {
+        return null;
       }
 
-      for (const [pattern, map] of Object.entries(redirects)) {
-        if (importer.includes(pattern) && map[source]) {
-          return map[source];
-        }
-      }
-      return null;
+      const resolved = await this.resolve(source, importer, {
+        ...options,
+        skipSelf: true
+      });
+
+      if (!resolved || resolved.external) return resolved;
+
+      const resolvedId = resolved.id;
+      if (!path.isAbsolute(resolvedId)) return resolved;
+
+      const cleanId = resolvedId.split("?")[0].split("#")[0];
+      if (cleanId.includes(".browser.")) return resolved;
+
+      const ext = path.extname(cleanId);
+      if (!ext || cleanId.endsWith(".d.ts")) return resolved;
+
+      const candidate = cleanId.slice(0, -ext.length) + ".browser" + ext;
+      if (fs.existsSync(candidate)) return candidate;
+
+      return resolved;
     }
   };
 }
 
 export default defineConfig({
-  plugins: [browserRedirect()],
+  plugins: [preferBrowserFiles(), tsconfigPaths()],
   define: {
     global: "globalThis"
   },

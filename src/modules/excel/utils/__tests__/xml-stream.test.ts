@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { XmlStream } from "../xml-stream";
+import { XmlStream } from "@excel/utils/xml-stream";
 
 describe("XmlStream", () => {
   it("Writes simple XML doc", () => {

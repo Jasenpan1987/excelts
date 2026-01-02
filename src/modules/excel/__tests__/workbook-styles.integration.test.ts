@@ -1,15 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { Workbook } from "../../../index";
-import { testFilePath } from "../../../test/utils";
+import { testFilePath } from "@test/utils";
 
 const TEST_XLSX_FILE_NAME = testFilePath("workbook-styles.test");
 
 // =============================================================================
 // Sample Data
-import { richTextSample } from "./data/rich-text-sample";
-import richTextSampleA1 from "./data/rich-text-sample-a1.json" with { type: "json" };
-import { PassThrough } from "../../stream";
-import { testUtils } from "./shared";
+import { richTextSample } from "@excel/__tests__/data/rich-text-sample";
+import richTextSampleA1 from "@excel/__tests__/data/rich-text-sample-a1.json" with { type: "json" };
+import { PassThrough } from "@stream";
+import { testUtils } from "@excel/__tests__/shared";
 
 // =============================================================================
 // Tests

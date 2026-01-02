@@ -9,9 +9,9 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import type { Workbook } from "../../excel/workbook";
-import type { Worksheet } from "../../excel/worksheet";
-import type { CsvReadOptions, CsvWriteOptions } from "../csv.browser";
+import type { Workbook } from "@excel/workbook";
+import type { Worksheet } from "@excel/worksheet";
+import type { CsvReadOptions, CsvWriteOptions } from "@csv/csv.browser";
 
 /**
  * CSV worksheet module interface - must be provided by platform-specific test

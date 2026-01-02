@@ -6,10 +6,10 @@ type Assert<T extends true> = T;
 type IsEqual<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
-import type { Parse as NodeParse } from "../../../archive/parse";
-import type { Parse as BrowserParse } from "../../../archive/parse.browser";
-import type * as NodeParseModule from "../../../archive/parse";
-import type * as BrowserParseModule from "../../../archive/parse.browser";
+import type { Parse as NodeParse } from "@archive/parse";
+import type { Parse as BrowserParse } from "@archive/parse.browser";
+import type * as NodeParseModule from "@archive/parse";
+import type * as BrowserParseModule from "@archive/parse.browser";
 
 // Strict export type parity: ParseStream must be identical across Node and browser.
 type _ParseStreamExportedTypeParity = Assert<

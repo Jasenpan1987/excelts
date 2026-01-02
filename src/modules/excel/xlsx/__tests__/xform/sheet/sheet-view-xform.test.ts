@@ -1,7 +1,7 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { SheetViewXform } from "../../../xform/sheet/sheet-view-xform";
-import { ListXform } from "../../../xform/list-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { SheetViewXform } from "@excel/xlsx/xform/sheet/sheet-view-xform";
+import { ListXform } from "@excel/xlsx/xform/list-xform";
 
 const expectations = [
   {

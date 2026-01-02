@@ -2,8 +2,8 @@ import { describe } from "vitest";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { testXformHelper } from "../test-xform-helper";
-import { ContentTypesXform } from "../../../xform/core/content-types-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { ContentTypesXform } from "@excel/xlsx/xform/core/content-types-xform";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

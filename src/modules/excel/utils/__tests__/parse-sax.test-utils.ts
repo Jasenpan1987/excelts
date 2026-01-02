@@ -3,7 +3,7 @@
  */
 
 import { it, expect } from "vitest";
-import { SaxesParser } from "../parse-sax";
+import { SaxesParser } from "@excel/utils/parse-sax";
 
 export type EventTuple = ["opentag" | "closetag" | "text" | "error", any];
 

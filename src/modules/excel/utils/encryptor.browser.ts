@@ -3,8 +3,8 @@
  * Uses Web Crypto API (hardware accelerated)
  */
 
-import { base64ToUint8Array, uint8ArrayToBase64, stringToUtf16Le } from "../../../utils/utils.base";
-import { concatUint8Arrays } from "../../stream";
+import { base64ToUint8Array, uint8ArrayToBase64, stringToUtf16Le } from "@utils/utils.base";
+import { concatUint8Arrays } from "@stream";
 
 // Helper to convert number to little-endian Uint8Array
 function uint32ToLe(num: number): Uint8Array {

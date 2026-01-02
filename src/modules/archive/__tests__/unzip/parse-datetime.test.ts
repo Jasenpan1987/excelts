@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDosDateTimeUTC } from "../../utils/timestamps";
+import { parseDosDateTimeUTC } from "@archive/utils/timestamps";
 
 describe("parse-datetime", () => {
   describe("parseDosDateTimeUTC", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ZipParser } from "../../zip-parser";
-import { createZip, type ZipEntry } from "../../zip-builder";
+import { ZipParser } from "@archive/zip-parser";
+import { createZip, type ZipEntry } from "@archive/zip-builder";
 
 // Helper to convert object to ZipEntry array
 function toEntries(files: Record<string, Uint8Array>): ZipEntry[] {

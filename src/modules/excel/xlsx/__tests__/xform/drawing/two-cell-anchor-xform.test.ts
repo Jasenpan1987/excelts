@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TwoCellAnchorXform } from "../../../xform/drawing/two-cell-anchor-xform";
+import { TwoCellAnchorXform } from "@excel/xlsx/xform/drawing/two-cell-anchor-xform";
 
 describe("TwoCellAnchorXform", () => {
   describe("reconcile", () => {

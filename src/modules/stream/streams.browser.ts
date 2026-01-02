@@ -29,22 +29,22 @@ import type {
   PipelineStreamLike,
   ReadableLike,
   WritableLike
-} from "./types";
+} from "@stream/types";
 
 import type { Writable as NodeWritable } from "stream";
 
-import { EventEmitter } from "./event-emitter";
+import { EventEmitter } from "@stream/event-emitter";
 import {
   PullStream as StandalonePullStream,
   type PullStreamOptions as StandalonePullStreamOptions
-} from "./pull-stream";
+} from "@stream/pull-stream";
 import {
   BufferedStream as StandaloneBufferedStream,
   StringChunk as StandaloneStringChunk,
   BufferChunk as StandaloneBufferChunk
-} from "./buffered-stream";
+} from "@stream/buffered-stream";
 
-import { concatUint8Arrays, getTextDecoder, textDecoder } from "./shared";
+import { concatUint8Arrays, getTextDecoder, textDecoder } from "@stream/shared";
 
 // =============================================================================
 // Readable Stream Wrapper

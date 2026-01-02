@@ -8,10 +8,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import path from "path";
-import { Readable, Writable, pipeline } from "../../stream";
-import { CsvParserStream, CsvFormatterStream } from "../csv-stream";
-import { Workbook } from "../../excel/workbook";
-import { testOutDir } from "../../../test/utils";
+import { Readable, Writable, pipeline } from "@stream";
+import { CsvParserStream, CsvFormatterStream } from "@csv/csv-stream";
+import { Workbook } from "@excel/workbook";
+import { testOutDir } from "@test/utils";
 
 // Test output directory - uses the standard test output folder
 const testDir = testOutDir();
@@ -1047,7 +1047,7 @@ describe("CSV Stream - Backpressure", () => {
 // Additional Streaming Options Tests
 // =============================================================================
 
-import { parseCsvStream } from "../csv-core";
+import { parseCsvStream } from "@csv/csv-core";
 
 describe("CSV Stream - Parser Options", () => {
   it("should support ltrim in streaming", async () => {

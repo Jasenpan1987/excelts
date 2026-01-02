@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Workbook } from "../../../index";
-import { Enums } from "../enums";
+import { Enums } from "@excel/enums";
 
 describe("Worksheet", () => {
   describe("Values", () => {

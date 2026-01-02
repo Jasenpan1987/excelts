@@ -13,8 +13,8 @@ type IsEqual<A, B> =
 type IsEqualStrict<A, B> =
   IsAny<A> extends true ? false : IsAny<B> extends true ? false : IsEqual<A, B>;
 
-import type * as NodeIndexModule from "../../../stream/index";
-import type * as BrowserIndexModule from "../../../stream/index.browser";
+import type * as NodeIndexModule from "@stream";
+import type * as BrowserIndexModule from "@stream/index.browser";
 
 type NodeRuntime = typeof NodeIndexModule;
 type BrowserRuntime = typeof BrowserIndexModule;

@@ -2,12 +2,12 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { DrawingXform } from "../../../xform/drawing/drawing-xform";
-import { drawing10 } from "./data/drawing.1.0";
-import { drawing11 } from "./data/drawing.1.1";
-import { drawing13 } from "./data/drawing.1.3";
-import { drawing14 } from "./data/drawing.1.4";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { DrawingXform } from "@excel/xlsx/xform/drawing/drawing-xform";
+import { drawing10 } from "@excel/xlsx/__tests__/xform/drawing/data/drawing.1.0";
+import { drawing11 } from "@excel/xlsx/__tests__/xform/drawing/data/drawing.1.1";
+import { drawing13 } from "@excel/xlsx/__tests__/xform/drawing/data/drawing.1.3";
+import { drawing14 } from "@excel/xlsx/__tests__/xform/drawing/data/drawing.1.4";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

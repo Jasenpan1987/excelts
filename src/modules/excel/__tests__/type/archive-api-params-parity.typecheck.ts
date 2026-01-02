@@ -18,17 +18,17 @@ type ReturnsEqual<A extends (...args: any[]) => any, B extends (...args: any[]) 
 
 // Use value imports here (this file is not executed, and typecheck runs with --noEmit).
 // This keeps tsgo happy and lets us use `typeof module.fn` for signature extraction.
-import type * as NodeCompress from "../../../archive/compress";
-import type * as BrowserCompress from "../../../archive/compress.browser";
+import type * as NodeCompress from "@archive/compress";
+import type * as BrowserCompress from "@archive/compress.browser";
 
-import type * as NodeCrc32 from "../../../archive/crc32";
-import type * as BrowserCrc32 from "../../../archive/crc32.browser";
+import type * as NodeCrc32 from "@archive/crc32";
+import type * as BrowserCrc32 from "@archive/crc32.browser";
 
-import type * as NodeStreaming from "../../../archive/streaming-compress";
-import type * as BrowserStreaming from "../../../archive/streaming-compress.browser";
+import type * as NodeStreaming from "@archive/streaming-compress";
+import type * as BrowserStreaming from "@archive/streaming-compress.browser";
 
-import type * as NodeParse from "../../../archive/parse";
-import type * as BrowserParse from "../../../archive/parse.browser";
+import type * as NodeParse from "@archive/parse";
+import type * as BrowserParse from "@archive/parse.browser";
 
 // ============================================================================
 // compress.ts vs compress.browser.ts

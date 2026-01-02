@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createDeflateStream } from "../../streaming-compress";
+import { createDeflateStream } from "@archive/streaming-compress";
 
 describe("streaming-compress (Node)", () => {
   it("createDeflateStream output should be inflateRaw compatible", async () => {

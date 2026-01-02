@@ -1,10 +1,10 @@
-import { fix } from "./tools";
-import { ValueType } from "../../enums";
-import testValuesJson from "./data/sheet-values.json" with { type: "json" };
-import stylesJson from "./data/styles.json" with { type: "json" };
-import propertiesJson from "./data/sheet-properties.json" with { type: "json" };
-import pageSetupJson from "./data/page-setup.json" with { type: "json" };
-import headerFooterJson from "./data/header-footer.json" with { type: "json" };
+import { fix } from "@excel/__tests__/shared/tools";
+import { ValueType } from "@excel/enums";
+import testValuesJson from "@excel/__tests__/shared/data/sheet-values.json" with { type: "json" };
+import stylesJson from "@excel/__tests__/shared/data/styles.json" with { type: "json" };
+import propertiesJson from "@excel/__tests__/shared/data/sheet-properties.json" with { type: "json" };
+import pageSetupJson from "@excel/__tests__/shared/data/page-setup.json" with { type: "json" };
+import headerFooterJson from "@excel/__tests__/shared/data/header-footer.json" with { type: "json" };
 
 const testValues = fix(testValuesJson);
 const styles = fix(stylesJson);

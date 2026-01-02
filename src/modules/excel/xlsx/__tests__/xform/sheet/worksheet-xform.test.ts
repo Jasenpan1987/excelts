@@ -2,12 +2,12 @@ import fs from "fs";
 import { describe, it, expect } from "vitest";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { testXformHelper } from "../test-xform-helper";
-import { Enums } from "../../../../enums";
-import { XmlStream } from "../../../../utils/xml-stream";
-import { WorkSheetXform } from "../../../xform/sheet/worksheet-xform";
-import { SharedStringsXform } from "../../../xform/strings/shared-strings-xform";
-import { StylesXform } from "../../../xform/style/styles-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { Enums } from "@excel/enums";
+import { XmlStream } from "@excel/utils/xml-stream";
+import { WorkSheetXform } from "@excel/xlsx/xform/sheet/worksheet-xform";
+import { SharedStringsXform } from "@excel/xlsx/xform/strings/shared-strings-xform";
+import { StylesXform } from "@excel/xlsx/xform/style/styles-xform";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

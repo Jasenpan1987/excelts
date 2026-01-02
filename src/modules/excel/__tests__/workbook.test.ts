@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "./shared";
+import { testUtils } from "@excel/__tests__/shared";
 import { Workbook } from "../../../index";
-import { Enums } from "../enums";
+import { Enums } from "@excel/enums";
 
 // =============================================================================
 // Helpers

@@ -2,8 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { SharedStringsXform } from "../../../xform/strings/shared-strings-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { SharedStringsXform } from "@excel/xlsx/xform/strings/shared-strings-xform";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

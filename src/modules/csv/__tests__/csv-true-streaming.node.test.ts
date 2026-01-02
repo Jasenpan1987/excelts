@@ -5,7 +5,7 @@
  */
 
 import { beforeAll } from "vitest";
-import { createTrueStreamingCsvTests } from "../../stream/__tests__/streaming/true-streaming-csv-tests";
+import { createTrueStreamingCsvTests } from "@stream/__tests__/streaming/true-streaming-csv-tests";
 
 // Lazy imports
 let CsvParserStream: any;
@@ -13,7 +13,7 @@ let CsvFormatterStream: any;
 
 beforeAll(async () => {
   // Dynamic imports for Node.js environment
-  const csvModule = await import("../csv");
+  const csvModule = await import("@csv/csv");
   CsvParserStream = csvModule.CsvParserStream;
   CsvFormatterStream = csvModule.CsvFormatterStream;
 });

@@ -6,28 +6,28 @@
 // =============================================================================
 // Main Classes (Browser-compatible)
 // =============================================================================
-export { Workbook } from "./modules/excel/workbook";
-export { Worksheet } from "./modules/excel/worksheet";
-export { Row } from "./modules/excel/row";
-export { Column } from "./modules/excel/column";
-export { Cell } from "./modules/excel/cell";
-export { Range } from "./modules/excel/range";
-export { Image } from "./modules/excel/image";
-export * from "./modules/excel/anchor";
-export { Table } from "./modules/excel/table";
-export { DataValidations } from "./modules/excel/data-validations";
+export { Workbook } from "@excel/workbook";
+export { Worksheet } from "@excel/worksheet";
+export { Row } from "@excel/row";
+export { Column } from "@excel/column";
+export { Cell } from "@excel/cell";
+export { Range } from "@excel/range";
+export { Image } from "@excel/image";
+export * from "@excel/anchor";
+export { Table } from "@excel/table";
+export { DataValidations } from "@excel/data-validations";
 
 // =============================================================================
 // Enums
 // =============================================================================
-export * from "./modules/excel/enums";
+export * from "@excel/enums";
 
 // =============================================================================
 // Types
 // =============================================================================
 
 // Export all type definitions from types.ts
-export * from "./modules/excel/types";
+export * from "@excel/types";
 
 // Export pivot table types (type-only, no runtime dependency)
 export type {
@@ -39,12 +39,12 @@ export type {
   PivotTableSubtotal,
   ParsedCacheDefinition,
   ParsedCacheRecords
-} from "./modules/excel/pivot-table";
+} from "@excel/pivot-table";
 
 // =============================================================================
 // Utilities
 // =============================================================================
-export * from "./modules/excel/utils/sheet-utils";
+export * from "@excel/utils/sheet-utils";
 
 // =============================================================================
 // CSV support (using native RFC 4180 implementation)
@@ -54,18 +54,18 @@ export type {
   CsvWriteOptions,
   CsvStreamReadOptions,
   CsvStreamWriteOptions
-} from "./modules/csv/csv.browser";
-export { CsvParserStream, CsvFormatterStream } from "./modules/csv/csv.browser";
+} from "@csv/csv.browser";
+export { CsvParserStream, CsvFormatterStream } from "@csv/csv.browser";
 
 // =============================================================================
 // Streaming Writer (Browser-compatible)
 // Uses cross-platform base implementation without Node.js fs
 // =============================================================================
 
-import { WorkbookWriter } from "./modules/excel/stream/workbook-writer.browser";
-import { WorkbookReader } from "./modules/excel/stream/workbook-reader.browser";
-import { WorksheetWriter } from "./modules/excel/stream/worksheet-writer";
-import { WorksheetReader } from "./modules/excel/stream/worksheet-reader";
+import { WorkbookWriter } from "@excel/stream/workbook-writer.browser";
+import { WorkbookReader } from "@excel/stream/workbook-reader.browser";
+import { WorksheetWriter } from "@excel/stream/worksheet-writer";
+import { WorksheetReader } from "@excel/stream/worksheet-reader";
 
 export { WorkbookWriter, WorkbookReader, WorksheetWriter, WorksheetReader };
 
@@ -139,7 +139,7 @@ export {
   consumers,
   // Promises API (like Node.js stream/promises)
   promises
-} from "./modules/stream/index.browser";
+} from "@stream/index.browser";
 
 // =============================================================================
 // NOTE: Node.js-only features not available in browser:

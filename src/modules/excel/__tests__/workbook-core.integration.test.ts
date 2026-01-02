@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
-import { testUtils } from "./shared";
+import { testUtils } from "@excel/__tests__/shared";
 import { Workbook, type CsvStreamReadOptions } from "../../../index";
-import { ValueType } from "../enums";
-import { makeTestDataPath, testFilePath } from "../../../test/utils";
-import { extractAll } from "../../archive/extract";
+import { ValueType } from "@excel/enums";
+import { makeTestDataPath, testFilePath } from "@test/utils";
+import { extractAll } from "@archive/extract";
 
 const excelTestDataPath = makeTestDataPath(import.meta.url, "./data");
 

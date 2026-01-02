@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { uuidV4 } from "../uuid";
+import { uuidV4 } from "@utils/uuid";
 
 describe("uuidV4", () => {
   it("generates RFC 4122 v4 UUIDs", () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { colCache } from "../utils/col-cache";
-import { Cell } from "../cell";
-import { Enums } from "../enums";
+import { colCache } from "@excel/utils/col-cache";
+import { Cell } from "@excel/cell";
+import { Enums } from "@excel/enums";
 
 interface SheetMock {
   rows: any[];

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { Workbook, WorkbookWriter } from "../../../index";
-import { getUniqueTestFilePath } from "../../../test/utils";
+import { getUniqueTestFilePath } from "@test/utils";
 
 describe("WorkbookWriter", () => {
   it("commits a simple WorkbookWriter with shared strings", async () => {

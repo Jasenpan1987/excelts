@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { createZip, createZipSync, ZipBuilder, type ZipEntry } from "../../zip-builder";
-import { decompress } from "../../compress";
+import { createZip, createZipSync, ZipBuilder, type ZipEntry } from "@archive/zip-builder";
+import { decompress } from "@archive/compress";
 
 // Helper to read ZIP structure
 function parseZipStructure(data: Uint8Array): {

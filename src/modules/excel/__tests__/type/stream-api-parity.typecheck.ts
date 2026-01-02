@@ -26,21 +26,21 @@ type ReturnsEqual<A extends (...args: any[]) => any, B extends (...args: any[]) 
 type ReturnExtends<A extends (...args: any[]) => any, Base> =
   ReturnType<A> extends Base ? true : false;
 
-import type * as NodeStreams from "../../../stream/streams";
-import type * as BrowserStreams from "../../../stream/streams.browser";
+import type * as NodeStreams from "@stream/streams";
+import type * as BrowserStreams from "@stream/streams.browser";
 
 import type {
   FinishedOptions as NodeFinishedOptions,
   PipelineOptions as NodePipelineOptions
-} from "../../../stream/streams";
+} from "@stream/streams";
 import type {
   FinishedOptions as BrowserFinishedOptions,
   PipelineOptions as BrowserPipelineOptions
-} from "../../../stream/streams.browser";
+} from "@stream/streams.browser";
 
-import type * as NodeRuntimeModule from "../../../stream/streams";
-import type * as BrowserRuntimeModule from "../../../stream/streams.browser";
-import type { ICollector, IDuplex, IReadable, ITransform, IWritable } from "../../../stream/types";
+import type * as NodeRuntimeModule from "@stream/streams";
+import type * as BrowserRuntimeModule from "@stream/streams.browser";
+import type { ICollector, IDuplex, IReadable, ITransform, IWritable } from "@stream/types";
 
 type NodeRuntime = typeof NodeRuntimeModule;
 type BrowserRuntime = typeof BrowserRuntimeModule;

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import { promisify } from "util";
-import { testUtils } from "../../__tests__/shared";
+import { testUtils } from "@excel/__tests__/shared";
 import { Workbook, WorkbookWriter } from "../../../../index";
-import { makeTestDataPath, testFilePath } from "../../../../test/utils";
+import { makeTestDataPath, testFilePath } from "@test/utils";
 
 const streamTestDataPath = makeTestDataPath(import.meta.url, "./data");
 

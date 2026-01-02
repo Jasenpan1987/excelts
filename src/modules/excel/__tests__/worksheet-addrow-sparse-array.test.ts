@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { Workbook } from "../../../index";
-import { getUniqueTestFilePath } from "../../../test/utils";
+import { getUniqueTestFilePath } from "@test/utils";
 
 describe("worksheet.addRow", () => {
   it("supports sparse array rows (including beyond declared columns)", async () => {

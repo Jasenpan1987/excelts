@@ -1,4 +1,4 @@
-import { BaseXform } from "../../xform/base-xform";
+import { BaseXform } from "@excel/xlsx/xform/base-xform";
 
 interface CompyXformOptions {
   tag: string;

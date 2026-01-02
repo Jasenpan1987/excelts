@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { CellMatrix } from "../cell-matrix";
-import { colCache } from "../col-cache";
+import { CellMatrix } from "@excel/utils/cell-matrix";
+import { colCache } from "@excel/utils/col-cache";
 
 describe("CellMatrix", () => {
   it("getCell creates and caches cells", () => {

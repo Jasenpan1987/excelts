@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { testUtils } from "./shared";
-import { Anchor } from "../anchor";
+import { testUtils } from "@excel/__tests__/shared";
+import { Anchor } from "@excel/anchor";
 
 describe("Anchor", () => {
   describe("colWidth", () => {

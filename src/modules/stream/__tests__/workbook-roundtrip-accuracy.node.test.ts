@@ -3,8 +3,8 @@
  */
 
 import { beforeAll } from "vitest";
-import { PassThrough, Readable } from "../index";
-import { createWorkbookRoundtripAccuracyTests } from "./streaming/workbook-roundtrip-accuracy-tests";
+import { PassThrough, Readable } from "@stream";
+import { createWorkbookRoundtripAccuracyTests } from "@stream/__tests__/streaming/workbook-roundtrip-accuracy-tests";
 
 let WorkbookWriter: any;
 let WorkbookReader: any;

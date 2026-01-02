@@ -1,20 +1,20 @@
-import { fix } from "./tools";
-import { Row } from "../../row";
-import { Column } from "../../column";
-import { testWorkbookReader } from "./test-workbook-reader";
-import { dataValidations } from "./test-data-validation-sheet";
-import { conditionalFormatting } from "./test-conditional-formatting-sheet";
-import { values } from "./test-values-sheet";
-import { splice } from "./test-spliced-sheet";
-import views from "./data/views.json" with { type: "json" };
-import testValues from "./data/sheet-values.json" with { type: "json" };
-import styles from "./data/styles.json" with { type: "json" };
-import properties from "./data/sheet-properties.json" with { type: "json" };
-import pageSetup from "./data/page-setup.json" with { type: "json" };
-import conditionalFormattingData from "./data/conditional-formatting.json" with { type: "json" };
-import headerFooter from "./data/header-footer.json" with { type: "json" };
+import { fix } from "@excel/__tests__/shared/tools";
+import { Row } from "@excel/row";
+import { Column } from "@excel/column";
+import { testWorkbookReader } from "@excel/__tests__/shared/test-workbook-reader";
+import { dataValidations } from "@excel/__tests__/shared/test-data-validation-sheet";
+import { conditionalFormatting } from "@excel/__tests__/shared/test-conditional-formatting-sheet";
+import { values } from "@excel/__tests__/shared/test-values-sheet";
+import { splice } from "@excel/__tests__/shared/test-spliced-sheet";
+import views from "@excel/__tests__/shared/data/views.json" with { type: "json" };
+import testValues from "@excel/__tests__/shared/data/sheet-values.json" with { type: "json" };
+import styles from "@excel/__tests__/shared/data/styles.json" with { type: "json" };
+import properties from "@excel/__tests__/shared/data/sheet-properties.json" with { type: "json" };
+import pageSetup from "@excel/__tests__/shared/data/page-setup.json" with { type: "json" };
+import conditionalFormattingData from "@excel/__tests__/shared/data/conditional-formatting.json" with { type: "json" };
+import headerFooter from "@excel/__tests__/shared/data/header-footer.json" with { type: "json" };
 import { expect } from "vitest";
-import { get } from "../../utils/under-dash";
+import { get } from "@excel/utils/under-dash";
 
 const testSheets = {
   dataValidations,

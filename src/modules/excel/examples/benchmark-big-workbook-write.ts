@@ -1,7 +1,7 @@
 import { Workbook, WorkbookWriter } from "../../../index";
-import { HrStopwatch } from "./utils/hr-stopwatch";
-import { ColumnSum } from "./utils/column-sum";
-import { randomName, randomNum } from "./utils/utils";
+import { HrStopwatch } from "@excel/examples/utils/hr-stopwatch";
+import { ColumnSum } from "@excel/examples/utils/column-sum";
+import { randomName, randomNum } from "@excel/examples/utils/utils";
 
 if (process.argv[2] === "help") {
   console.log("Usage:");

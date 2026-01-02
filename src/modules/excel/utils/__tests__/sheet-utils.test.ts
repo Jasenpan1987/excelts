@@ -17,7 +17,7 @@ import {
   sheetToAoa,
   bookNew,
   bookAppendSheet
-} from "../sheet-utils";
+} from "@excel/utils/sheet-utils";
 
 describe("sheet-utils", () => {
   // ===========================================================================

@@ -1,6 +1,6 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { PrintOptionsXform } from "../../../xform/sheet/print-options-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { PrintOptionsXform } from "@excel/xlsx/xform/sheet/print-options-xform";
 
 const expectations = [
   {

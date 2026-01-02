@@ -1,6 +1,6 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { AutoFilterXform } from "../../../xform/sheet/auto-filter-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { AutoFilterXform } from "@excel/xlsx/xform/sheet/auto-filter-xform";
 
 const expectations = [
   {

@@ -1,6 +1,6 @@
 import { describe } from "vitest";
-import { testXformHelper } from "../test-xform-helper";
-import { AppHeadingPairsXform } from "../../../xform/core/app-heading-pairs-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { AppHeadingPairsXform } from "@excel/xlsx/xform/core/app-heading-pairs-xform";
 
 const expectations = [
   {

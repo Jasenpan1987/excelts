@@ -6,7 +6,7 @@ import {
   createCollector as browserCreateCollector,
   pipeline as browserPipeline,
   EventEmitter as BrowserEmitter
-} from "../index";
+} from "@stream";
 
 const pipelineAsync = promisify(pipeline);
 

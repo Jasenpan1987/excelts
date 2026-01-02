@@ -2,13 +2,13 @@ import { describe } from "vitest";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { testXformHelper } from "../test-xform-helper";
-import { RelationshipsXform } from "../../../xform/core/relationships-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { RelationshipsXform } from "@excel/xlsx/xform/core/relationships-xform";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-import { worksheetRels1 } from "./data/worksheet.rels.1";
+import { worksheetRels1 } from "@excel/xlsx/__tests__/xform/core/data/worksheet.rels.1";
 
 const expectations: any[] = [
   {

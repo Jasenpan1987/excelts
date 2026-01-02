@@ -2,15 +2,15 @@ import { describe } from "vitest";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { testXformHelper } from "../test-xform-helper";
-import { WorkbookXform } from "../../../xform/book/workbook-xform";
+import { testXformHelper } from "@excel/xlsx/__tests__/xform/test-xform-helper";
+import { WorkbookXform } from "@excel/xlsx/xform/book/workbook-xform";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-import book_1_1 from "./data/book.1.1.json" with { type: "json" };
-import book_1_3 from "./data/book.1.3.json" with { type: "json" };
-import book_2_3 from "./data/book.2.3.json" with { type: "json" };
+import book_1_1 from "@excel/xlsx/__tests__/xform/book/data/book.1.1.json" with { type: "json" };
+import book_1_3 from "@excel/xlsx/__tests__/xform/book/data/book.1.3.json" with { type: "json" };
+import book_2_3 from "@excel/xlsx/__tests__/xform/book/data/book.2.3.json" with { type: "json" };
 
 const expectations = [
   {

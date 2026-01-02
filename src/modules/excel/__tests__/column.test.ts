@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "./shared";
-import { Column } from "../column";
+import { testUtils } from "@excel/__tests__/shared";
+import { Column } from "@excel/column";
 
 describe("Column", () => {
   it("creates by defn", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { testUtils } from "./shared";
-import { Enums } from "../enums";
+import { testUtils } from "@excel/__tests__/shared";
+import { Enums } from "@excel/enums";
 
 describe("Row", () => {
   it("stores cells", () => {

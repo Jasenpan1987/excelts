@@ -25,7 +25,7 @@ export {
   base64ToUint8Array,
   uint8ArrayToBase64,
   stringToUtf16Le
-} from "./utils.base";
+} from "@utils/utils.base";
 
 // =============================================================================
 // File system utilities (Browser stub - always returns false)

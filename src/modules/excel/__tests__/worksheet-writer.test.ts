@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { WorksheetWriter } from "../stream/worksheet-writer";
-import { StreamBuf } from "../utils/stream-buf";
+import { WorksheetWriter } from "@excel/stream/worksheet-writer";
+import { StreamBuf } from "@excel/utils/stream-buf";
 
 describe("Worksheet Writer", () => {
   it("generates valid xml even when there is no data", () =>

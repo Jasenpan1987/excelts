@@ -3,7 +3,7 @@
  */
 
 import { describe } from "vitest";
-import { test } from "./parse-sax.test-utils";
+import { test } from "@excel/utils/__tests__/parse-sax.test-utils";
 
 describe("SaxesParser", () => {
   describe("basic parsing", () => {

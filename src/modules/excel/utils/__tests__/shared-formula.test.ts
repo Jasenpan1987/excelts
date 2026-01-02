@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slideFormula } from "../shared-formula";
+import { slideFormula } from "@excel/utils/shared-formula";
 
 describe("shared-formula", () => {
   describe("slideFormula", () => {

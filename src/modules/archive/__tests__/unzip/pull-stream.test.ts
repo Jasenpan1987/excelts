@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { Readable, concatUint8Arrays } from "../../../stream";
-import { PullStream } from "../../parse.base";
+import { Readable, concatUint8Arrays } from "@stream";
+import { PullStream } from "@archive/parse.base";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();

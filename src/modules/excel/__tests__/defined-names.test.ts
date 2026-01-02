@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DefinedNames } from "../defined-names";
+import { DefinedNames } from "@excel/defined-names";
 
 describe("DefinedNames", () => {
   it("adds names for cells", () => {

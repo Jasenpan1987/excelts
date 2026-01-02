@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CacheField } from "../../../xform/pivot-table/cache-field";
+import { CacheField } from "@excel/xlsx/xform/pivot-table/cache-field";
 
 describe("CacheField", () => {
   describe("render", () => {

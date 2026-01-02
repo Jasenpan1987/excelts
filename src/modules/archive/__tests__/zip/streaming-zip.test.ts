@@ -5,9 +5,9 @@
  */
 
 import { describe } from "vitest";
-import { Zip, ZipDeflate, createDeflateStream } from "../../index";
-import { ZipParser } from "../../zip-parser";
-import { runStreamingZipTests, type StreamingZipModuleImports } from "./streaming-zip.shared";
+import { Zip, ZipDeflate, createDeflateStream } from "@archive";
+import { ZipParser } from "@archive/zip-parser";
+import { runStreamingZipTests, type StreamingZipModuleImports } from "@archive/__tests__/zip/streaming-zip.shared";
 
 // =============================================================================
 // Run Shared Tests

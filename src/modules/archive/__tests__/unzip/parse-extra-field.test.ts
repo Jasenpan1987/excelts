@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseExtraField, type ZipVars } from "../../parse.base";
+import { parseExtraField, type ZipVars } from "@archive/parse.base";
 
 describe("parse-extra-field", () => {
   describe("parseExtraField", () => {

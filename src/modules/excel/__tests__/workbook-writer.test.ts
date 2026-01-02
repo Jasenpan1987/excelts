@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Writable } from "../../../modules/stream";
+import { Writable } from "@stream";
 import { WorkbookWriter } from "../../../index";
 
 describe("Workbook Writer", () => {

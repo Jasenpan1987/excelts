@@ -5,13 +5,13 @@
  */
 
 import fs from "fs";
-import { fileExists } from "../../utils/utils";
+import { fileExists } from "@utils/utils";
 import {
   CSV as CSVBrowser,
   type CsvStreamReadOptions,
   type CsvStreamWriteOptions
-} from "./csv.browser";
-import type { Worksheet } from "../excel/worksheet";
+} from "@csv/csv.browser";
+import type { Worksheet } from "@excel/worksheet";
 
 class CSV extends CSVBrowser {
   override async readFile(filename: string, options?: CsvStreamReadOptions): Promise<Worksheet> {
@@ -43,5 +43,5 @@ export type {
   CsvWriteOptions,
   CsvStreamReadOptions,
   CsvStreamWriteOptions
-} from "./csv.browser";
-export { CsvParserStream, CsvFormatterStream } from "./csv-stream";
+} from "@csv/csv.browser";
+export { CsvParserStream, CsvFormatterStream } from "@csv/csv-stream";

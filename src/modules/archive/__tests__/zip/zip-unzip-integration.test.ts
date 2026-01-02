@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createZip, ZipBuilder, extractAll, extractFile } from "../../index";
+import { createZip, ZipBuilder, extractAll, extractFile } from "@archive";
 
 // Helper to decode Uint8Array to string
 const decode = (data: Uint8Array): string => new TextDecoder().decode(data);

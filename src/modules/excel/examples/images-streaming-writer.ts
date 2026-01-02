@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WorkbookWriter } from "../../../index";
-import { HrStopwatch } from "./utils/hr-stopwatch";
+import { HrStopwatch } from "@excel/examples/utils/hr-stopwatch";
 
 const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 

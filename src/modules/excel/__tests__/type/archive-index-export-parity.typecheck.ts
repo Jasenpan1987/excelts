@@ -13,8 +13,8 @@ type IsEqual<A, B> =
 type IsEqualStrict<A, B> =
   IsAny<A> extends true ? false : IsAny<B> extends true ? false : IsEqual<A, B>;
 
-import type * as NodeIndexModule from "../../../archive/index";
-import type * as BrowserIndexModule from "../../../archive/index.browser";
+import type * as NodeIndexModule from "@archive";
+import type * as BrowserIndexModule from "@archive/index.browser";
 
 import type {
   CompressOptions as NodeCompressOptions,
@@ -26,7 +26,7 @@ import type {
   ZipParseOptions as NodeZipParseOptions,
   ExtractedFile as NodeExtractedFile,
   ZipEntryInfo as NodeZipEntryInfo
-} from "../../../archive/index";
+} from "@archive";
 
 import type {
   CompressOptions as BrowserCompressOptions,
@@ -38,7 +38,7 @@ import type {
   ZipParseOptions as BrowserZipParseOptions,
   ExtractedFile as BrowserExtractedFile,
   ZipEntryInfo as BrowserZipEntryInfo
-} from "../../../archive/index.browser";
+} from "@archive/index.browser";
 
 type NodeRuntime = typeof NodeIndexModule;
 type BrowserRuntime = typeof BrowserIndexModule;

@@ -1,6 +1,6 @@
-import { XmlStream } from "../../../utils/xml-stream";
-import { xmlEncode, xmlDecode } from "../../../../../utils/utils";
-import { BaseXform } from "../base-xform";
+import { XmlStream } from "@excel/utils/xml-stream";
+import { xmlEncode, xmlDecode } from "@utils/utils";
+import { BaseXform } from "@excel/xlsx/xform/base-xform";
 
 /**
  * Model for generating pivot table (with live source)
